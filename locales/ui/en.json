@@ -1747,6 +1747,22 @@
     "Hide secrets": "Hide secrets",
     "Hide secrets from the AI model": "Hide secrets from the AI model",
     "Keys, passwords, card numbers and login codes in results of tools are replaced before the model gets them. JARVIS then cannot read them to you.": "Keys, passwords, card numbers and login codes in results of tools are replaced before the model gets them. JARVIS then cannot read them to you.",
-    "Replace keys, passwords, card numbers and login codes in results of tools.": "Replace keys, passwords, card numbers and login codes in results of tools."
+    "Replace keys, passwords, card numbers and login codes in results of tools.": "Replace keys, passwords, card numbers and login codes in results of tools.",
+    "Bottom panel": "Bottom panel",
+    "HUD centrepiece": "HUD centrepiece",
+    "HUD state preview": "HUD state preview",
+    "Left panel": "Left panel",
+    "Live (reset)": "Live (reset)",
+    "More panels & tools": "More panels & tools",
+    "Open Settings Center": "Open Settings Center",
+    "Preview HUD states and panels without interrupting live voice sessions.": "Preview HUD states and panels without interrupting live voice sessions.",
+    "Quick panels": "Quick panels",
+    "Right panel": "Right panel",
+    "Showcase & Demo": "Showcase & Demo",
+    "Listening": "Listening",
+    "Speaking": "Speaking",
+    "Muted": "Muted",
+    "Orbital": "Orbital",
+    "Reactor Core": "Reactor Core"
   }
 }

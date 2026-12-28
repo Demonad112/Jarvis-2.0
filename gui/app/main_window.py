@@ -845,6 +845,8 @@ class HudCanvas(QWidget):
         amp = self._amp_disp
         t = self._core_phase
         live = (self.speaking or amp > 0.04) and not self.muted
+        self._orb_hit_center = (cx, cy)
+        self._orb_hit_radius = r * 0.98
 
         def blend(col: QColor, a: float) -> QColor:
             """Pre-mix onto the background instead of asking Qt to composite.
@@ -1144,6 +1146,13 @@ class HudCanvas(QWidget):
             )
         p.setBrush(Qt.BrushStyle.NoBrush)
 
+    def set_hud_style(self, style: str) -> None:
+        normalized = str(style or "").strip().lower()
+        if normalized not in ("core", "orbital", "face"):
+            normalized = "orbital"
+        self.hud_style = normalized
+        self.update()
+
     def paintEvent(self, _):
         p = QPainter(self)
         if (
@@ -1197,10 +1206,10 @@ class HudCanvas(QWidget):
             _band_t = 12.0
             _band_h = max(60.0, _sy_status - 12.0 - _band_t)
             _r = min(W * 0.46, _band_h / 2.0)
-            # Keep JARVIS's original orbital hologram as the HUD centrepiece.
-            # The Reactor Core renderer was introduced by the Mark LIX redesign;
-            # the original interface uses the interactive 3D orbital network.
-            self._paint_orb3d(p, cx, _band_t + _band_h / 2.0, _r, W, _band_h)
+            if self.hud_style == "core":
+                self._paint_core(p, cx, _band_t + _band_h / 2.0, _r, W, _band_h)
+            else:
+                self._paint_orb3d(p, cx, _band_t + _band_h / 2.0, _r, W, _band_h)
 
         # Compact status chip: draw its indicator instead of relying on emoji
         # glyphs, which rendered as stray characters on some Windows fonts.
@@ -2255,6 +2264,7 @@ class CustomizeOverlay(QWidget):
             _lbl("Glass", 7, color=C.TEXT_DIM, align=Qt.AlignmentFlag.AlignLeft)
         )
         self._opacity_slider = QSlider(Qt.Orientation.Horizontal)
+        self._opacity_slider.setObjectName("opacity")
         self._opacity_slider.setRange(60, 100)
         self._opacity_slider.setValue(self._initial_opacity)
         self._opacity_slider.setToolTip(
@@ -9417,14 +9427,19 @@ class MainWindow(QMainWindow):
             app.setPalette(palette)
 
         # Keep the toolbar icon-only, with tooltips and accessible names for clarity.
-        header_buttons = (
+        header_buttons = [
             (self._drawer_btn, "settings.svg", "Open Settings Center"),
             (self._left_toggle_btn, "layout-sidebar-left.svg", "Left panel"),
             (self._content_toggle_btn, "layout-panel.svg", "Bottom panel"),
             (self._right_toggle_btn, "layout-sidebar-right.svg", "Right panel"),
             (self._fullscreen_toggle_btn, "fullscreen.svg", "Fullscreen"),
             (self._debug_toggle_btn, "developer.svg", "Debug console"),
-        )
+            (self._terminal_toggle_btn, "terminal.svg", "Show or hide the terminal"),
+        ]
+        if hasattr(self, "_showcase_btn"):
+            header_buttons.append(
+                (self._showcase_btn, "play.svg", "Showcase & Demo")
+            )
         for button, filename, hint in header_buttons:
             icon_path = BASE_DIR / "assets" / "icons" / filename
             button.setText("")
@@ -10929,13 +10944,16 @@ class MainWindow(QMainWindow):
         nav.setSpacing(5)
 
         self._drawer_btn = QPushButton()
+        self._drawer_btn.setObjectName("HeaderSettingsButton")
+        self._drawer_btn.setCheckable(True)
         self._drawer_btn.setIcon(
             QIcon(str(BASE_DIR / "assets" / "icons" / "settings.svg"))
         )
         self._drawer_btn.setIconSize(QSize(16, 16))
         self._drawer_btn.setFixedSize(30, 30)
         self._drawer_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._drawer_btn.setToolTip("Open Settings Center")
+        self._drawer_btn.setToolTip(self._tr("Open Settings Center"))
+        self._drawer_btn.setAccessibleName(self._tr("Open Settings Center"))
         self._drawer_btn.setStyleSheet(f"""
             QPushButton {{
                 background: transparent; color: {C.TEXT_DIM};
@@ -10944,7 +10962,7 @@ class MainWindow(QMainWindow):
             QPushButton:hover {{ color: {C.PRI}; border-color: {C.PRI_DIM}; }}
             QPushButton:checked {{ color: {C.PRI}; border-color: {C.PRI}; background: {C.PRI_GHO}; }}
         """)
-        self._drawer_btn.clicked.connect(self._open_settings_center)
+        self._drawer_btn.clicked.connect(self._toggle_settings_center)
         nav.addWidget(self._drawer_btn)
 
         # Workspace layout controls sit beside the single Settings entry point.
@@ -11003,30 +11021,84 @@ class MainWindow(QMainWindow):
         self._fullscreen_toggle_btn.clicked.connect(self._toggle_fullscreen)
         nav.addWidget(self._fullscreen_toggle_btn)
 
-        self._debug_toggle_btn = QPushButton(self._tr("Console"))
-        self._debug_toggle_btn.setCheckable(True)
-        self._debug_toggle_btn.setToolTip(self._tr("Show or hide the debug console"))
-        self._debug_toggle_btn.setStyleSheet(_ghost_qss())
+        self._debug_toggle_btn = QPushButton()
+        self._debug_toggle_btn.setObjectName("HeaderDebugButton")
+        self._debug_toggle_btn.setIcon(
+            QIcon(str(BASE_DIR / "assets" / "icons" / "developer.svg"))
+        )
+        self._debug_toggle_btn.setIconSize(QSize(16, 16))
         self._debug_toggle_btn.setFixedSize(28, 28)
-        self._debug_toggle_btn.setFont(QFont(FONT_UI, 9, QFont.Weight.DemiBold))
+        self._debug_toggle_btn.setCheckable(True)
+        self._debug_toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._debug_toggle_btn.setToolTip(self._tr("Show or hide the debug console"))
+        self._debug_toggle_btn.setAccessibleName(self._tr("Console"))
+        self._debug_toggle_btn.setStyleSheet(self._drawer_btn.styleSheet())
         self._debug_toggle_btn.clicked.connect(self._toggle_debug_panel)
         nav.addWidget(self._debug_toggle_btn)
 
         self._terminal_toggle_btn = QPushButton()
+        self._terminal_toggle_btn.setObjectName("HeaderTerminalButton")
         self._terminal_toggle_btn.setIcon(
             QIcon(str(BASE_DIR / "assets" / "icons" / "terminal.svg"))
         )
         self._terminal_toggle_btn.setIconSize(QSize(16, 16))
         self._terminal_toggle_btn.setFixedSize(28, 28)
         self._terminal_toggle_btn.setCheckable(True)
+        self._terminal_toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._terminal_toggle_btn.setToolTip(self._tr("Show or hide the terminal"))
+        self._terminal_toggle_btn.setAccessibleName(self._tr("Terminal"))
         self._terminal_toggle_btn.setStyleSheet(self._drawer_btn.styleSheet())
         self._terminal_toggle_btn.clicked.connect(self._toggle_terminal_panel)
-
-        # IMPORTANT: Keep the terminal button inside the main window header.
         nav.addWidget(self._terminal_toggle_btn)
 
-        self._terminal_toggle_btn.hide()
+        self._showcase_btn = QPushButton()
+        self._showcase_btn.setObjectName("HeaderShowcaseButton")
+        self._showcase_btn.setIcon(
+            QIcon(str(BASE_DIR / "assets" / "icons" / "play.svg"))
+        )
+        self._showcase_btn.setIconSize(QSize(15, 15))
+        self._showcase_btn.setFixedSize(28, 28)
+        self._showcase_btn.setCheckable(True)
+        self._showcase_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._showcase_btn.setToolTip(self._tr("Showcase & Demo"))
+        self._showcase_btn.setAccessibleName(self._tr("Showcase & Demo"))
+        self._showcase_btn.setStyleSheet(self._drawer_btn.styleSheet())
+        self._showcase_btn.clicked.connect(self._toggle_showcase_popover)
+        nav.addWidget(self._showcase_btn)
+
+        self._header_overflow_btn = QToolButton()
+        self._header_overflow_btn.setObjectName("HeaderOverflowButton")
+        self._header_overflow_btn.setText("⋯")
+        self._header_overflow_btn.setFixedSize(28, 28)
+        self._header_overflow_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._header_overflow_btn.setPopupMode(
+            QToolButton.ToolButtonPopupMode.InstantPopup
+        )
+        self._header_overflow_btn.setToolTip(self._tr("More panels & tools"))
+        self._header_overflow_btn.setAccessibleName(self._tr("More panels & tools"))
+        self._header_overflow_btn.setStyleSheet(f"""
+            QToolButton {{
+                background: transparent; color: {C.TEXT_DIM};
+                border: 1px solid {C.BORDER}; border-radius: 8px;
+                font-size: 13px; font-weight: 700; padding: 0;
+            }}
+            QToolButton::menu-indicator {{ image: none; width: 0px; }}
+            QToolButton:hover {{ color: {C.PRI}; border-color: {C.PRI_DIM}; }}
+            QToolButton:pressed {{ color: {C.PRI}; border-color: {C.PRI}; background: {C.PRI_GHO}; }}
+        """)
+        self._header_overflow_menu = QMenu(self._header_overflow_btn)
+        self._header_overflow_menu.aboutToShow.connect(
+            self._rebuild_header_overflow_menu
+        )
+        self._header_overflow_btn.setMenu(self._header_overflow_menu)
+        self._header_overflow_btn.hide()
+        nav.addWidget(self._header_overflow_btn)
+
+        self._showcase_popover = None
+        self._showcase_active = False
+        self._showcase_saved_state = None
+        self._hidden_header_nav_keys: list[str] = []
+
         # Keep references so the header can progressively compact on narrow windows.
         self._header_nav_buttons = {
             "settings": self._drawer_btn,
@@ -11036,6 +11108,7 @@ class MainWindow(QMainWindow):
             "fullscreen": self._fullscreen_toggle_btn,
             "debug": self._debug_toggle_btn,
             "terminal": self._terminal_toggle_btn,
+            "showcase": self._showcase_btn,
         }
 
         brand = QVBoxLayout()
@@ -11159,6 +11232,262 @@ class MainWindow(QMainWindow):
         self._clock_lbl.setText(time.strftime("%H:%M:%S"))
         self._date_lbl.setText(time.strftime("%a %d %b %Y"))
 
+    def _rebuild_header_overflow_menu(self) -> None:
+        """Populate the compact overflow menu with any panel controls hidden at narrow widths."""
+        menu = getattr(self, "_header_overflow_menu", None)
+        if menu is None:
+            return
+        menu.clear()
+        menu.setStyleSheet(menu_qss())
+        labels = {
+            "left": self._tr("Left panel"),
+            "content": self._tr("Bottom panel"),
+            "right": self._tr("Right panel"),
+            "debug": self._tr("Console"),
+            "terminal": self._tr("Terminal"),
+            "showcase": self._tr("Showcase & Demo"),
+        }
+        hidden_keys = list(getattr(self, "_hidden_header_nav_keys", ()))
+        for key in hidden_keys:
+            button = self._header_nav_buttons.get(key)
+            if button is None:
+                continue
+            action = menu.addAction(labels.get(key, key.title()))
+            action.setCheckable(button.isCheckable())
+            if button.isCheckable():
+                action.setChecked(button.isChecked())
+            action.triggered.connect(lambda _checked=False, btn=button: btn.click())
+
+    def _toggle_showcase_popover(self) -> None:
+        """Open or close the non-disruptive Showcase / Demo quick-tour popover."""
+        popover = getattr(self, "_showcase_popover", None)
+        if popover is not None and popover.isVisible():
+            popover.hide()
+            if hasattr(self, "_showcase_btn"):
+                self._showcase_btn.setChecked(False)
+            return
+        if popover is None:
+            popover = self._build_showcase_popover()
+            self._showcase_popover = popover
+        self._sync_showcase_popover_state()
+        anchor = (
+            self._showcase_btn
+            if hasattr(self, "_showcase_btn") and self._showcase_btn.isVisible()
+            else getattr(self, "_header_overflow_btn", None)
+            or getattr(self, "_drawer_btn", None)
+        )
+        popover.adjustSize()
+        if anchor is not None:
+            pos = anchor.mapToGlobal(QPoint(anchor.width() - popover.width(), anchor.height() + 6))
+            popover.move(max(8, pos.x()), max(8, pos.y()))
+        popover.show()
+        popover.raise_()
+        if hasattr(self, "_showcase_btn"):
+            self._showcase_btn.setChecked(True)
+
+    def _build_showcase_popover(self) -> QFrame:
+        popover = QFrame(self, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        popover.setObjectName("ShowcasePopover")
+        popover.setFixedWidth(286)
+        popover.setStyleSheet(f"""
+            QFrame#ShowcasePopover {{
+                background: {C.PANEL};
+                border: 1px solid {C.BORDER_B};
+                border-radius: 10px;
+            }}
+            QLabel {{ color: {C.TEXT}; background: transparent; border: 0; }}
+            QPushButton {{
+                background: {C.PANEL2}; color: {C.TEXT};
+                border: 1px solid {C.BORDER}; border-radius: 6px;
+                padding: 5px 8px; font-size: 9pt;
+            }}
+            QPushButton:hover {{ color: {C.PRI}; border-color: {C.PRI_DIM}; }}
+            QPushButton:checked {{ color: {C.PRI}; border-color: {C.PRI}; background: {C.PRI_GHO}; }}
+        """)
+        orig_hide = popover.hideEvent
+
+        def _on_hide(ev):
+            if hasattr(self, "_showcase_btn"):
+                self._showcase_btn.setChecked(False)
+            orig_hide(ev)
+
+        popover.hideEvent = _on_hide
+
+        lay = QVBoxLayout(popover)
+        lay.setContentsMargins(12, 12, 12, 12)
+        lay.setSpacing(8)
+
+        title = QLabel(self._tr("Showcase & Demo"))
+        title.setFont(QFont(FONT_UI, 10, QFont.Weight.Bold))
+        lay.addWidget(title)
+
+        sub = QLabel(
+            self._tr(
+                "Preview HUD states and panels without interrupting live voice sessions."
+            )
+        )
+        sub.setWordWrap(True)
+        sub.setStyleSheet(f"color: {C.TEXT_DIM}; font-size: 8pt;")
+        lay.addWidget(sub)
+
+        state_lbl = QLabel(self._tr("HUD state preview"))
+        state_lbl.setStyleSheet(f"color: {C.TEXT_MED}; font-size: 8pt; font-weight: 600;")
+        lay.addWidget(state_lbl)
+
+        state_grid = QGridLayout()
+        state_grid.setSpacing(5)
+        self._showcase_state_buttons = {}
+        state_specs = (
+            ("LISTENING", "Listening", 0, 0),
+            ("THINKING", "Thinking", 0, 1),
+            ("SPEAKING", "Speaking", 1, 0),
+            ("MUTED", "Muted", 1, 1),
+        )
+        for key, label, r_idx, c_idx in state_specs:
+            btn = QPushButton(self._tr(label))
+            btn.setObjectName(f"showcase_state_{key.lower()}")
+            btn.setCheckable(True)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(
+                lambda _checked=False, st=key: self._apply_showcase_state(st)
+            )
+            state_grid.addWidget(btn, r_idx, c_idx)
+            self._showcase_state_buttons[key] = btn
+        lay.addLayout(state_grid)
+
+        reset_btn = QPushButton(self._tr("Live (reset)"))
+        reset_btn.setObjectName("showcase_state_reset")
+        reset_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        reset_btn.clicked.connect(self._reset_showcase_state)
+        lay.addWidget(reset_btn)
+
+        style_lbl = QLabel(self._tr("HUD centrepiece"))
+        style_lbl.setStyleSheet(f"color: {C.TEXT_MED}; font-size: 8pt; font-weight: 600;")
+        lay.addWidget(style_lbl)
+
+        style_row = QHBoxLayout()
+        style_row.setSpacing(6)
+        self._showcase_style_buttons = {}
+        for style_key, label in (("orbital", "Orbital"), ("core", "Reactor Core")):
+            btn = QPushButton(self._tr(label))
+            btn.setObjectName(f"showcase_style_{style_key}")
+            btn.setCheckable(True)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(
+                lambda _checked=False, s=style_key: self._set_hud_style(s)
+            )
+            style_row.addWidget(btn)
+            self._showcase_style_buttons[style_key] = btn
+        lay.addLayout(style_row)
+
+        panel_lbl = QLabel(self._tr("Quick panels"))
+        panel_lbl.setStyleSheet(f"color: {C.TEXT_MED}; font-size: 8pt; font-weight: 600;")
+        lay.addWidget(panel_lbl)
+
+        panel_grid = QGridLayout()
+        panel_grid.setSpacing(5)
+        panel_specs = (
+            ("Left panel", lambda: self._left_toggle_btn.click(), 0, 0),
+            ("Bottom panel", lambda: self._content_toggle_btn.click(), 0, 1),
+            ("Right panel", lambda: self._right_toggle_btn.click(), 1, 0),
+            ("Console", lambda: self._debug_toggle_btn.click(), 1, 1),
+            ("Terminal", lambda: self._terminal_toggle_btn.click(), 2, 0),
+            ("Settings", self._open_settings_center, 2, 1),
+        )
+        for label, cb, r_idx, c_idx in panel_specs:
+            btn = QPushButton(self._tr(label))
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda _checked=False, fn=cb: fn())
+            panel_grid.addWidget(btn, r_idx, c_idx)
+        lay.addLayout(panel_grid)
+        return popover
+
+    def _sync_showcase_popover_state(self) -> None:
+        hud = getattr(self, "_hud", None)
+        if hud is None:
+            return
+        style = getattr(hud, "hud_style", "orbital")
+        for key, btn in getattr(self, "_showcase_style_buttons", {}).items():
+            btn.setChecked(style == key)
+        active = None
+        if getattr(self, "_showcase_active", False):
+            if hud.muted:
+                active = "MUTED"
+            elif hud.speaking:
+                active = "SPEAKING"
+            else:
+                active = hud.state
+        for key, btn in getattr(self, "_showcase_state_buttons", {}).items():
+            btn.setChecked(active == key)
+
+    def _apply_showcase_state(self, state: str) -> None:
+        """Preview a HUD visual state without muting or interrupting live voice sessions."""
+        hud = getattr(self, "_hud", None)
+        if hud is None:
+            return
+        if not getattr(self, "_showcase_active", False):
+            self._showcase_saved_state = (
+                hud.state,
+                hud.speaking,
+                hud.muted,
+                getattr(hud, "_live_amp", 0.0),
+                getattr(hud, "_amp_disp", 0.0),
+            )
+            self._showcase_active = True
+        st = str(state or "LISTENING").upper()
+        if st == "MUTED":
+            hud.muted = True
+            hud.speaking = False
+            hud._live_amp = 0.0
+            hud._amp_disp = 0.0
+            hud.set_activity_state("IDLE")
+        elif st == "SPEAKING":
+            hud.muted = False
+            hud.speaking = True
+            hud._live_amp = 0.72
+            hud._amp_disp = 0.72
+            hud.set_activity_state("SPEAKING")
+        elif st == "THINKING":
+            hud.muted = False
+            hud.speaking = False
+            hud._live_amp = 0.25
+            hud._amp_disp = 0.25
+            hud.set_activity_state("THINKING")
+        else:
+            hud.muted = False
+            hud.speaking = False
+            hud._live_amp = 0.35
+            hud._amp_disp = 0.35
+            hud.set_activity_state("LISTENING")
+        hud.update()
+        self._sync_showcase_popover_state()
+
+    def _reset_showcase_state(self) -> None:
+        """Restore the live HUD state after a Showcase preview."""
+        hud = getattr(self, "_hud", None)
+        saved = getattr(self, "_showcase_saved_state", None)
+        self._showcase_active = False
+        self._showcase_saved_state = None
+        if hud is not None and saved is not None:
+            state, speaking, muted, live_amp, amp_disp = saved
+            hud.muted = bool(getattr(self, "_muted", muted))
+            hud.speaking = bool(speaking)
+            hud._live_amp = float(live_amp)
+            hud._amp_disp = float(amp_disp)
+            hud.set_activity_state(state)
+            hud.update()
+        self._sync_showcase_popover_state()
+
+    def _set_hud_style(self, style: str) -> None:
+        from memory.config_manager import save_hud_style
+
+        normalized = "core" if str(style or "").strip().lower() == "core" else "orbital"
+        save_hud_style(normalized)
+        hud = getattr(self, "_hud", None)
+        if hud is not None:
+            hud.set_hud_style(normalized)
+        self._sync_showcase_popover_state()
+
     def _update_adaptive_chrome(self) -> None:
         """Compact header/footer content before controls begin to collide."""
         if not hasattr(self, "_header_nav_buttons") or not hasattr(
@@ -11166,20 +11495,36 @@ class MainWindow(QMainWindow):
         ):
             return
         width = max(0, self.width())
+        dev_mode = bool(getattr(self, "_development_mode", False))
 
         # The settings and fullscreen controls stay available longest.
+        # Any panel/tool button hidden at narrower laptop widths moves into the
+        # compact overflow menu so every panel stays reachable.
         nav_visibility = {
             "settings": True,
             "left": width >= 980,
             "content": width >= 1120,
             "right": width >= 900,
             "fullscreen": True,
-            "debug": width >= 1240,
+            "showcase": width >= 1060,
+            "debug": dev_mode and width >= 1240,
+            "terminal": width >= 1320,
         }
+        overflow_order = ("left", "content", "right", "showcase", "debug", "terminal")
+        hidden_keys: list[str] = []
         for name, visible in nav_visibility.items():
             button = self._header_nav_buttons.get(name)
             if button is not None:
                 button.setVisible(visible)
+        for name in overflow_order:
+            if name not in self._header_nav_buttons:
+                continue
+            if not nav_visibility.get(name, True):
+                hidden_keys.append(name)
+        self._hidden_header_nav_keys = hidden_keys
+        overflow_btn = getattr(self, "_header_overflow_btn", None)
+        if overflow_btn is not None:
+            overflow_btn.setVisible(bool(hidden_keys))
 
         # Preserve the clock on compact layouts, but remove the date first.
         compact = width < 1120
@@ -11233,7 +11578,7 @@ class MainWindow(QMainWindow):
             QTabWidget::pane {{ border:0; background:{C.PANEL}; }}
             QTabBar {{ background:transparent; }}
             QTabBar::tab {{ color:{C.TEXT_DIM}; background:{C.PANEL2};
-                padding:5px 4px; min-width:34px; max-width:62px;
+                padding:5px 8px; min-width:48px; max-width:120px;
                 font-size:8pt; border:1px solid {C.BORDER}; border-bottom:0;
                 margin-right:1px; }}
             QTabBar::tab:selected {{ color:{C.PRI}; background:{C.PANEL};
@@ -12667,6 +13012,7 @@ class MainWindow(QMainWindow):
         )
         self._voice_controls_panel = voice_activation.parentWidget()
         self._wake_btn = _row(QPushButton(), voice_activation)
+        self._wake_btn.setObjectName("wake_word")
         self._wake_btn.clicked.connect(self._toggle_wake_word)
         self._wake_sleep_btn = _row(QPushButton(), voice_activation)
         self._wake_sleep_btn.clicked.connect(self._tap_wake_manual)
@@ -12675,6 +13021,7 @@ class MainWindow(QMainWindow):
         self._wake_sleep_btn.hide()
 
         self._ptt_btn = _row(QPushButton(), voice_activation)
+        self._ptt_btn.setObjectName("push_to_talk")
         self._ptt_btn.clicked.connect(self._toggle_ptt)
         self._refresh_talk_btns()
 
@@ -12976,6 +13323,16 @@ class MainWindow(QMainWindow):
         self._settings_center.show()
         self._settings_center.raise_()
         self._settings_center.activateWindow()
+        button = getattr(self, "_drawer_btn", None)
+        if button is not None:
+            button.setChecked(True)
+
+    def _toggle_settings_center(self):
+        settings = getattr(self, "_settings_center", None)
+        if settings is not None and settings.isVisible():
+            settings.close()
+        else:
+            self._open_settings_center()
 
     def open_panel(self, panel: str, params: dict | None = None):
         """Open a named JARVIS panel through the Settings Center routing."""
@@ -13488,6 +13845,7 @@ class MainWindow(QMainWindow):
             )
             panel.setWordWrap(True)
         if isinstance(panel, ProvidersOverlay):
+            panel.setObjectName("providers")
             panel.changed.connect(self._on_providers_applied)
         page = self._embed_settings_panels(
             (
@@ -13521,6 +13879,7 @@ class MainWindow(QMainWindow):
             self.get_plugin_settings() if self.get_plugin_settings and enabled else []
         )
         manager = PluginManagerOverlay(plugins, settings_sections=sections)
+        manager.setObjectName("plugins")
         manager.configuration_requested.connect(self._open_plugin_configuration)
 
         section = SettingsSection(
@@ -13576,11 +13935,13 @@ class MainWindow(QMainWindow):
         return ConversationMemoryPage()
 
     def _build_memory_settings_page(self):
+        memory_panel = MemoryOverlay(embedded=True)
+        memory_panel.setObjectName("saved_memory")
         return self._embed_settings_panels(
             (
                 "Saved facts",
                 "Review facts JARVIS has saved. Conversation history is managed separately in Conversations.",
-                MemoryOverlay(embedded=True),
+                memory_panel,
             )
         )
 
@@ -14127,6 +14488,7 @@ class MainWindow(QMainWindow):
             f"border:1px solid {C.BORDER}; border-radius:6px; padding:8px;"
         )
         choose = QPushButton(self._tr("Choose project folder…"))
+        choose.setObjectName("workspace_folder")
         choose.clicked.connect(self._select_workspace_folder)
         choose_row = QWidget()
         choose_layout = QHBoxLayout(choose_row)
@@ -14170,6 +14532,7 @@ class MainWindow(QMainWindow):
             "Workspace panels",
             "Show or hide panels in the current session. Use the toolbar for quick access.",
         )
+        panels.setObjectName("panel_visibility")
         panel_specs = (
             ("left", "Project explorer", "File tree and system monitor."),
             ("right", "Chat and tasks", "Conversation, previous chats and task list."),
@@ -14607,15 +14970,21 @@ class MainWindow(QMainWindow):
             self._show_debug_console()
             return
         category_by_action = {
+            "general": "general",
             "setup": "general",
+            "identity": "identity",
             "controls": "cursor",
             "customize": "appearance",
             "audio": "audio",
             "providers": "integrations",
             "permissions": "permissions",
+            "security": "permissions",
             "plugins": "plugins",
             "plugin_settings": "plugins",
             "memory": "memory",
+            "conversations": "conversations",
+            "automation": "automation",
+            "connected_apps": "connected_apps",
             "layout": "workspace",
             "security_info": "permissions",
             "updates": "updates",

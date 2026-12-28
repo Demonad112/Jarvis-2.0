@@ -149,27 +149,40 @@ class CursorAssistantUiTests(unittest.TestCase):
         self.assertEqual(chart._samples[-1], (34.0, 66.0))
 
     def test_hud_restores_original_orbital_renderer(self):
-        # Older config files may still contain either legacy style value. The
-        # restored JARVIS HUD always uses its original interactive orbital view.
-        for legacy_style in ("core", "orbital"):
-            with patch.object(
-                config_manager, "get_hud_style", return_value=legacy_style
+        # hud_style selects between the Reactor Core ("core") and 3D Orbital
+        # ("orbital") centrepieces, and both keep hit targets updated for hover
+        # and double-click-to-mute.
+        with patch.object(config_manager, "get_hud_style", return_value="orbital"):
+            canvas = HudCanvas("", "JARVIS")
+        try:
+            canvas.resize(320, 320)
+            image = QImage(320, 320, QImage.Format.Format_ARGB32)
+            image.fill(Qt.GlobalColor.transparent)
+            with (
+                patch.object(canvas, "_paint_core", wraps=canvas._paint_core) as core,
+                patch.object(canvas, "_paint_orb3d", wraps=canvas._paint_orb3d) as orbital,
             ):
-                canvas = HudCanvas("", "JARVIS")
-            try:
-                canvas.resize(320, 320)
-                image = QImage(320, 320, QImage.Format.Format_ARGB32)
-                image.fill(Qt.GlobalColor.transparent)
-                with (
-                    patch.object(canvas, "_paint_core") as core,
-                    patch.object(canvas, "_paint_orb3d") as orbital,
-                ):
-                    canvas.render(image)
-                    orbital.assert_called_once()
-                    core.assert_not_called()
-            finally:
-                canvas._tmr.stop()
-                canvas.close()
+                canvas.render(image)
+                orbital.assert_called_once()
+                core.assert_not_called()
+                self.assertIsNotNone(canvas._orb_hit_center)
+                self.assertGreater(canvas._orb_hit_radius, 0)
+
+            canvas._orb_hit_center = None
+            canvas._orb_hit_radius = 0.0
+            canvas.set_hud_style("core")
+            with (
+                patch.object(canvas, "_paint_core", wraps=canvas._paint_core) as core,
+                patch.object(canvas, "_paint_orb3d", wraps=canvas._paint_orb3d) as orbital,
+            ):
+                canvas.render(image)
+                core.assert_called_once()
+                orbital.assert_not_called()
+                self.assertIsNotNone(canvas._orb_hit_center)
+                self.assertGreater(canvas._orb_hit_radius, 0)
+        finally:
+            canvas._tmr.stop()
+            canvas.close()
 
     def test_hud_orbit_uses_red_for_mute_and_amber_accents_for_thinking(self):
         apply_ui_theme("dark")
@@ -699,6 +712,90 @@ class CursorAssistantUiTests(unittest.TestCase):
         )
         self.assertIsNone(session.pty)
         owner._remove_terminal_session.assert_called_once_with("terminal-1")
+
+
+    def test_header_controls_overflow_menu_and_checkable_drawer_btn(self):
+        class HeaderHost(QMainWindow):
+            def __init__(self):
+                super().__init__()
+                self._assistant_name = "JARVIS"
+                self._custom_chrome_enabled = False
+                self._development_mode = False
+                self._settings_center = None
+                self._hud = HudCanvas("", "JARVIS")
+                self._muted = False
+
+            def _tr(self, text, **_kwargs):
+                return text
+
+            _toggle_side_panel = lambda self, _idx: None
+            _toggle_content_panel = lambda self: None
+            _toggle_fullscreen = lambda self: None
+            _toggle_debug_panel = lambda self: None
+            _toggle_terminal_panel = lambda self: None
+            _open_settings_center = lambda self: None
+            _toggle_settings_center = MainWindow._toggle_settings_center
+            _on_settings_center_closed = MainWindow._on_settings_center_closed
+            _rebuild_header_overflow_menu = MainWindow._rebuild_header_overflow_menu
+            _toggle_showcase_popover = MainWindow._toggle_showcase_popover
+            _build_showcase_popover = MainWindow._build_showcase_popover
+            _sync_showcase_popover_state = MainWindow._sync_showcase_popover_state
+            _apply_showcase_state = MainWindow._apply_showcase_state
+            _reset_showcase_state = MainWindow._reset_showcase_state
+            _set_hud_style = MainWindow._set_hud_style
+            _update_adaptive_chrome = MainWindow._update_adaptive_chrome
+
+        host = HeaderHost()
+        try:
+            header = MainWindow._build_header(host)
+            host.setCentralWidget(header)
+            # _drawer_btn must be checkable
+            self.assertTrue(host._drawer_btn.isCheckable())
+            # _debug_toggle_btn must be icon-only (no clipped text inside 28x28)
+            self.assertEqual(host._debug_toggle_btn.text(), "")
+            self.assertFalse(host._debug_toggle_btn.icon().isNull())
+
+            # At laptop width (<1240px), hidden buttons move into the overflow menu
+            host.resize(1024, 600)
+            host._update_adaptive_chrome()
+            self.assertFalse(host._header_overflow_btn.isHidden())
+            host._rebuild_header_overflow_menu()
+            action_texts = [a.text() for a in host._header_overflow_menu.actions()]
+            self.assertIn("Bottom panel", action_texts)
+            self.assertIn("Console", action_texts)
+            self.assertIn("Terminal", action_texts)
+            self.assertIn("Showcase & Demo", action_texts)
+
+            # At wide width (>=1320px) with dev mode on, all nav buttons fit cleanly
+            host._development_mode = True
+            host.resize(1400, 600)
+            host._update_adaptive_chrome()
+            self.assertTrue(host._header_overflow_btn.isHidden())
+            self.assertFalse(host._terminal_toggle_btn.isHidden())
+            self.assertFalse(host._debug_toggle_btn.isHidden())
+            self.assertFalse(host._showcase_btn.isHidden())
+
+            # Showcase previews states without muting live _muted flag
+            host._muted = False
+            host._hud.state = "IDLE"
+            host._apply_showcase_state("MUTED")
+            self.assertTrue(host._hud.muted)
+            self.assertFalse(host._muted)
+            host._apply_showcase_state("SPEAKING")
+            self.assertTrue(host._hud.speaking)
+            self.assertFalse(host._hud.muted)
+            host._apply_showcase_state("THINKING")
+            self.assertEqual(host._hud.state, "THINKING")
+            host._apply_showcase_state("LISTENING")
+            self.assertEqual(host._hud.state, "LISTENING")
+            host._reset_showcase_state()
+            self.assertFalse(host._showcase_active)
+            self.assertFalse(host._hud.muted)
+            self.assertEqual(host._hud.state, "IDLE")
+        finally:
+            host._hud._tmr.stop()
+            host._hud.close()
+            host.close()
 
 
 if __name__ == "__main__":

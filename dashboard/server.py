@@ -1332,8 +1332,7 @@ class DashboardServer:
 
         if _UPLOAD_OK:
 
-            @app.post("/api/upload")
-            async def upload_file(req: Request, file: UploadFile = FastAPIFile(...)):
+            async def _upload_handler(req: Request, file: UploadFile = FastAPIFile(...)):
                 if not _auth(req):
                     return JSONResponse({"error": "Unauthorized"}, status_code=401)
 
@@ -1364,7 +1363,7 @@ class DashboardServer:
                                     status_code=413,
                                 )
                             fout.write(chunk)
-                except Exception as exc:
+                except Exception:
                     try:
                         dest.unlink(missing_ok=True)
                     except Exception:
@@ -1387,12 +1386,15 @@ class DashboardServer:
 
         else:
 
-            @app.post("/api/upload")
-            async def upload_unavailable(req: Request):
+            async def _upload_handler(req: Request):
+                if not _auth(req):
+                    return JSONResponse({"error": "Unauthorized"}, status_code=401)
                 return JSONResponse(
                     {"error": "File uploads require: pip install python-multipart"},
                     status_code=503,
                 )
+
+        app.add_api_route("/api/upload", _upload_handler, methods=["POST"])
 
         @app.get("/api/files")
         async def list_files(req: Request):
