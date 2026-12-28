@@ -33,7 +33,7 @@ class C:
     RED = "#ff3355"
     MUTED_C = "#ff3366"
     TEXT = "#8ffcff"
-    TEXT_DIM = "#3a8a9a"
+    TEXT_DIM = "#4a9fb0"
     TEXT_MED = "#5ab8cc"
     WHITE = "#d8f8ff"
     DARK = "#000000"
@@ -114,7 +114,7 @@ _DARK_ACCENT_BASE = {
     "PRI_DIM": "#007a99",
     "PRI_GHO": "#001f2e",
     "TEXT": "#8ffcff",
-    "TEXT_DIM": "#3a8a9a",
+    "TEXT_DIM": "#4a9fb0",
     "TEXT_MED": "#5ab8cc",
     "WHITE": "#d8f8ff",
 }

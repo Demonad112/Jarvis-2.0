@@ -10,6 +10,15 @@ from gui.themes.tokens import C, qcol
 from gui.themes.typography import FONT_MONO, FONT_UI
 
 
+def level_colour(value: float, normal: str) -> str:
+    """The colour of a load: its own, then attention, then alarm."""
+    if value > 85:
+        return C.RED
+    if value > 65:
+        return C.ACC
+    return normal
+
+
 class MetricGauge(QWidget):
 
     def __init__(
@@ -51,6 +60,7 @@ class MetricGauge(QWidget):
         self._value = 0.0
         self._display_value = 0.0
         self._text = "--"
+        self._available = False  # no reading yet, or none on this computer
         self.setFixedSize(84, 84)
         self._animation = QVariantAnimation(self)
         self._animation.setDuration(520)
@@ -65,14 +75,25 @@ class MetricGauge(QWidget):
 
     def set_value(self, pct: float, text: str):
         v = max(0.0, min(100.0, float(pct)))
-        if v == self._value and text == self._text:
+        if self._available and v == self._value and text == self._text:
             return
+        self._available = True
         self._value = v
         self._text = text
         self._animation.stop()
         self._animation.setStartValue(self._display_value)
         self._animation.setEndValue(v)
         self._animation.start()
+        self.update()
+
+    def set_unavailable(self) -> None:
+        """This computer gives no such reading: neutral, not a warning."""
+        if self._text == "N/A" and not self._available:
+            return
+        self._animation.stop()
+        self._value = self._display_value = 0.0
+        self._text = "N/A"
+        self._available = False
         self.update()
 
     def _set_display_value(self, value):
@@ -89,12 +110,8 @@ class MetricGauge(QWidget):
         outer = QRectF(2.5, 2.5, W - 5, H - 5)
         ring = QRectF(9, 9, W - 18, H - 18)
 
-        if self._value > 85:
-            bar_col = qcol(C.RED)
-        elif self._value > 65:
-            bar_col = qcol(C.ACC)
-        else:
-            bar_col = qcol(self._color)
+        own = self._color if self._available else C.TEXT_DIM
+        bar_col = qcol(level_colour(self._value, own))
 
         p.setPen(QPen(qcol(C.BORDER), 1))
         p.setBrush(QBrush(qcol(C.PANEL2)))
@@ -117,7 +134,7 @@ class MetricGauge(QWidget):
             end_r = 39.2
             p.setPen(
                 QPen(
-                    qcol(self._color, 155 if major else 72),
+                    qcol(own, 155 if major else 72),
                     1.4 if major else 1,
                 )
             )
@@ -165,7 +182,7 @@ class MetricGauge(QWidget):
             value_size -= 1
             value_font.setPointSize(value_size)
         p.setFont(value_font)
-        p.setPen(QPen(bar_col if self._text != "--" else qcol(C.TEXT_DIM), 1))
+        p.setPen(QPen(bar_col, 1))
         p.drawText(
             QRectF(5, cy - 2, W - 10, 16), Qt.AlignmentFlag.AlignCenter, self._text
         )
@@ -226,38 +243,47 @@ class MetricTrendChart(QWidget):
         p.setBrush(QBrush(qcol(C.PANEL2)))
         p.drawRoundedRect(frame, 7, 7)
 
-        p.setFont(QFont(FONT_MONO, 7, QFont.Weight.Bold))
+        p.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
         p.setPen(QPen(qcol(C.TEXT_MED), 1))
         p.drawText(
-            QRectF(10, 7, max(50, W - 130), 14),
+            QRectF(10, 7, max(50, W - 20), 14),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
             self._title,
         )
 
-        legend_x = W - 104
-        for color, label in (
-            (C.GREEN, self._primary_label),
-            (C.ACC2, self._memory_label),
+        # The same colours as the gauges above. Both lines can be red at once,
+        # so memory is also dashed.
+        cpu, memory = self._samples[-1] if self._samples else (0.0, 0.0)
+        series = (
+            (0, level_colour(cpu, C.GREEN), Qt.PenStyle.SolidLine),
+            (1, level_colour(memory, C.ACC2), Qt.PenStyle.DashLine),
+        )
+        legend_font = QFont(FONT_MONO, 8, QFont.Weight.Bold)
+        legend_metrics = QFontMetricsF(legend_font)
+        p.setFont(legend_font)
+        legend_x = 10.0
+        for (_, color, style), label in zip(
+            series, (self._primary_label, self._memory_label)
         ):
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QBrush(qcol(color)))
-            p.drawEllipse(QPointF(legend_x, 14), 2.5, 2.5)
-            p.setFont(QFont(FONT_MONO, 6, QFont.Weight.Bold))
+            p.setPen(QPen(qcol(color), 2, style))
+            p.drawLine(QPointF(legend_x, 31), QPointF(legend_x + 16, 31))
+            width = legend_metrics.horizontalAdvance(label) + 2
             p.setPen(QPen(qcol(C.TEXT_DIM), 1))
             p.drawText(
-                QRectF(legend_x + 5, 7, 31, 14),
+                QRectF(legend_x + 21, 24, width, 14),
                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                 label,
             )
-            legend_x += 43
+            legend_x += 21 + width + 12
 
-        plot = QRectF(31, 29, W - 42, H - 50)
-        p.setFont(QFont(FONT_MONO, 5))
+        plot = QRectF(33, 48, W - 44, H - 72)
+        p.setFont(QFont(FONT_MONO, 8))
         p.setPen(QPen(qcol(C.TEXT_DIM), 1))
         for value in (100, 50, 0):
             y = plot.bottom() - plot.height() * value / 100
+            p.setPen(QPen(qcol(C.TEXT_DIM), 1))
             p.drawText(
-                QRectF(5, y - 5, 21, 10),
+                QRectF(3, y - 7, 26, 14),
                 Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                 str(value),
             )
@@ -268,24 +294,24 @@ class MetricTrendChart(QWidget):
             p.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
         p.setPen(QPen(qcol(C.TEXT_DIM), 1))
         p.drawText(
-            QRectF(plot.left(), H - 16, 36, 10),
+            QRectF(plot.left(), H - 19, 44, 14),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
             "-60s",
         )
         p.drawText(
-            QRectF(plot.right() - 30, H - 16, 30, 10),
+            QRectF(plot.right() - 40, H - 19, 40, 14),
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
             "NOW",
         )
 
         if len(self._samples) < 2:
-            p.setFont(QFont(FONT_MONO, 6))
+            p.setFont(QFont(FONT_MONO, 8))
             p.setPen(QPen(qcol(C.TEXT_DIM), 1))
             p.drawText(plot, Qt.AlignmentFlag.AlignCenter, self._empty_text)
             p.end()
             return
 
-        for index, color in ((0, C.GREEN), (1, C.ACC2)):
+        for index, color, style in series:
             points = [
                 QPointF(
                     plot.left() + plot.width() * i / (len(self._samples) - 1),
@@ -302,7 +328,7 @@ class MetricTrendChart(QWidget):
                 QPen(qcol(color, 42), 5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
             )
             p.drawPath(line)
-            p.setPen(QPen(qcol(color, 215), 1.6))
+            p.setPen(QPen(qcol(color, 215), 1.6, style))
             p.drawPath(line)
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QBrush(qcol(color)))

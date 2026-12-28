@@ -276,6 +276,9 @@ def _tint_icon(icon: QIcon, color: str) -> QIcon:
     if source.isNull():
         return icon
     tinted = QPixmap(source.size())
+    # On a scaled display the source has more pixels than its nominal size.
+    # Without the same ratio it is drawn small, into the top left corner.
+    tinted.setDevicePixelRatio(source.devicePixelRatio())
     tinted.fill(Qt.GlobalColor.transparent)
     painter = QPainter(tinted)
     painter.drawPixmap(0, 0, source)
@@ -283,6 +286,13 @@ def _tint_icon(icon: QIcon, color: str) -> QIcon:
     painter.fillRect(tinted.rect(), QColor(color))
     painter.end()
     return QIcon(tinted)
+
+
+def _plain_tabs(tabs: QTabWidget) -> None:
+    """Tabs without a frame. Document mode would do it too, but it also draws a
+    line beside the tabs that ignores the theme and is white on dark."""
+    tabs.setDocumentMode(False)
+    tabs.tabBar().setDrawBase(False)
 
 
 def _accent_icon(path: Path, color: str) -> QIcon:
@@ -8582,6 +8592,7 @@ class MainWindow(QMainWindow):
         self.on_push_to_talk = None  # callable: (enable: bool) -> str scope
         self.ptt_hold = None  # callable: (held: bool) -> None — windowed chord
         self.wake_get_state = None  # callable: () -> dict {enabled, awake, ready}
+        self.is_connected = None  # callable: () -> bool
         self._muted = False
         self._auth_lock_active = False
         self.on_auth_lock = None
@@ -9415,6 +9426,7 @@ class MainWindow(QMainWindow):
             for role, color in role_colors.items():
                 palette.setColor(role, QColor(color))
             app.setPalette(palette)
+            QToolTip.setPalette(palette)  # does not follow the application's
 
         # Keep the toolbar icon-only, with tooltips and accessible names for clarity.
         header_buttons = (
@@ -9608,6 +9620,7 @@ class MainWindow(QMainWindow):
         for button in self._right_panel.findChildren(QPushButton):
             if button not in (
                 self._interrupt_btn,
+                self._stop_all_btn,
                 self._mute_btn,
                 self._chat_send_btn,
                 self._chat_latest_btn,
@@ -10752,6 +10765,7 @@ class MainWindow(QMainWindow):
             )
 
     def _update_metrics(self):
+        self._refresh_connection()
         snap = _metrics.snapshot()
 
         # CPU
@@ -10777,7 +10791,7 @@ class MainWindow(QMainWindow):
         if gpu >= 0:
             self._gauge_gpu.set_value(gpu, f"{gpu:.0f}%")
         else:
-            self._gauge_gpu.set_value(0, "N/A")
+            self._gauge_gpu.set_unavailable()
 
         # TMP
         tmp = snap["tmp"]
@@ -10785,7 +10799,7 @@ class MainWindow(QMainWindow):
             tmp_pct = min(100, (tmp / 100) * 100)
             self._gauge_tmp.set_value(tmp_pct, f"{tmp:.0f}°C")
         else:
-            self._gauge_tmp.set_value(0, "N/A")
+            self._gauge_tmp.set_unavailable()
 
         try:
             boot_t = psutil.boot_time()
@@ -11092,7 +11106,7 @@ class MainWindow(QMainWindow):
         self._date_lbl.setAttribute(
             Qt.WidgetAttribute.WA_TransparentForMouseEvents, True
         )
-        self._date_lbl.setFont(QFont(FONT_MONO, 7))
+        self._date_lbl.setFont(QFont(FONT_MONO, 8))
         self._date_lbl.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
         self._date_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         right_col.addWidget(self._date_lbl)
@@ -11212,6 +11226,20 @@ class MainWindow(QMainWindow):
                 f"[ESC] {self._tr('Interrupt')}  ·  [Ctrl+K] {self._tr('Commands')}"
             )
 
+    def _refresh_connection(self) -> None:
+        """Say whether a session with the model is open, as the core reports it."""
+        connected = bool(self.is_connected and self.is_connected())
+        if connected == self._connection_shown:
+            return
+        self._connection_shown = connected
+        text = self._tr("Online") if connected else self._tr("Offline")
+        self._connection_lbl.setText(f"● {text}")
+        self._connection_lbl.setToolTip("" if connected else self._tr("Connecting…"))
+        self._connection_lbl.setStyleSheet(
+            f"color:{C.GREEN if connected else C.ACC2}; background:{C.PRI_GHO}; "
+            f"border:1px solid {C.BORDER}; border-radius:8px; padding:3px 5px;"
+        )
+
     def _build_left_panel(self) -> QWidget:
         w = QWidget()
         w.setMinimumWidth(200)
@@ -11221,16 +11249,16 @@ class MainWindow(QMainWindow):
             f"QWidget#SidePanel {{ background: {C.PANEL}; border: 1px solid {C.BORDER}; border-radius: 10px; }}"
         )
         panel_layout = QVBoxLayout(w)
-        panel_layout.setContentsMargins(0, 0, 0, 0)
+        panel_layout.setContentsMargins(1, 1, 1, 1)  # leaves the border visible
         panel_layout.setSpacing(0)
         self._left_tabs = QTabWidget()
-        self._left_tabs.setDocumentMode(True)
+        _plain_tabs(self._left_tabs)
         self._left_tabs.setUsesScrollButtons(True)
         self._left_tabs.tabBar().setExpanding(False)
         self._left_tabs.tabBar().setElideMode(Qt.TextElideMode.ElideNone)
         self._left_tabs.tabBar().setMinimumWidth(0)
         self._left_tabs.setStyleSheet(f"""
-            QTabWidget::pane {{ border:0; background:{C.PANEL}; }}
+            QTabWidget::pane {{ border:0; background:transparent; }}
             QTabBar {{ background:transparent; }}
             QTabBar::tab {{ color:{C.TEXT_DIM}; background:{C.PANEL2};
                 padding:5px 4px; min-width:34px; max-width:62px;
@@ -11282,15 +11310,14 @@ class MainWindow(QMainWindow):
         )
         hdr.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
         hdr.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        hdr.setMinimumWidth(1)  # a long translation must not widen the panel
         head_row.addWidget(hdr, 1)
-        online = QLabel(f"● {self._tr('Online')}")
-        online.setFont(QFont(FONT_MONO, 6, QFont.Weight.Bold))
-        online.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        online.setStyleSheet(
-            f"color:{C.GREEN}; background:{C.PRI_GHO}; "
-            f"border:1px solid {C.BORDER}; border-radius:8px; padding:3px 5px;"
-        )
-        head_row.addWidget(online)
+        self._connection_lbl = QLabel()
+        self._connection_lbl.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
+        self._connection_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._connection_shown = None
+        self._refresh_connection()
+        head_row.addWidget(self._connection_lbl)
         lay.addLayout(head_row)
         rule = QFrame()
         rule.setFixedHeight(1)
@@ -11300,13 +11327,14 @@ class MainWindow(QMainWindow):
         telemetry_row = QHBoxLayout()
         telemetry_row.setContentsMargins(2, 0, 2, 0)
         telemetry_label = QLabel(self._tr("LIVE TELEMETRY"))
-        telemetry_label.setFont(QFont(FONT_MONO, 6, QFont.Weight.Bold))
+        telemetry_label.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
         telemetry_label.setStyleSheet(f"color:{C.TEXT_DIM}; background:transparent;")
+        telemetry_label.setMinimumWidth(1)
         telemetry_row.addWidget(telemetry_label)
         telemetry_row.addStretch(1)
         refresh_label = QLabel(self._tr("REFRESH 2S"))
-        refresh_label.setFont(QFont(FONT_MONO, 6, QFont.Weight.Bold))
-        refresh_label.setStyleSheet(f"color:{C.PRI_DIM}; background:transparent;")
+        refresh_label.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
+        refresh_label.setStyleSheet(f"color:{C.TEXT_DIM}; background:transparent;")
         telemetry_row.addWidget(refresh_label)
         lay.addLayout(telemetry_row)
 
@@ -11377,7 +11405,7 @@ class MainWindow(QMainWindow):
         self._trend_chart = MetricTrendChart(
             self._tr("LOAD HISTORY"), self._tr("COLLECTING TELEMETRY"), self._tr("MEM")
         )
-        self._trend_chart.setMinimumHeight(118)
+        self._trend_chart.setMinimumHeight(136)
         lay.addWidget(self._trend_chart, 1)
 
         details_rule = QFrame()
@@ -11385,7 +11413,7 @@ class MainWindow(QMainWindow):
         details_rule.setStyleSheet(f"background:{C.BORDER_B}; border:none;")
         lay.addWidget(details_rule)
         info_title = QLabel(self._tr("SYSTEM DETAILS"))
-        info_title.setFont(QFont(FONT_MONO, 7, QFont.Weight.Bold))
+        info_title.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
         info_title.setStyleSheet(f"color:{C.PRI}; background:transparent;")
         lay.addWidget(info_title)
 
@@ -11488,7 +11516,7 @@ class MainWindow(QMainWindow):
             card_layout.setContentsMargins(8, 5, 7, 5)
             card_layout.setSpacing(4)
             caption = QLabel(self._tr(caption_text))
-            caption.setFont(QFont(FONT_MONO, 7, QFont.Weight.Bold))
+            caption.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
             caption.setStyleSheet(
                 f"color:{C.PRI}; background:transparent; border:none; "
                 f"letter-spacing:1px;"
@@ -11621,7 +11649,7 @@ class MainWindow(QMainWindow):
         self._workspace_label.setStyleSheet(
             f"color:{C.TEXT_DIM}; background:transparent;"
         )
-        self._workspace_label.setFont(QFont(FONT_MONO, 7))
+        self._workspace_label.setFont(QFont(FONT_MONO, 8))
         workspace_row = QHBoxLayout()
         workspace_row.setSpacing(4)
         workspace_row.addWidget(self._workspace_label, 1)
@@ -11791,12 +11819,12 @@ class MainWindow(QMainWindow):
 
         def _sec(txt):
             l = QLabel(f"▸ {txt}")
-            l.setFont(QFont(FONT_MONO, 7, QFont.Weight.Bold))
+            l.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
             l.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
             return l
 
         self._work_tabs = QTabWidget()
-        self._work_tabs.setDocumentMode(True)
+        _plain_tabs(self._work_tabs)
         self._work_tabs.setUsesScrollButtons(True)
         self._work_tabs.tabBar().setExpanding(False)
         # Keep full tab names. If the panel gets narrow, Qt exposes the
@@ -12211,7 +12239,8 @@ class MainWindow(QMainWindow):
         task_page_layout.setContentsMargins(4, 4, 4, 4)
         task_page_layout.setSpacing(0)
         self._task_subtabs = QTabWidget()
-        self._task_subtabs.setDocumentMode(True)
+        _plain_tabs(self._task_subtabs)
+        self._task_subtabs.setStyleSheet("QTabWidget::pane { border:0; }")
         self._task_panel = TaskPanel()
         self._reminders_panel = RemindersPanel()
         self._task_subtabs.addTab(self._task_panel, self._tr("BACKGROUND TASKS"))
@@ -12232,6 +12261,8 @@ class MainWindow(QMainWindow):
 
         self._log = LogWidget()
         self._update_panel = UpdatePanel(self)
+        # It has no layout until Settings embeds it, and would lie on the wordmark.
+        self._update_panel.hide()
         self._development_mode = bool(
             _read_full_config().get("development_mode", False)
         )
@@ -12254,7 +12285,7 @@ class MainWindow(QMainWindow):
         self._file_hint = QLabel(
             self._tr("Attach with + or drop a file into the message field")
         )
-        self._file_hint.setFont(QFont(FONT_MONO, 7))
+        self._file_hint.setFont(QFont(FONT_MONO, 8))
         self._file_hint.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
         self._file_hint.setWordWrap(True)
         self._active_chat_goal = ""
@@ -12338,11 +12369,16 @@ class MainWindow(QMainWindow):
         """)
         self._interrupt_btn.clicked.connect(self._do_interrupt)
         action_row.addWidget(self._interrupt_btn)
-        self._stop_all_btn = QPushButton()
+        self._stop_all_btn = _HoverHintButton(self._tr("Stop everything"))
         self._stop_all_btn.setObjectName("StopEverything")
-        self._stop_all_btn.setFixedSize(28, 28)
         self._stop_all_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "power.svg"))
+            QIcon(str(BASE_DIR / "assets" / "icons" / "stop-all.svg"))
+        )
+        self._stop_all_btn.setStyleSheet(
+            f"QPushButton {{ background:{C.PANEL2}; color:{C.TEXT_MED}; "
+            f"border:1px solid {C.BORDER}; border-radius:9px; "
+            f"padding:0 7px; text-align:left; }}"
+            f"QPushButton:hover {{ color:{C.MUTED_C}; border-color:{C.MUTED_C}; }}"
         )
         self._stop_all_btn.setIconSize(QSize(14, 14))
         self._stop_all_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -12388,6 +12424,8 @@ class MainWindow(QMainWindow):
         self._lecture_library_btn.clicked.connect(self._show_lecture_library)
         action_row.addWidget(self._lecture_library_btn)
         action_row.addStretch(1)
+        # Here rather than beside the message, which it left no room for.
+        action_row.addWidget(self._access_status_button)
         lay.addLayout(action_row)
 
         return w
@@ -13585,9 +13623,11 @@ class MainWindow(QMainWindow):
         )
 
     def _build_updates_settings_page(self):
-        return self._embed_settings_panels(
+        page = self._embed_settings_panels(
             ("Update settings", "", self._update_panel, True)
         )
+        self._update_panel.show()
+        return page
 
     def _build_controls_settings_page(self):
         # Reuse the live controls widget so the Settings Center and toolbar do
@@ -14736,7 +14776,7 @@ class MainWindow(QMainWindow):
         self._terminal_cwd.setToolTip(
             self._tr("New terminal sessions start in the selected folder.")
         )
-        self._terminal_cwd.setFont(QFont(FONT_MONO, 7))
+        self._terminal_cwd.setFont(QFont(FONT_MONO, 8))
         self._terminal_cwd.setStyleSheet(f"color:{C.TEXT_DIM}; background:transparent;")
         header.addWidget(self._terminal_cwd)
         header.addStretch(1)
@@ -16024,7 +16064,6 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self._access_status_button.setToolTip(
             self._tr("Current assistant mode and computer permissions")
         )
-        row.addWidget(self._access_status_button)
 
         self._chat_add_button = QToolButton()
         self._chat_add_button.setText("+")
@@ -16332,7 +16371,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         hdr.addStretch()
 
         self._content_ts_lbl = QLabel("")
-        self._content_ts_lbl.setFont(QFont(FONT_MONO, 7))
+        self._content_ts_lbl.setFont(QFont(FONT_MONO, 8))
         self._content_ts_lbl.setStyleSheet(
             f"color: {C.TEXT_DIM}; background: transparent;"
         )
@@ -17193,7 +17232,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         hdr.addStretch()
 
         self._quiz_count_lbl = QLabel("")
-        self._quiz_count_lbl.setFont(QFont(FONT_MONO, 7))
+        self._quiz_count_lbl.setFont(QFont(FONT_MONO, 8))
         self._quiz_count_lbl.setStyleSheet(
             f"color: {C.TEXT_DIM}; background: transparent;"
         )
@@ -20092,6 +20131,14 @@ class JarvisUI:
     @wake_get_state.setter
     def wake_get_state(self, cb):
         self._win.wake_get_state = cb
+
+    @property
+    def is_connected(self):
+        return self._win.is_connected
+
+    @is_connected.setter
+    def is_connected(self, cb):
+        self._win.is_connected = cb
 
     def set_audio_level(self, level: float) -> None:
         """Thread-safe: feed a 0.0–1.0 live audio level to the HUD waveform.
