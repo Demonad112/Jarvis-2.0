@@ -864,6 +864,18 @@ class Settings:
             Group("", shown_now),
             self._safeguards(),
             Group(
+                _t("Privacy"),
+                (
+                    _toggle(
+                        "hide_secrets",
+                        "Hide secrets from the AI model",
+                        c.get_hide_secrets_enabled(),
+                        c.save_hide_secrets_enabled,
+                        "Keys, passwords, card numbers and login codes in results of tools are replaced before the model gets them. JARVIS then cannot read them to you.",
+                    ),
+                ),
+            ),
+            Group(
                 _t("Phone"),
                 (
                     Setting(

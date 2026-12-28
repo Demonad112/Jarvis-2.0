@@ -888,6 +888,16 @@ def save_proactive_audio_enabled(enabled: bool) -> None:
     _save_flag("proactive_audio", enabled)
 
 
+def get_hide_secrets_enabled() -> bool:
+    """Whether results of tools go to the model without keys, card numbers,
+    passwords and login codes (core/secret_filter). On by default."""
+    return bool(load_api_keys().get("hide_secrets", True))
+
+
+def save_hide_secrets_enabled(enabled: bool) -> None:
+    _save_flag("hide_secrets", enabled)
+
+
 MEDIA_RESOLUTIONS = ("default", "low", "medium", "high")
 
 

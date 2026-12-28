@@ -1743,6 +1743,10 @@
     "Say: \"build a robot in 3D\"": "Скажите: «создай робота в 3D»",
     "Building: {name}…": "Создаю: {name}…",
     "This model did not work out. Say it again in other words": "Эта модель не получилась. Скажите иначе",
-    "The file is no longer there.": "Файла там больше нет."
+    "The file is no longer there.": "Файла там больше нет.",
+    "Hide secrets": "Скрывать секреты",
+    "Hide secrets from the AI model": "Скрывать секреты от модели ИИ",
+    "Keys, passwords, card numbers and login codes in results of tools are replaced before the model gets them. JARVIS then cannot read them to you.": "Ключи, пароли, номера карт и коды входа в результатах инструментов заменяются до передачи модели. Прочитать их вам JARVIS тогда не сможет.",
+    "Replace keys, passwords, card numbers and login codes in results of tools.": "Заменять ключи, пароли, номера карт и коды входа в результатах инструментов."
   }
 }
