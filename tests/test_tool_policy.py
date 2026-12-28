@@ -320,6 +320,50 @@ def test_dispatcher_waits_for_a_person_before_running_a_plugin(jarvis, gate):
     assert len(jarvis.ran) == 1, "an approval covers one run"
 
 
+SECRET = "sk-" + "abcDEF0123456789" * 3
+
+
+def tool_says(jarvis, monkeypatch, answer):
+    def run(name, args, *_a, **_k):
+        tool_gateway.claim(name, args)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    for registry in (jarvis.live._action_registry, jarvis.live._plugin_registry):
+        monkeypatch.setattr(registry, "run", run)
+
+
+def test_the_model_gets_no_secret_and_the_screen_shows_it(jarvis, monkeypatch):
+    shown = []
+    jarvis.ui.show_content = lambda _title, text: shown.append(text)
+    tool_says(jarvis, monkeypatch, f"found {SECRET} there")
+    assert jarvis.call("web_search", query="x") == {
+        "result": "found [hidden by JARVIS] there"
+    }
+    assert SECRET in shown[0]
+
+
+def test_an_error_does_not_carry_a_secret_to_the_model(jarvis, monkeypatch):
+    tool_says(jarvis, monkeypatch, RuntimeError(f"refused {SECRET}"))
+    reply = jarvis.call("pomodoro", action="start")
+    assert "refused" in reply["result"] and SECRET not in reply["result"]
+    assert "refused" in jarvis.spoken[0] and SECRET[:20] not in jarvis.spoken[0]
+
+
+def test_a_secret_is_not_cut_in_half_after_an_approval(jarvis, gate, monkeypatch):
+    tool_says(jarvis, monkeypatch, "x" * 3980 + " " + SECRET)
+    jarvis.call("my_tool", text="hello")
+    gate.press(True)
+    assert "sk-" not in jarvis.spoken[0]
+
+
+def test_a_hidden_value_is_never_written_back(jarvis, gate):
+    reply = jarvis.call("my_tool", text="key = [hidden by JARVIS]")
+    assert "Nothing was done" in reply["error"]
+    assert jarvis.ran == [] and gate.shown == []
+
+
 def test_dispatcher_denies_without_running(jarvis, settings):
     settings.grants["click"] = False
     assert "click" in jarvis.call("computer_control", action="click")["error"]

@@ -1743,6 +1743,10 @@
     "Say: \"build a robot in 3D\"": "Say: \"build a robot in 3D\"",
     "Building: {name}…": "Building: {name}…",
     "This model did not work out. Say it again in other words": "This model did not work out. Say it again in other words",
-    "The file is no longer there.": "The file is no longer there."
+    "The file is no longer there.": "The file is no longer there.",
+    "Hide secrets": "Hide secrets",
+    "Hide secrets from the AI model": "Hide secrets from the AI model",
+    "Keys, passwords, card numbers and login codes in results of tools are replaced before the model gets them. JARVIS then cannot read them to you.": "Keys, passwords, card numbers and login codes in results of tools are replaced before the model gets them. JARVIS then cannot read them to you.",
+    "Replace keys, passwords, card numbers and login codes in results of tools.": "Replace keys, passwords, card numbers and login codes in results of tools."
   }
 }

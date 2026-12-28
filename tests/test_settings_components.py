@@ -320,6 +320,7 @@ class SettingsComponentTests(unittest.TestCase):
             "application_rule_mode",
             "application_rules",
             "dashboard_https",
+            "hide_secrets",
         ):
             self.assertIsNotNone(page.findChild(QWidget, name), name)
         self.assertNotIn(

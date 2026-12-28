@@ -345,6 +345,14 @@ ENTRIES = (
         "security_info",
     ),
     SettingEntry(
+        "hide_secrets",
+        "permissions",
+        "Hide secrets from the AI model",
+        "Replace keys, passwords, card numbers and login codes in results of tools.",
+        ("api key", "password", "bank card", "one-time code", "mask"),
+        "security_info",
+    ),
+    SettingEntry(
         "thinking",
         "audio",
         "Model thinking",

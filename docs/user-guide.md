@@ -78,7 +78,7 @@ Copy a text in any program, and buttons appear beside the pointer: fix, shorten,
 | **Assistant** | Names, voice, character, length of answers, your own instructions, camera |
 | **AI Providers** | The model, its key, and **Choose another model step by step** |
 | **Voice & Audio** | Microphone, speaker, wake word, push to talk |
-| **Security & Permissions** | Computer control, connecting a phone, rules for single programs |
+| **Security & Permissions** | Computer control, hiding secrets from the model, connecting a phone, rules for single programs |
 | **Schedules** | What repeats, and quiet hours |
 | **Memory** | Saved facts and stored conversations; look at them and delete them |
 | **Connected Apps** | GitHub, Google Calendar, Telegram and MCP servers; [more](connected_apps.md) |
@@ -102,6 +102,10 @@ Whatever you choose:
 - Permissions are looked at again at the moment when an approved action begins.
 
 **Stop everything** ends all that JARVIS is doing: `Ctrl+Alt+F9` on Windows, the octagon button, or the words “stop everything”.
+
+### What it has done
+
+Ask “what did you just do?”, “did that work?” or “what went wrong in the last hour?”. JARVIS answers from its record of tool calls, `logs/tool_calls.jsonl`. The record holds the time, the tool and the outcome, never contents, recipients or files, so it can say that a mail was sent and not what was in it.
 
 ## Updates
 
@@ -152,6 +156,10 @@ A separate profile starts empty. JARVIS copies nothing into it: no keys, account
 With a cloud model, what you say, type and show can be sent to that service: text, sound, pictures, the screen when you ask about it, files, and results of tools. The wake word is recognised on your computer.
 
 With a model on your computer, local speech recognition and a local voice, these three stay with you. Searching the web, connected apps, remote access and some plugins still use the network.
+
+**Secrets are hidden first.** When the result of a tool holds a key, a password, a card number or a code for signing in, the model gets `[hidden by JARVIS]` in its place. You still see the real text in the window. JARVIS then cannot read such a code to you from a mail, and it refuses to write the marker into a file. The switch is **Settings → Security & Permissions → Hide secrets from the AI model**.
+
+This works by patterns, so an unusual secret can slip through. It does not cover pictures of the screen or the camera, what you say or type yourself, files that are uploaded whole, and requests that plugins and background tasks send to a model on their own.
 
 ### Plugins, skills and apps
 

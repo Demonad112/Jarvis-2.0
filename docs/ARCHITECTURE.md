@@ -59,6 +59,7 @@ Models differ in what they can do: tools, pictures, sound. JARVIS offers a model
 3. The gate (`core/tool_gateway.py`, `core/tool_policy.py`) looks up the risk, the setting for computer control and the rules for single programs.
 4. When it needs a yes, a question with the exact arguments appears in the window (`core/confirm.py`).
 5. The permissions are looked at again, the tool runs, and the result goes to the conversation.
+6. On its way to the model, keys, passwords, card numbers and login codes are replaced (`core/secret_filter.py`). A call whose arguments hold the replacement is refused, so that it never lands in a file. What happened is noted in `tool_calls.jsonl`, which `actions/action_history.py` reads.
 
 ### Who may say yes
 

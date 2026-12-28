@@ -13763,6 +13763,8 @@ class MainWindow(QMainWindow):
         from memory.config_manager import (
             get_computer_control,
             get_computer_safety_settings,
+            get_hide_secrets_enabled,
+            save_hide_secrets_enabled,
         )
 
         page = QWidget()
@@ -13859,6 +13861,22 @@ class MainWindow(QMainWindow):
             warning.setStyleSheet(f"color:{C.ACC2}; font-weight:700;")
             future.add_row(SettingRow(self._tr(title), self._tr(description), warning))
         layout.addWidget(future)
+
+        privacy = SettingsSection(self._tr("Privacy"), "")
+        hide_secrets = QCheckBox(self._tr("Hide secrets"))
+        hide_secrets.setObjectName("hide_secrets")
+        hide_secrets.setChecked(get_hide_secrets_enabled())
+        hide_secrets.toggled.connect(save_hide_secrets_enabled)
+        privacy.add_row(
+            SettingRow(
+                self._tr("Hide secrets from the AI model"),
+                self._tr(
+                    "Keys, passwords, card numbers and login codes in results of tools are replaced before the model gets them. JARVIS then cannot read them to you."
+                ),
+                hide_secrets,
+            )
+        )
+        layout.addWidget(privacy)
 
         safeguards = SettingsSection(
             "Runtime safeguards",

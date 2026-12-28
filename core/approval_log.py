@@ -50,3 +50,25 @@ def record(event: str, *, log: str = "", **fields) -> None:
                 stream.write(json.dumps(entry, ensure_ascii=True) + "\n")
     except Exception as exc:
         print(f"[Approval] The decision could not be logged: {type(exc).__name__}")
+
+
+def read(log: str = "") -> list[dict]:
+    """What is still kept, oldest first. A damaged line is left out."""
+    target = path()
+    if log:
+        target = target.with_name(f"{log}.jsonl")
+    entries: list[dict] = []
+    with _lock:
+        for file in (target.with_suffix(".jsonl.1"), target):
+            try:
+                lines = file.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            for line in lines:
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(entry, dict):
+                    entries.append(entry)
+    return entries

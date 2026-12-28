@@ -224,6 +224,7 @@ def test_every_setting_has_its_own_id_and_can_be_changed(settings):
         ("turn_tuning", "on"),
         ("turn_silence", "700"),
         ("computer_control", "ask"),
+        ("hide_secrets", "off"),
         ("dashboard_https", "off"),
         ("camera", "Camera A"),
         ("auto_repair", "off"),
@@ -596,3 +597,10 @@ def test_the_windows_follow_at_once(endpoint, ui):  # noqa: F811
     ui.auth_locked = True
     assert "locked" in ui.change_own_setting("theme", "light")
     assert config.get_look()["theme"] == "dark"
+
+
+def test_the_model_cannot_uncover_secrets_for_itself(settings):
+    from jarvis_core.own import change as change_own
+
+    assert not change_own(settings, "hide_secrets", "off")[0]
+    assert settings.find("hide_secrets").value == "on"

@@ -117,6 +117,7 @@ RULES: dict[str, Rule] = {
     "arrange_my_windows": _PLAIN,
     "change_my_settings": _PLAIN,  # a closed list, see jarvis_core/own.py
     # -- actions/ (the computer tools are in _computer_decision) --------------
+    "action_history": _PLAIN,  # names and outcomes from JARVIS's own record
     "background_tasks": _PLAIN,
     "task_engine": _PLAIN,
     "routines": _PLAIN,
@@ -270,6 +271,7 @@ USES: dict[str, dict[str, dict]] = {
 # other tool, what the person allowed for the session asks again (core/trust).
 QUIET = frozenset(
     {
+        "action_history",
         "cancel_pending_action",
         "close_camera",
         "manage_monitor",
