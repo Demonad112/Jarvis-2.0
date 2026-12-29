@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-
-from core import projects
 from pathlib import PurePosixPath, PureWindowsPath
 
 from core import projects
