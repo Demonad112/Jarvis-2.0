@@ -49,6 +49,9 @@ MAX_DEPTH = 20
 # person, so what needs a confirmation is refused there.
 CHANNELS = {"conversation": True, "telegram": True, "window": True}
 CHANNELS |= {"task": False, "cloud": False}
+# JARVIS itself, reading for a card (core/day_brief). Nobody has asked, so no
+# question may appear, and what it reads is only drawn, never given to a model.
+CHANNELS |= {"card": False}
 
 # Answers other than a permit
 UNKNOWN, INVALID, BLOCKED, DENIED, PENDING = (
@@ -309,7 +312,8 @@ class ToolGateway:
             running.finished(tool.name)
             permit.active = False
             _current.reset(token)
-            if tool.external or not tool_policy.is_quiet(tool.name, args):
+            told = permit.caller.channel != "card"
+            if told and (tool.external or not tool_policy.is_quiet(tool.name, args)):
                 trust.note_outside()
             took = round((time.monotonic() - started) * 1000)
             _record(

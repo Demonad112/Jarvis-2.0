@@ -206,6 +206,26 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     return result
 
 
+def newest(query: str) -> dict:
+    """Sender, subject and date of the newest mail found, or nothing. It raises
+    instead of opening a sign-in page: nobody has asked for anything now."""
+    messages = get_service(_NS, "gmail", "v1", _SCOPES).users().messages()
+    found = messages.list(userId="me", q=query, maxResults=1).execute()
+    if not found.get("messages"):
+        return {}
+    mail = messages.get(
+        userId="me",
+        id=found["messages"][0]["id"],
+        format="metadata",
+        metadataHeaders=["From", "Subject", "Date"],
+    ).execute()
+    return {
+        "sender": _header(mail, "From"),
+        "subject": _header(mail, "Subject"),
+        "date": _header(mail, "Date"),
+    }
+
+
 def _run_unconfirmed(parameters: dict, player=None, session_memory=None) -> str:
     action = (parameters.get("action") or "check").strip().lower()
 
