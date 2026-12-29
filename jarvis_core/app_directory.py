@@ -4,6 +4,9 @@ Each address belongs to the maker of the app. It was asked on 2026-12-26 how one
 signs in there: "browser" servers take a new program by themselves, so that the
 person only presses "Allow" on the page of the app; "none" need no account.
 What an app may read or change is decided on that page and by its switches here.
+
+Google's two ("google") do not take new programs by themselves: the person makes
+a client in Google Cloud once and types its ID and secret (docs/google.md).
 """
 
 from __future__ import annotations
@@ -18,11 +21,36 @@ class DirectoryApp:
     name: str
     about: str
     url: str
-    sign_in: Literal["browser", "none"] = "browser"
+    sign_in: Literal["browser", "none", "google"] = "browser"
     scopes: tuple[str, ...] = ()  # () asks for what the server itself names
 
 
+_GOOGLE = "https://www.googleapis.com/auth/"
+
 DIRECTORY: tuple[DirectoryApp, ...] = (
+    DirectoryApp(
+        "google-gmail",
+        "Gmail (Google's connection)",
+        "Reads your mail and writes drafts; you send them yourself.",
+        # The toolset of Google that has no way to send.
+        "https://gmailmcp.googleapis.com/mcp/v1self",
+        "google",
+        (_GOOGLE + "gmail.readonly", _GOOGLE + "gmail.compose"),
+    ),
+    DirectoryApp(
+        "google-calendar",
+        "Google Calendar (Google's connection)",
+        "Shows your appointments and adds or changes them.",
+        # The toolset of Google that cannot delete.
+        "https://calendarmcp.googleapis.com/mcp/v1self",
+        "google",
+        (
+            _GOOGLE + "calendar.calendarlist.readonly",
+            _GOOGLE + "calendar.events.freebusy",
+            _GOOGLE + "calendar.events.readonly",
+            _GOOGLE + "calendar.events",
+        ),
+    ),
     DirectoryApp(
         "notion",
         "Notion",

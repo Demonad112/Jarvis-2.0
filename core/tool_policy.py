@@ -913,6 +913,44 @@ def decide(tool, args: Mapping) -> Decision:
     return evaluate(tool.name, args, external=tool.external)
 
 
+# Google's own Gmail and Calendar servers: what only reads and what changes
+# something. A tool that is not named here is refused, whatever the server says
+# about it, so that nothing that sends mail or deletes can be added from outside.
+_GOOGLE_READS = {
+    "gmail": frozenset(
+        "search_threads get_thread get_message list_drafts get_draft list_labels".split()
+    ),
+    "calendar": frozenset(
+        "list_calendars list_events get_event search_events suggest_time".split()
+    ),
+}
+_GOOGLE_WRITES = {
+    "gmail": frozenset({"create_draft", "update_draft"}),
+    "calendar": frozenset({"create_event", "update_event"}),
+}
+# Arguments of a calendar change with which Google writes to other people.
+_GOOGLE_GUESTS = frozenset(
+    "attendees attendeeEmails addedAttendees addedAttendeeEmails "
+    "removedAttendeeEmails".split()
+)
+
+
+def google_tool(app: str, tool: str) -> str:
+    """"read", "write" or "" for a tool that JARVIS does not use."""
+    if tool in _GOOGLE_READS.get(app, ()):
+        return "read"
+    return "write" if tool in _GOOGLE_WRITES.get(app, ()) else ""
+
+
+def google_refusal(app: str, tool: str, args: Mapping) -> str:
+    """Why this call of a Google tool may not happen at all, or ""."""
+    if not google_tool(app, tool):
+        return t("JARVIS does not use this Google tool: it never sends mail or deletes.")
+    if google_tool(app, tool) == "write" and any(args.get(k) for k in _GOOGLE_GUESTS):
+        return t("JARVIS does not invite guests, because Google would send them mail.")
+    return ""
+
+
 def connected_decision(
     tool: str,
     args: Mapping,
