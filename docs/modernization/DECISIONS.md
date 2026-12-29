@@ -351,3 +351,11 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **Decision.** `core/cloud.py` and the Cloud Agent plugin, which only paired with that server, are removed. Repairing them meant a second engine for schedules and a server to keep safe, for one person on one computer (ADR-001).
 **Kept.** The weather of the live panels and the Holo Desk, which went through that file, is in `core/weather_met.py`. Its cache stays in `cloud_state/`.
 **Left behind.** Settings of the plugin stay in the settings file, unused. `core/phonegate.py` has nobody left who starts it, but five plugins still ask it.
+
+## ADR-044: A tool runs beside the conversation
+
+**Problem.** The receive loop waited for each tool. A message typed meanwhile started the 30 second answer clock, the session was rebuilt and the result was lost.
+**Decision.** `core/tool_lanes.py` runs the calls as tasks. The Live model answers nothing until its call has a response, so after 8 seconds, or when the person types or speaks, the call is answered with "still running" and the result follows as a message. Each call id gets one response at most. The answer clock stands while a call is unanswered.
+**Order.** Mouse, keyboard and screen tools share one lane. The others run in order in a second one, where a call answered as running no longer holds up the next. Permissions are asked when a call's turn comes, for the caller noted when it arrived; a call still waiting at Stop or lock does not run.
+**Limits.** A thread cannot be killed: a stopped tool runs to its end and only its result is dropped. Not tried with a real model.
+
