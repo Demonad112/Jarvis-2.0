@@ -758,6 +758,8 @@
     "Forget this for good?": "Забыть это навсегда?",
     "Days to keep conversations": "Сколько дней хранить разговоры",
     "Nothing is saved yet.": "Пока ничего не запомнено.",
+    "Short list of tools (trial)": "Короткий список инструментов (проба)",
+    "The model gets only the everyday tools at first and looks for the others when it needs them. This uses fewer tokens, but the model may miss a tool. Applies after a restart.": "Модель сначала получает только повседневные инструменты, а остальные ищет, когда они нужны. Так расходуется меньше токенов, но модель может не найти нужный инструмент. Подействует после перезапуска.",
     "Use plugins": "Использовать плагины",
     "Google checks a new key before it is saved.": "Google проверяет новый ключ до сохранения.",
     "This is no longer saved.": "Этого в памяти уже нет.",

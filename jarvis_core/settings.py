@@ -1209,6 +1209,13 @@ class Settings:
                         system,
                         "Applies after a restart.",
                     ),
+                    _toggle(
+                        "tool_search",
+                        "Short list of tools (trial)",
+                        c.get_tool_search_enabled(),
+                        c.save_tool_search_enabled,
+                        "The model gets only the everyday tools at first and looks for the others when it needs them. This uses fewer tokens, but the model may miss a tool. Applies after a restart.",
+                    ),
                 ),
             ),
         ]

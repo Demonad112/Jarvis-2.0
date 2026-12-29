@@ -53,6 +53,10 @@ TOOL = {
 }
 
 
+# Looking this up, and looking for a tool (core/tool_search), did nothing.
+_NOT_ACTIONS = (TOOL["name"], "find_tools")
+
+
 def _outcome(entry: dict) -> str:
     event = str(entry.get("event") or "")
     if event == "ran":
@@ -87,7 +91,7 @@ def history(parameters: dict | None = None) -> str:
     found = []
     for entry in reversed(approval_log.read("tool_calls")):
         name, outcome, when = str(entry.get("tool") or "?"), _outcome(entry), _when(entry)
-        if not outcome or when is None or name == TOOL["name"]:
+        if not outcome or when is None or name in _NOT_ACTIONS:
             continue
         if minutes and when < since:
             continue

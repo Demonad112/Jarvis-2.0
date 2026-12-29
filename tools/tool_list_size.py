@@ -3,7 +3,8 @@
 Run with ``python -m tools.tool_list_size``. It prints names and sizes only.
 The number of tokens is an estimate (four characters each), as in
 docs/modernization/PERFORMANCE_REPORT.md. Tools of connected apps are not
-counted, because only a running JARVIS knows them.
+counted, because only a running JARVIS knows them. The last line is what the
+short list of core/tool_search would take instead.
 """
 
 from __future__ import annotations
@@ -12,8 +13,9 @@ import argparse
 import sys
 
 
-def declarations() -> tuple[list[dict], list[dict], list[dict]]:
-    """Built in, actions and switched-on plugins, as JarvisLive offers them."""
+def declarations(everywhere: bool = False) -> tuple[list[dict], ...]:
+    """Built in, actions and switched-on plugins, as JarvisLive offers them on this
+    system, or with those that only another one can use."""
     import main
     from core import system
     from memory.config_manager import get_plugins_subsystem_enabled
@@ -32,7 +34,7 @@ def declarations() -> tuple[list[dict], list[dict], list[dict]]:
             core_tool_names=names | actions.names(),
             logger=quiet,
         ).get_tool_declarations()
-    offered = system.current().offered
+    offered = list if everywhere else system.current().offered
     return tuple(
         main.strip_meta(offered(group))
         for group in (main.TOOL_DECLARATIONS, actions.get_tool_declarations(), plugins)
@@ -64,6 +66,14 @@ def main_() -> int:
     built_in, actions, plugins = declarations()
     print(
         report({"built in": built_in, "actions": actions, "plugins": plugins}, top)
+    )
+    from core.tool_search import ToolSearch
+    from providers.schema import payload_size
+
+    short = ToolSearch(built_in + actions + plugins).declared
+    print(
+        f"With the short list: {len(short)} tools, "
+        f"about {payload_size(short) // 4:,} tokens"
     )
     return 0
 

@@ -116,6 +116,7 @@ RULES: dict[str, Rule] = {
     "show_jarvis_settings": _PLAIN,
     "arrange_my_windows": _PLAIN,
     "change_my_settings": _PLAIN,  # a closed list, see jarvis_core/own.py
+    "find_tools": _PLAIN,  # reads declarations (core/tool_search)
     # -- actions/ (the computer tools are in _computer_decision) --------------
     "action_history": _PLAIN,  # names and outcomes from JARVIS's own record
     "background_tasks": _PLAIN,
@@ -280,6 +281,7 @@ QUIET = frozenset(
         "action_history",
         "cancel_pending_action",
         "close_camera",
+        "find_tools",  # the same texts that the full list has from the start
         "manage_monitor",
         "open_app",
         "pomodoro",
