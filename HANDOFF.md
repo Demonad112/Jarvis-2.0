@@ -1,0 +1,60 @@
+# Handoff: JARVIS, approval fixes and first CI runs (2026-12-29)
+
+## Goal
+Get the merged work proven on GitHub (tests green, a release published), then land PR 11. Done: PR 11's checks pass and it is merged, and `gh release list` shows a release.
+
+## Decisions made
+- Everything goes to `Demonad112/Jarvis-2.0`, never `upstream` (user, earlier; in memory).
+- Gemini stays the provider. Asked about NVIDIA ("keep both"), the user chose "Change nothing".
+- One test or build job at a time; the full suite is left to GitHub Actions (user, 2026-12-29; saved to memory and `~/.claude/CLAUDE.md`).
+- The open question about `telegram_remote` `start` not asking for confirmation: user said "disregard this". Do not raise it again.
+
+## Standing approvals
+- "merge 9" and "merge 10" (user, 2026-12-29). Both done. Neither covers PR 11.
+- Auto-fix is on in the app for this session's PRs: fix what its events report, commit, push to the PR branch. It does not cover merging.
+
+Approvals apply to this job only. Ask again for anything not listed.
+
+## Current state
+- `C:\Dev\projects\j\JARVIS`, branch `claude/tool-safety-fixes`, head `6357b23`, pushed and level with origin.
+- Uncommitted: `.claude/` (local settings and a worktree; leave it out) and this `HANDOFF.md`.
+- Worktree: `.claude/worktrees/secrets-history` on `claude/secret-filter-action-history` (not from this session).
+- PR 9 and PR 10 merged. PR 11 open, no longer a draft: https://github.com/Demonad112/Jarvis-2.0/pull/11
+- On GitHub still running or queued: Release on `main` (run 52560812383), PR 11 Tests (run 52561551059).
+- Still running here: the targeted tests (task b1q0bddsi), no output yet. It ends with this session or may be abandoned.
+- The app has auto-archive on close turned on for this session.
+
+## Verified
+- GitHub now runs this repo's workflows. Proof: `gh run list` shows Tests, Release and CodeQL runs since PR 10.
+- CodeQL passed on PR 11. Proof: `gh pr checks 11`.
+- No release exists. Proof: `gh release list` printed nothing.
+- Translation coverage passed after the ru/uz repair. Proof: `tools.i18n_coverage --strict`, all missing=0.
+- `gemini-2.5-flash` returns 404 for this key, `gemini-3.5-flash` hit a 5-a-minute free limit, `gemini-3.5-flash-lite` answered one tool request. Proof: single requests run in this session.
+
+## Unverified
+- The approval fixes (`f0421d7`), including `tests/test_tool_review_fixes.py`: never run to completion. Check PR 11's Tests run.
+- Shorter tool list: the repaired check (`5f11bd1`) now runs. One run on `gemini-3.5-flash-lite`: full list 24 of 30 right, short list 19 of 30, 2 unanswered in each (server errors), so formally undecided. The short list did clearly worse; leave it off. The check exits 2 while any request is unanswered.
+- The code merged in PR 9 has Windows test failures. The user's own run (on the fix branch with then-uncommitted fixes, while another pytest run overlapped) showed many `F` and three `E`, then crashed with `PermissionError` on the pytest temp folder, so no names were printed. Check the Windows job of the Release run on `main`.
+- A voice session with the shorter prompt from PR 3 has not been tried.
+
+## Later the same day (replaces the run states and test notes above)
+- The user said: "stop all these checks and fix this to only run when the code is changed for that test". All unfinished GitHub runs were cancelled, including the Release on `main` (run 52560812383), so there is still no release. The user then chose "Restart release"; run 52560812383 was restarted and was queued at that point.
+- PR 11 gained two commits, pushed with `[skip ci]`: the `Permit` slots fix (the first fix broke every tool call) and path filters in `tests.yml` and `codeql.yml`. No GitHub run has exercised either.
+- Last local result: the targeted files had 2 failures after the slots fix; both stand-ins were corrected and their files pass (25 tests). The full suite has not been run.
+
+## Blockers
+- None. A release depends on the tests passing on `main`.
+
+## Next command
+Run in `C:\Dev\projects\j\JARVIS`:
+
+```powershell
+gh run list --repo Demonad112/Jarvis-2.0 --limit 8
+```
+Expected result: the state of the Release run on `main` and the Tests run for PR 11. For a failed run, `gh run view` with its id and `--log-failed` names the failing tests.
+
+## Update, 2026-12-29 about 16:45 UTC (replaces everything above on PR 11, runs and tests)
+- PR 11 is merged (`fe8bed9`). `claude/tool-safety-fixes` has nothing that `main` lacks; `claude/secret-filter-action-history` is merged too and its worktree is clean.
+- Release run 52560812383 (`526db40`, before PR 11): every test job passed, Windows included; the installer was still building. Run 52563700993 (`fe8bed9`, with PR 11) waits behind it. No release exists yet.
+- PR 11's code: 11 covering test files run here, 234 passed, 1 skipped. The full suite has not run on it; run 52563700993 will do that.
+- The `PermissionError` at the end of local pytest runs came from a broken link, `%TEMP%\pytest-of-Addy7\pytest-current`. It was deleted on 2026-12-29; a normal pytest run now exits cleanly, without `--basetemp`.
