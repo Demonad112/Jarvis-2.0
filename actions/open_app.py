@@ -42,7 +42,7 @@ import subprocess
 import threading
 import time
 
-from core import appidentity, outcome, recent_files
+from core import appidentity, outcome, recent_files, work_list
 from core.lazyimport import LazyModule, installed
 from core.system.opening import open_target
 
@@ -254,7 +254,7 @@ def _say(player, instruction: str) -> None:
 #  Launch + verify, off the conversation's thread
 # ─────────────────────────────────────────────────────────────────────────────
 def _launch_and_verify(
-    player, spoken: str, launcher_name: str, before: set[int]
+    player, spoken: str, launcher_name: str, before: set[int], report=lambda _r: None
 ) -> None:
     """The part that takes seconds. Speaks ONLY when something needs saying.
 
@@ -271,6 +271,7 @@ def _launch_and_verify(
         appeared = appidentity.wait_for_launch(spoken, before, timeout=_LAUNCH_TIMEOUT)
         if appeared is not None:
             _log(player, f"JARVIS: {appeared.label} is open.")
+            report(outcome.done("open_app", app=spoken, matched=appeared.label))
             return
 
         if not requested:
@@ -278,6 +279,7 @@ def _launch_and_verify(
                 f"{spoken} could not be started - nothing on this system "
                 f"answers to that name, so it may not be installed"
             )
+            report(outcome.failed("open_app", trouble))
         else:
             trouble = (
                 f"{spoken} was asked to start but no new application "
@@ -285,6 +287,7 @@ def _launch_and_verify(
                 f"is NOT confirmed open - it may be slow to load, or not "
                 f"installed under that name"
             )
+            report(outcome.unverified("open_app", trouble))
 
         _log(player, f"JARVIS: {trouble}")
         _say(
@@ -293,6 +296,7 @@ def _launch_and_verify(
         )
     except Exception as exc:
         print(f"[open_app] {type(exc).__name__}: {exc}")
+        report(outcome.failed("open_app", f"it could not be opened: {exc}"))
         _say(
             player,
             "Tell the user, in one short sentence in their own "
@@ -412,7 +416,7 @@ def open_app(parameters=None, response=None, player=None, session_memory=None) -
 
     threading.Thread(
         target=_launch_and_verify,
-        args=(player, spoken, launcher_name, before),
+        args=(player, spoken, launcher_name, before, work_list.reporter()),
         daemon=True,
         name=f"open-app-{spoken[:20]}",
     ).start()

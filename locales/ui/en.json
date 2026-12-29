@@ -1809,6 +1809,25 @@
     "The title of the window in front is compared with your projects on this computer and then forgotten.": "The title of the window in front is compared with your projects on this computer and then forgotten.",
     "Your projects": "Your projects",
     "One per line: name | folder | words in window titles | people": "One per line: name | folder | words in window titles | people",
-    "Line {number} cannot be read.": "Line {number} cannot be read."
+    "Line {number} cannot be read.": "Line {number} cannot be read.",
+    "Work list": "Work list",
+    "Go on with this work list?": "Go on with this work list?",
+    "Go on without this step?": "Go on without this step?",
+    "Do this step again? It may already have happened.": "Do this step again? It may already have happened.",
+    "Step {number} of {count}: {what} - {state}": "Step {number} of {count}: {what} - {state}",
+    "Waiting": "Waiting",
+    "Not confirmed": "Not confirmed",
+    "Unknown whether it happened": "Unknown whether it happened",
+    "Left out": "Left out",
+    "Paused": "Paused",
+    "Finished": "Finished",
+    "Stopped": "Stopped",
+    "Unfinished work": "Unfinished work",
+    "JARVIS ended before all steps were done.": "JARVIS ended before all steps were done.",
+    "{done} of {count} steps done": "{done} of {count} steps done",
+    "Checked by: {check}": "Checked by: {check}",
+    "Delete this work list?": "Delete this work list?",
+    "Work list for several steps": "Work list for several steps",
+    "A request with three or more steps becomes a list that JARVIS keeps and checks, and offers again after a restart. Applies after a restart.": "A request with three or more steps becomes a list that JARVIS keeps and checks, and offers again after a restart. Applies after a restart."
   }
 }

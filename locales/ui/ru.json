@@ -1809,7 +1809,26 @@
     "The title of the window in front is compared with your projects on this computer and then forgotten.": "Заголовок окна на переднем плане сравнивается с вашими проектами на этом компьютере и сразу забывается.",
     "Your projects": "Ваши проекты",
     "One per line: name | folder | words in window titles | people": "По одному в строке: название | папка | слова в заголовках окон | люди",
-    "Line {number} cannot be read.": "Строка {number} не читается."
+    "Line {number} cannot be read.": "Строка {number} не читается.",
+    "Work list": "Список шагов",
+    "Go on with this work list?": "Продолжить этот список шагов?",
+    "Go on without this step?": "Продолжить без этого шага?",
+    "Do this step again? It may already have happened.": "Повторить этот шаг? Возможно, он уже выполнен.",
+    "Step {number} of {count}: {what} - {state}": "Шаг {number} из {count}: {what} - {state}",
+    "Waiting": "Ожидает",
+    "Not confirmed": "Не подтверждено",
+    "Unknown whether it happened": "Неизвестно, выполнено ли",
+    "Left out": "Пропущено",
+    "Paused": "Приостановлено",
+    "Finished": "Завершено",
+    "Stopped": "Остановлено",
+    "Unfinished work": "Незаконченная работа",
+    "JARVIS ended before all steps were done.": "JARVIS завершил работу раньше, чем были выполнены все шаги.",
+    "{done} of {count} steps done": "Выполнено шагов: {done} из {count}",
+    "Checked by: {check}": "Как проверяется: {check}",
+    "Delete this work list?": "Удалить этот список шагов?",
+    "Work list for several steps": "Список для нескольких шагов",
+    "A request with three or more steps becomes a list that JARVIS keeps and checks, and offers again after a restart. Applies after a restart.": "Просьба из трёх и более шагов становится списком, который JARVIS хранит и проверяет, а после перезапуска предлагает снова. Применится после перезапуска."
   },
   "I had to start again. Whether {tools} finished is unknown; it was not done again.": "Мне пришлось перезапуститься. Неизвестно, завершилось ли: {tools}. Повторно это не выполнялось."
 }

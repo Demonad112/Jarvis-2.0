@@ -126,6 +126,7 @@ RULES: dict[str, Rule] = {
     "presence": _PLAIN,
     "reminder": _PLAIN,
     "open_items": _PLAIN,  # changes to it are in evaluate
+    "work_list": _PLAIN,  # its steps are calls of their own tools; see evaluate
     "video_player": _PLAIN,
     "weather_report": _PLAIN,
     "use_skill": _PLAIN,  # reads a text that the person has added
@@ -306,6 +307,7 @@ QUIET = frozenset(
         "shutdown_jarvis",
         "system_status",
         "undo",
+        "work_list",  # the steps as they were agreed, never what a tool returned
     }
 )
 # Actions of the tools below whose answer repeats something from the computer.
@@ -827,6 +829,41 @@ def _items_decision(action: str, args: Mapping) -> Decision:
     )
 
 
+def _work_decision(action: str, args: Mapping) -> Decision:
+    """To go on after a restart, to leave a step out and to do one again that may
+    have happened are the person's decisions. The steps ask for themselves."""
+    from core import work_list
+
+    titles = {
+        "resume": t("Go on with this work list?"),
+        "skip": t("Go on without this step?"),
+        "repeat": t("Do this step again? It may already have happened."),
+    }
+    if action not in titles:
+        return Decision(ALLOW)
+    lists = work_list.lists()
+    if action == "resume":
+        id = str(args.get("id") or "").strip()
+        work = lists.find(id) if id else next(iter(lists.paused()), None)
+        detail = f"{work.title}\n{work_list.progress(work)}" if work else ""
+    else:
+        work = lists.current()
+        try:
+            number = int(args.get("step") or 0)
+            detail = work.steps[number - 1].what if work and number > 0 else ""
+        except (TypeError, ValueError, IndexError):
+            detail = ""
+    if not detail:
+        return Decision(ALLOW)  # there is nothing to ask about; the tool says so
+    return Decision(
+        ASK,
+        title=titles[action],
+        detail=detail,
+        risk=Risk.LOW,
+        action=f"work_list.{action}",
+    )
+
+
 def _spoken(label: str) -> str:
     return label.replace(".", ": ").replace("_", " ")
 
@@ -890,6 +927,8 @@ def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Deci
 
     if name == "open_items" and not external:
         return _items_decision(action, args)
+    if name == "work_list" and not external:
+        return _work_decision(action, args)
 
     risk = (rule.actions or {}).get(action, rule.risk)
     label = f"{name}.{action}" if action else name

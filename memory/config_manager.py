@@ -1253,6 +1253,14 @@ def save_cards_enabled(enabled: bool) -> None:
     _patch_config(cards_enabled=bool(enabled))
 
 
+def get_work_list_enabled() -> bool:
+    return load_api_keys().get("work_list_enabled", True)
+
+
+def save_work_list_enabled(enabled: bool) -> None:
+    _patch_config(work_list_enabled=bool(enabled))
+
+
 # ── Audio devices ────────────────────────────────────────────────────────────
 # Stored as device NAMES, not sounddevice indices. Indices shift every time a
 # USB device is plugged in or removed, so a saved index silently starts pointing

@@ -62,6 +62,7 @@ import re
 import secrets
 import threading
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import Any, Callable, Optional
@@ -137,6 +138,7 @@ class _Pending:
     report: Optional[Callable[[str], None]] = None
     trust: Optional[trust.Scope] = None
     covers_request: bool = False  # and the question said so
+    heard: Optional[Callable[[Any], None]] = None
     wall: float = field(default_factory=time.time)
     misses: int = 0
     id: str = field(default_factory=lambda: secrets.token_hex(4).upper())
@@ -149,6 +151,12 @@ class _Pending:
             or time.time() - self.wall > TIMEOUT_SECONDS
         )
 
+
+# Who else hears how a question asked in this context ended: called with the
+# result, or with None when nothing was done. It has no say in the answer.
+hearing: ContextVar[Optional[Callable[[Any], None]]] = ContextVar(
+    "confirm_hearing", default=None
+)
 
 _pending: Optional[_Pending] = None
 _lock = threading.Lock()
@@ -292,6 +300,7 @@ def request(
         report=report,
         trust=trust,
         covers_request=covers_request,
+        heard=hearing.get(),
     )
     with _lock:
         if _pending is not None and not _pending.expired():
@@ -345,7 +354,16 @@ def _hide() -> None:
             pass
 
 
+def _tell(p: _Pending, result: Any) -> None:
+    if p.heard is not None:
+        try:
+            p.heard(result)
+        except Exception as e:
+            print(f"[Confirm] The end of a question was not heard: {type(e).__name__}")
+
+
 def _cancel(p: _Pending) -> None:
+    _tell(p, None)
     if p.on_cancel is None:
         return
     try:
@@ -442,14 +460,17 @@ def approve(request_id: str, approver: object, *, lasting: bool = False) -> Answ
         trust.grant(p.trust, lasting=lasting)
 
     def _worker():
+        hearing.set(p.heard)  # this thread began with an empty context
         try:
             result = p.run() or "Done."
+            _tell(p, result)
             _audit("finished", p)
             if p.report is not None:
                 p.report(result)
             else:
                 _log(f"SYS: Confirmed — {p.title}. {result}")
         except Exception as e:
+            _tell(p, f"Action failed: {e}")
             _audit("failed", p, error=type(e).__name__)
             _log(f"ERR: {p.title} failed — {e}")
 

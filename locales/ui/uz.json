@@ -1809,7 +1809,26 @@
     "The title of the window in front is compared with your projects on this computer and then forgotten.": "Oldingi oyna sarlavhasi shu kompyuterda loyihalaringiz bilan solishtiriladi va darhol unutiladi.",
     "Your projects": "Loyihalaringiz",
     "One per line: name | folder | words in window titles | people": "Har qatorda bittadan: nomi | papka | oyna sarlavhalaridagi so‘zlar | odamlar",
-    "Line {number} cannot be read.": "{number}-qatorni o‘qib bo‘lmadi."
+    "Line {number} cannot be read.": "{number}-qatorni o‘qib bo‘lmadi.",
+    "Work list": "Ishlar ro‘yxati",
+    "Go on with this work list?": "Bu ishlar ro‘yxati davom ettirilsinmi?",
+    "Go on without this step?": "Bu qadamsiz davom etilsinmi?",
+    "Do this step again? It may already have happened.": "Bu qadam takrorlansinmi? U allaqachon bajarilgan bo‘lishi mumkin.",
+    "Step {number} of {count}: {what} - {state}": "{number}-qadam, jami {count}: {what} - {state}",
+    "Waiting": "Kutmoqda",
+    "Not confirmed": "Tasdiqlanmagan",
+    "Unknown whether it happened": "Bajarilgani noma’lum",
+    "Left out": "O‘tkazib yuborildi",
+    "Paused": "To‘xtatib turilgan",
+    "Finished": "Yakunlandi",
+    "Stopped": "To‘xtatildi",
+    "Unfinished work": "Tugallanmagan ish",
+    "JARVIS ended before all steps were done.": "JARVIS barcha qadamlar bajarilmasdan ishini tugatdi.",
+    "{done} of {count} steps done": "{count} qadamdan {done} tasi bajarildi",
+    "Checked by: {check}": "Qanday tekshiriladi: {check}",
+    "Delete this work list?": "Bu ishlar ro‘yxati o‘chirilsinmi?",
+    "Work list for several steps": "Bir necha qadam uchun ro‘yxat",
+    "A request with three or more steps becomes a list that JARVIS keeps and checks, and offers again after a restart. Applies after a restart.": "Uch va undan ko‘p qadamli so‘rov ro‘yxatga aylanadi: JARVIS uni saqlaydi, tekshiradi va qayta ishga tushgandan keyin yana taklif qiladi. Qayta ishga tushgandan keyin amal qiladi."
   },
   "I had to start again. Whether {tools} finished is unknown; it was not done again.": "Qayta ishga tushishimga toʻgʻri keldi. {tools} tugagan-tugamagani nomaʼlum; u qayta bajarilmadi."
 }
