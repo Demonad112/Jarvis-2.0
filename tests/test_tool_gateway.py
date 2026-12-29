@@ -499,32 +499,6 @@ def test_a_background_agent_gets_only_its_own_tools(tmp_path):
     assert {e["channel"] for e in log()} == {"task"}
 
 
-def test_the_server_keeps_its_lists(tmp_path):
-    from core import cloud
-
-    toolbox = cloud.ToolBox(None, SimpleNamespace(log=lambda _m: None), tmp_path)
-    ran = []
-    toolbox._t_workspace = lambda args, _ctx: ran.append(args) or "ok"
-    toolbox._t_save_memory = lambda args, _ctx: ran.append(args) or "ok"
-    assert toolbox.execute("workspace", {"action": "list"}, {"origin": "telegram"})
-    assert len(ran) == 1
-    owner, job = {"origin": "telegram"}, {"origin": "job"}
-    for name, args, ctx in (
-        ("open_app", {}, owner),
-        ("save_memory", {"key": "a"}, job),
-        ("file_processor", {"action": "run", "file_path": "a"}, owner),
-        ("file_processor", {"action": "read"}, owner),
-    ):
-        assert "status=failed" in toolbox.execute(name, args, ctx), name
-    assert len(ran) == 1
-
-    tasks = cloud.cloud_task_tools(tmp_path / "t", ["notes"], toolbox)
-    assert tasks.execute("workspace", {"action": "list"}) == "ok"
-    assert "status=failed" in tasks.execute("workspace", {"action": "delete"})
-    assert "status=failed" in tasks.execute("save_memory", {})
-    assert len(ran) == 2
-
-
 # ── the conversation ─────────────────────────────────────────────────────────
 
 from tests.test_tool_policy import jarvis  # noqa: E402,F401
@@ -579,7 +553,6 @@ def test_only_these_places_reach_a_handler():
         r"_call_handler\(": {
             "core/action_loader.py",
             "core/tasks/tools.py",
-            "core/cloud.py",
         },
         r"\bruntime\.call\(": {"core/connected_apps/service.py"},
         r"\badapter\.execute\(": {
@@ -594,7 +567,6 @@ def test_only_these_places_reach_a_handler():
         r"_call_run\(": {"core/plugin_loader.py"},
         r"\[\"handler\"\]": {
             "core/tasks/tools.py",
-            "core/cloud.py",
             "actions/routines.py",  # fills in its own declaration
         },
         r"from actions\.(browser_control|computer_control|open_app|send_message"

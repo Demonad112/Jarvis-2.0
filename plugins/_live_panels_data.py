@@ -96,7 +96,7 @@ def gpu_load() -> Optional[float]:
 
 
 # The weather: MET Norway (open data, CC BY 4.0 - allowed in a paid product
-# with its credit), the place from OpenStreetMap, through core/cloud - the
+# with its credit), the place from OpenStreetMap, through core/weather_met - the
 # same numbers the assistant's weather tool says. Open-Meteo was dropped: its
 # free service is for non-commercial use, so the product had no weather panel.
 WEATHER_CREDIT = "MET Norway · OpenStreetMap"
@@ -133,9 +133,9 @@ def weather_for(city: str) -> tuple[dict, dict]:
     """(place, forecast) for the board, in the shape it draws: "current",
     "hourly" from local midnight, "daily", "utc_offset_seconds". Rain is in
     millimetres; a chance in percent only where MET publishes one."""
-    from core import cloud
+    from core import weather_met
 
-    fc = cloud.forecast_days(city)
+    fc = weather_met.forecast_days(city)
     now, hours, days = fc["now"], fc["hourly"], fc["daily"]
     name, _, country = str(fc["place"]).partition(", ")
     place = {

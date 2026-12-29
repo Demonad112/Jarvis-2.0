@@ -256,7 +256,7 @@ class TaskEngine:
         extra: dict | None = None,
     ) -> dict:
         """`extra` is the caller's own bookkeeping, kept on the task and never read
-        here — the cloud body keeps which chat a task reports to. It cannot
+        here, for example which chat a task reports to. It cannot
         overwrite a field the engine owns."""
         text = str(task or "").strip()
         if not text:

@@ -39,7 +39,6 @@ KNOWN = {
     "core/appidentity.py": 1,
     "core/audio_devices.py": 3,
     "core/cameras.py": 7,
-    "core/cloud.py": 3,
     "core/hotkey.py": 1,
     "core/installed_apps.py": 1,
     "core/instance_lock.py": 2,

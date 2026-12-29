@@ -344,3 +344,10 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **The search** compares words, without a model: it costs no request and no time. The model is told to look in English, because the declarations are.
 **Checked without a model.** `tools/tool_requests.py` has 64 requests in English, Russian and Uzbek. For all 49 that need a search the right tool is in the answer, for 48 it is the first. The words to look for were written by hand, not by a model.
 **Limits.** Whether the real model looks at all, and looks for the right words, is not known. `python -m tools.tool_choice_check` compares both lists with a real key; it asks a text model, not the Live one. Until then the switch in Settings → Plugins stays off, and only the new window shows it.
+
+## ADR-043: JARVIS runs on this computer only; the server half is removed. Accepted by the owner, 2026-12-29
+
+**Question.** `python -m core.cloud deploy` was to put a second JARVIS on the user's own server. It never could from this repository: files were missing, and with them added the server stopped at once, because `core/routines/engine.py` does not have what it called.
+**Decision.** `core/cloud.py` and the Cloud Agent plugin, which only paired with that server, are removed. Repairing them meant a second engine for schedules and a server to keep safe, for one person on one computer (ADR-001).
+**Kept.** The weather of the live panels and the Holo Desk, which went through that file, is in `core/weather_met.py`. Its cache stays in `cloud_state/`.
+**Left behind.** Settings of the plugin stay in the settings file, unused. `core/phonegate.py` has nobody left who starts it, but five plugins still ask it.
