@@ -126,6 +126,8 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 
 **Decision.** The move to SQLite with embeddings leaves Phase 2. It returns in Phase 5 only if a test shows that the present search misses relevant memories or is slow at a realistic size.
 **Why.** No measurement shows a problem, and it would put user data at risk.
+**Measured, 2026-12-29.** `tests/test_memory_recall.py` has 60 made-up facts, stored in English as `save_memory` requires, and 60 questions, 20 each in English, Russian and Uzbek, many in other words than the fact. A hit is the right fact among the 8 lines `recall_memory` returns. With the topic word in English as the query, which is what a model is asked to pass: 42 of 60, 70 % (English 10, Russian 15, Uzbek 17 of 20). With the question word for word: 12 of 60, 20 % (English 12, Russian and Uzbek 0). The topic words were chosen by hand, so what a real model passes is not measured. Speed was not measured.
+**What follows.** Below the 90 % set for this check, so SQLite's own text search is the next step, planned before it is built. It finds words, not meanings, so it has to be measured with the same 60 before it replaces anything. Nothing is built yet.
 
 ## ADR-014: Credentials only in a system store or behind a passphrase. Accepted
 
