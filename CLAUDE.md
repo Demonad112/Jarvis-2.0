@@ -24,7 +24,14 @@ $env:QT_QPA_PLATFORM = "offscreen"
 # Checks
 .\.venv\Scripts\python.exe -m tools.i18n_coverage --strict   # en/ru/uz text coverage; CI runs this
 .\.venv\Scripts\python.exe -m core.ipc.rust --check          # generated Rust message types are current
+
+# Look changes: render the Qt centrepiece and colours to PNG (see design/LOOK.md)
+.\.venv\Scripts\python.exe design\preview_look.py --low
 ```
+
+No Python linter or formatter is configured.
+
+On a local PC, run one pytest at a time (overlapping runs can fail on the shared temp folder) and only the files that cover your change; the full suite takes many minutes on a slow machine, so leave it to CI. This limit is for local machines only: cloud runs may run as many as they like.
 
 The new window is a Rust workspace in `desktop/`. It needs the `.venv` too, because it starts the Python core:
 
@@ -70,6 +77,7 @@ Every tool goes through one gate, `core/tool_gateway.py`: `authorise()` returns 
 | Action (built in) | `actions/*.py` | `TOOL` dict with `name`, `description`, `parameters`, `handler`; discovered automatically |
 | Plugin (optional) | `plugins/*.py`, from `plugins/_template.py` | `PLUGIN` dict and `run()`; add it to `docs/plugins.md`, which a test compares with the code |
 | Connected app | `core/connected_apps/` | An adapter or an MCP server; see `docs/connected_apps.md` |
+| Skill (instructions only) | `skills/<name>/SKILL.md` | Text the model reads through `use_skill`; the user's own live in the profile |
 
 With the short list of tools (`core/tool_search.py`, off by default) a new tool is only found by search; add a request for it to `tools/tool_requests.py`, which a test checks.
 
@@ -85,7 +93,8 @@ Files starting with `_` are helpers, not tools. Bundled plugins run in-process u
 
 ## CI and releases
 
-- `tests.yml` runs on pull requests, not on branch pushes.
+- `tests.yml` runs on pull requests, not on branch pushes. On a pull request, a test job runs only when its code changed; a release runs all of them.
+- `origin` is `Demonad112/Jarvis-2.0`; `upstream` is read-only. Pass `--repo Demonad112/Jarvis-2.0` to `gh`.
 - **Every change merged to `main` publishes a release**, except changes to documents only (`*.md`, `docs/`, `LICENSE`). The version comes from `pyproject.toml` if it was raised, otherwise the patch number goes up.
 - Dependencies are listed in both `requirements.txt` (used by `setup.py` and CI) and `pyproject.toml`. Both must name the same packages for the same systems (`tests/test_requirements.py`); only the version limits can differ.
 
