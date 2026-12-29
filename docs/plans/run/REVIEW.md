@@ -1,4 +1,4 @@
-# Verdicts
+# Verdicts of the first coordinator (batches 1 and 2)
 | Item | Checked | Evidence | Verdict |
 |---|---|---|---|
 | PR 12 | checks green, clean, merged | 690f9e4, no release run | passed |
@@ -12,5 +12,5 @@
 | 1.2 | answer.py and merge read | 9315a66 | passed; no end-to-end test through the receive loop |
 | 2.1 | merged; low-resource test fixed | 196d15e | partly: clipboard still polled, no pictures |
 | 3.1 | core by worker, window part by coordinator | 24f4b57, 8a74571 | passed; look unseen |
-| 3.2 3.3 3.5 | merge read, tests pass | 24f4b57, 1fce864 | detailed review follows |
+| 3.2 3.3 3.5 | merge read, tests pass | 24f4b57, 1fce864 | policy, projects and stopped-at code read; passed |
 | batch 2 | full Python 2366 passed, 2 failed, both fixed and rerun; clippy clean; Rust 106 passed | | passed |

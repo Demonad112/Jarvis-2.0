@@ -1,27 +1,34 @@
-# Worker brief
-You build the item(s) named in your prompt from /home/user/Jarvis-2.0/docs/plans/assistant-plan.md, then stop. Read first: runs/2026-12-29-assistant-plan/PLAN.md (in /home/user/Jarvis-2.0), the item, the "approved with these changes" list, the matching gap in section 3, and CLAUDE.md. Line numbers in the plan are hints; check the code. If the plan is wrong about the code, say so and build what fulfils the intent.
+# Brief for a task
 
-Rules
-- Work ONLY in your own git worktree (path given). Never edit, checkout or commit in /home/user/Jarvis-2.0 itself. Commit on your branch; do NOT push, open PRs or merge: the coordinator does.
-- The approval gate, Stop everything and asking rules stay. Never weaken, skip or delete a test to get green. If an existing test asserts behaviour the plan deliberately changes, adapt it and name it in your report.
-- New switches go in settings (jarvis_core/settings.py; the Qt window reads the same config keys). People-facing text in locales/ui en, ru AND uz: real translations. No provider/model request except through core.gemini. OS questions only in core/system/. Time limits on network and programs. New tool: entry in core/tool_policy.py and tools/tool_requests.py.
-- After changing core/ipc/messages.py run `python -m core.ipc.rust`. Update docs/user-guide.md (and ARCHITECTURE/DECISIONS if a design decision was made) briefly. Match the surrounding code style; no needless abstractions, no comments that narrate.
-- No keys, no network model calls. Tests use fakes and an injected clock, not long sleeps.
-- No model names or AI identifiers in commits except the given trailer lines.
-- Ask nothing. Try a failing step 3 times, then report the exact error. Never work around a denial.
+Build the items named in your prompt from `docs/plans/assistant-plan.md`, then stop. Read first: `CLAUDE.md`, `docs/plans/run/PLAN.md`, the item, and its gap in section 3. Line numbers in the plan are old: check the code. Where the plan is wrong about it, say so and build what it is meant to do.
 
-Commands (from your worktree root)
-S=/tmp/claude-0/s/811896031459/scratchpad; PY=$S/venv/bin/python
-QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 $PY -m pytest -p no:cacheprovider -q tests/<files>
-$PY -m tools.i18n_coverage --strict ; $PY -m core.ipc.rust --check
-cd desktop && CARGO_TARGET_DIR=$S/target cargo fmt --check && ... cargo clippy --locked --all-targets -- -D warnings && ... cargo test --locked   (only if desktop/ or core/ipc changed)
-Before reporting run ONLY the test files that cover your change (find them with grep), prefixed with 'xvfb-run -a'. Do not run the full suite: the coordinator does that once per batch. Other workers edit other parts of the repo at the same time, so keep edits to shared files (main.py, settings.py, locales, user-guide) small and local.
+- Work in your own checkout, on `claude/ap-<item>`, started from the batch branch named in your prompt. Push only that branch. Open no pull request and merge nothing.
+- The approval gate, Stop everything and the asking rules stay. Never weaken, skip or delete a test. A test of behaviour that the plan changes may be adapted; name it.
+- New switches go into `jarvis_core/settings.py`. Texts in English, Russian and Uzbek, really translated. Model calls only through `core.gemini`. Questions about the system only in `core/system/`. A new tool needs an entry in `core/tool_policy.py` and `tools/tool_requests.py`.
+- After a change to `core/ipc/messages.py`: `python -m core.ipc.rust`. A new nested type must be added to the list in `core/ipc/rust.py`. Leave `MINOR` at 16.
+- No keys, accounts or model calls. Tests use stand-ins and a clock of their own.
+- Others work at the same time: keep edits to `main.py`, `settings.py`, `locales/` and the user guide small.
+- Ask nothing. After 3 failed tries report the exact error. Never work around a refusal.
 
-Commit trailer (end of each message, after a blank line):
-Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_019gtuk6vpmLEniVEfarU5va
+## Setup on Linux
 
-Report (15 lines or fewer)
-Item / done, partly or failed / commits / files changed / exact check commands with result lines / each "Done when" part: proven by which test, or needs live test / choices made / gaps and errors.
+```bash
+apt-get update && apt-get install -y libegl1 libpulse0 libva-drm2 xvfb libxcb-cursor0 libxkbcommon-x11-0 libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev
+uv venv --python 3.14 .venv
+VIRTUAL_ENV=.venv uv pip install -r requirements.txt
+```
 
-Time: aim to report within 25 minutes. One commit per item. Up to 9 other workers are building other items from the same starting point; keep to your files and make shared edits small. The machine has 4 cores: run only the tests you need, and give cargo its own target dir named after your worktree ($S/target-<worktree>), only if you change Rust.
+## Checks
+
+```bash
+QT_QPA_PLATFORM=offscreen xvfb-run -a .venv/bin/python -m pytest -q tests/<your files>
+.venv/bin/python -m tools.i18n_coverage --strict
+.venv/bin/python -m core.ipc.rust --check
+cd desktop && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
+```
+
+The last line only if `desktop/` or `core/ipc/` changed. The first Rust build takes minutes: on a shared machine one at a time. The full Python suite is the coordinator's (about 3 minutes; expect 0 failures).
+
+## Report, 15 lines at most
+
+Item and whether it is done, partly done or failed · branch and commits · files · each check with its result line · every "Done when": which test proves it, or "live test" · choices · gaps and exact errors.

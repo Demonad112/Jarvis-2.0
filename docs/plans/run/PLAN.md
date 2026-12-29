@@ -1,48 +1,48 @@
-# Plan: JARVIS assistant plan
-Run folder: this folder | Created 2026-12-29 | Worker mode: subagents (Sonnet, medium)
-Full plan with approved changes: /home/user/Jarvis-2.0/docs/plans/assistant-plan.md
+# How the run works
 
-## Goal and done
-Every item of phases 1-6 except 6.4 built, merged into claude/awesome-mendel-pkt2mw with green CI; then one PR to main merged when green, release published. User live-tests afterwards.
-An item is done when its Tests are written and pass, and every part of its "Done when" that needs no key, account, laptop or human passes; the rest is listed for the live test.
+Written 2026-12-29 for the Duet channel, which coordinates from here on. The session that did it before has stopped. Its subagents are replaced by separate parallel tasks. The plan is `docs/plans/assistant-plan.md`; its "Approved" list wins over its text, and this file wins over both.
 
-## Never touch
-Keys, .env, user chats/memory, upstream, main directly, other repos, existing releases. No force-push. No skipped/weakened tests. Unclear: smallest sensible choice, note it; risky: park.
+## The user's rules
 
-## Approvals (this run only)
-| Date | Action | Target | Limit |
-|---|---|---|---|
-| 2026-12-29 | commit, push, open PR | Demonad112/Jarvis-2.0, claude/ap-* and claude/awesome-mendel-pkt2mw | this plan only |
-| 2026-12-29 | merge PR when green | same repo, own PRs of this run, #12; final PR to main | coordinator only |
-| 2026-12-29 | all 9 recommendations of plan section 9 | | mail reading + projects default OFF |
-| 2026-12-29 | one release at the end via merge to main | | one |
+- One pull request per batch, into `claude/awesome-mendel-pkt2mw`. No other target: GitHub's tests run only there and on `main`.
+- Merge nothing. Do not fix, wait for or watch GitHub checks; that happens in another chat. Note each result once at the end.
+- No API key, no model setup, no real accounts. The user does the live test, the merges and the release.
+- Never: `main`, `upstream`, force-push, keys, `.env`, chats, memory, spending, deleting releases, weakening or skipping tests.
+- All nine recommendations of section 9 are accepted. Mail reading (4.2) and projects (3.5) stay switched off until the user turns them on. 6.4 is left out.
+- Unclear: the smallest sensible choice, and note it. Risky: leave it and list it for the user.
 
-## Limits
-2 workers, never on same source files (locale files: additive only). No token ceiling or deadline given.
+## Branches
 
-## Handover (user, 2026-12-29)
-When the coordinator's context passes 400k tokens (it may run on longer if quality is still good, but never past 450k): let running workers finish, push every branch, commit state to docs/plans/assistant-plan-state.md (this folder does not survive in a new container, so copy PLAN, BRIEF, state.json, REVIEW, FOR-USER content into that commit), then start one new Opus cloud session with create_session on the collection branch as the new coordinator. It uses Sonnet medium subagents under the same approvals. The old coordinator starts no more work after that.
+`claude/ap-batch-1` (PR 13) is in `claude/ap-batch-2` (PR 15), which holds all that is built. Batch 3 starts from `claude/ap-batch-2`, batch 4 from batch 3, and so on, so the last one holds everything. PR 14 goes from the collection branch to `main`: the user's last step, which publishes the release. Other `claude/ap-*` branches are finished parts; `claude/ap-gF` is empty.
 
-## Faster mode (user asked for fewer checks and batches, 2026-12-29). Replaces the per-item PR and the 2-worker limit
-- Up to 4 workers, each in its own worktree. Two may touch the same file in different places; the coordinator merges.
-- Workers run only the test files covering their change. The coordinator reviews the diff, then runs the full Python suite (and cargo tests if Rust changed) ONCE per batch.
-- One PR per batch (3-5 items) into the collection branch. Nobody waits for its checks: the next batch starts from the batch branch at once. The PR still merges only when green; a red check is fixed in the running batch.
-- Not dropped: approval-gate tests, a test for each new behaviour, full Windows/Rust checks on the final PR before the release.
+## Batches
 
-## No CI fixing, no merging (user, 2026-12-29). Replaces "merge when green" and the final merge to main
-- Build every item, push every batch, open its PR, go on. Do not wait for, watch or fix GitHub checks. Do not subscribe to PR activity.
-- The user bundles the PRs, has failures fixed in another chat, and merges to main. The coordinator merges NO further PR, not into the collection branch either.
-- To make bundling easy the batches are stacked: each batch branch starts from the one before; every PR targets claude/awesome-mendel-pkt2mw (CI runs there). So the last batch PR contains everything.
-- Workers' own tests must still pass before an item counts as built. The coordinator's one full local run per batch stays: breaks from combining items are fixed, anything else is recorded in the PR text and FOR-USER.md.
-- End: record each PR's check result once in the handoff, with the names of failing jobs/tests, for the fixing chat.
+| Batch | Tasks in parallel | Needs |
+|---|---|---|
+| 3 | A: 3.4 and 4.3 · B: 5.2 · C: 2.2 · D: rest of 2.1 | - |
+| 4 | A: 4.2 · B: 5.4 · C: 2.3 | 5.4 needs 5.2; 2.3 needs 2.1 |
+| 5 | A: 6.1 · B: 6.2 | - |
 
-## Deadline (user, 2026-12-29 ~17:45 UTC): finished within 2.5 hours, by 20:15 UTC
-- Up to 10 workers, 1-2 related items each. 6.1 and 6.2 come last and are listed as not built if time runs out. 19:45: no new items; 20:15: everything built is pushed and handed over.
+The coordinator starts the tasks, reads every diff, merges the task branches into the batch branch, runs the full Python suite and, if Rust changed, clippy and `cargo test` once, pushes, opens the pull request and starts the next batch.
 
-## Usage limit (user, 2026-12-29 ~17:35 UTC): about 45 % of the 5-hour allowance is left, it resets at 4:00 user time
-- Finish the 10 running workers first. Then start only, in this order while usage lasts: 3.4+4.3, 5.2, 4.2, 5.4, 2.3. Not started before the reset: 6.1, 6.2.
-- Every commit of every worker is pushed within minutes (push loop), so a stop loses little. After a stop: read state.json, list the branches claude/ap-*, continue.
-- If the limit hits, resume after the reset from here; do not repeat what is merged into the batch branch.
-- 17:39 UTC: user reports 59 % used (was 55 %). Started 5.2 (wF, ap-gF).
-- CORRECTION: earlier figure was 41 % used; now 59 % (18 points in ~6 min). Stopped 5.2 (nothing kept). All workers told to commit and wrap up. No new items until the reset. Then: 5.2, 3.4+4.3, 4.2, 5.4, 2.3, 6.1, 6.2.
-- PR 13 = batch 1 -> collection. PR 14 (made by the user's app) = collection branch -> main, the final bundle PR: create no other one. Unsubscribed from 13; do not act on CI.
+## Notes for the items left
+
+- **Rest of 2.1:** `desktop/crates/app/src/copied.rs` looks at the clipboard every 250 ms. On Windows let the system report changes (`platform.rs`); keep looking elsewhere. Also missing: a test that quick actions still appear, and pictures of the states.
+- **3.4:** goes where `_send_startup_briefing` in `main.py` is. 1.8 added `get_brief_options` / `save_brief_options` (news, extra) and `routines` changes them by words: keep both working. Use `core.cards.add`, `core.open_items.listing`, `core.stopped_at.stopped_at`. A source that fails is named. It must appear without a model.
+- **4.3:** a card from the event, one mail search and open items; same new file `core/day_brief.py`.
+- **5.2:** the list gives no permission: every step goes through `core/tool_gateway.py`. A step is done only by `status=done` of a tool result that ran for it, never by what the model says; no status means unverified. One retry. After a restart it is offered, not run; a step that was running is unknown (`core/running.py`). Stop ends it.
+- **2.2:** `isolated_plugin_declaration` reads a description without running the plugin. Same tool list name by name, same switches, isolation and approval. Loading must be safe from several threads, because tools run beside the conversation (`core/tool_lanes.py`). Measure before and after.
+- **4.2:** the reader may only use the reading tools named in `core/tool_policy.py` (`_GOOGLE_READS`). No web, no sending, deleting or running. Ten hostile mails as tests. Off by default. `core.day_meter.over_limit()` pauses it.
+- **5.4:** text, not a program; no secrets saved; risky steps ask each time.
+- **2.3:** the look of the cards (`quiet_card` in `assistant.rs`) has not been seen by anybody yet.
+- **6.1:** off by default. The trial on real speakers is the user's; without it the item is "built, not proven".
+- **6.2:** runs on GitHub, started by hand, with a made-up model. Never on the user's laptop.
+
+## Known gaps in what is built
+
+- 3.1: only the Rust window shows cards; no line in the user guide.
+- 3.2: no docs, no "add" button on the page, reminders set earlier are not items.
+- 1.2: no test through the whole receive loop. A local pipeline still makes the voice for silent answers.
+- 1.4: counts at paid prices also with a free key. 1.6: its sentence test is skipped where espeak-ng is missing, as on GitHub.
+- PR 15 on Windows: `in_low_resource_mode_nothing_is_scheduled` fails (`assistant.rs`, last assertion). Probable cause, not proven: the runner has animations turned off, so the pointer is not followed there either. For the fixing chat.
+- The message format stays at `MINOR = 16` until the release; `main` has 15.

@@ -1,6 +1,8 @@
 {
  "run": "assistant-plan",
  "updated": "2026-12-29",
+ "coordinator": "Duet channel",
+ "workers": "separate parallel tasks",
  "built": [
   "1.1",
   "1.2",
@@ -20,25 +22,26 @@
   "6.3"
  ],
  "partly": {
-  "2.1": "copied.rs still polls the clipboard every 250 ms; no pictures of the states"
+  "2.1": "the clipboard is still polled; quick-actions test and pictures missing"
  },
  "left": [
-  "5.2",
-  "3.4",
-  "4.3",
-  "4.2",
-  "5.4",
   "2.2",
   "2.3",
+  "3.4",
+  "4.2",
+  "4.3",
+  "5.2",
+  "5.4",
   "6.1",
   "6.2"
  ],
  "left_out": [
   "6.4"
  ],
- "next_step": "after the usage reset: new branch claude/ap-batch-3 from claude/ap-batch-2, 3-4 workers, first 3.4+4.3, 5.2, 2.2 and the clipboard part of 2.1. One shared Rust build only, by the coordinator. Merge nothing on GitHub.",
  "prs": {
   "13": "batch 1",
-  "14": "collection branch to main, last"
- }
+  "15": "batch 2, contains 13",
+  "14": "collection branch to main, last, by the user"
+ },
+ "next_step": "create claude/ap-batch-3 from claude/ap-batch-2 and start the four tasks of batch 3"
 }

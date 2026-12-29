@@ -1,13 +1,13 @@
 # Assistant plan: state
 
-Plan: [assistant-plan.md](assistant-plan.md) · Updated 2026-12-29 · **Being built**
+Plan: [assistant-plan.md](assistant-plan.md) · Updated 2026-12-29 · **Being built, coordinated by the Duet channel**
 
 ## Progress
 
 | State | Items |
 |---|---|
 | Built | 1.1 to 1.8, 3.1, 3.2, 3.3, 3.5, 4.1, 5.1, 5.3, 6.3 |
-| Partly | 2.1: the clipboard is still looked at 4 times a second |
+| Partly | 2.1: the clipboard is still looked at 4 times a second; a test and pictures are missing |
 | Not started | 2.2, 2.3, 3.4, 4.2, 4.3, 5.2, 5.4, 6.1, 6.2 |
 | Left out | 6.4, until the day meter shows a need |
 
@@ -15,7 +15,8 @@ Plan: [assistant-plan.md](assistant-plan.md) · Updated 2026-12-29 · **Being bu
 
 ## How it runs
 
-- Items are collected in batch branches, each built on the one before: `claude/ap-batch-1` (PR 13), `claude/ap-batch-2`, and so on. The last one holds everything.
+- The Duet channel coordinates, and each item is built in a task of its own. Next: `claude/ap-batch-3`, from `claude/ap-batch-2`.
+- Items are collected in batch branches, each built on the one before: `claude/ap-batch-1` (PR 13), `claude/ap-batch-2` (PR 15), and so on. The last one holds everything.
 - The user merges: the last batch into `claude/awesome-mendel-pkt2mw`, then PR 14 from there to `main`, which publishes one release.
 - Failing GitHub checks are fixed in a chat of their own.
 - How the run works, for whoever goes on: `docs/plans/run/`.
