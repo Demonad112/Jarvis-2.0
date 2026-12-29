@@ -39,7 +39,7 @@ Details, checks and results in `PHASE_2_PLAN.md`. Since 2026-12-24 Windows comes
 - [ ] 5 Divide `main.py` (code done; CI on macOS and a live voice check are open)
 - [ ] 6 Settings and credentials
 - [ ] 7 Fewer questions, session trust, Stop everything (code done; checks by hand and CI are open)
-- [ ] 8 Smaller tool list
+- [ ] 8 Smaller tool list (code done, off by default until `tools.tool_choice_check` was run with a real key; plugins still load at the start)
 - [ ] 9 Connection for the Rust interface (code done; CI passed on Windows and Ubuntu, macOS is open)
 
 Exit: the core starts and answers without Qt installed, on all three systems in CI; the Qt application still does everything it did, except for listed and approved changes.

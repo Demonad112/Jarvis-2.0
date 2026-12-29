@@ -50,7 +50,7 @@ Not measured: Russian and Uzbek speech, a real microphone, `gemini-live-duplex-1
 ## Bottlenecks
 
 1. **Idle painting.** A 10-second idle profile attributes most interface work to the animated orb: 220 paints, about 77,000 ellipses, 2.2 s of `paintEvent` time (profiler overhead included). Pause it when hidden, lower the idle rate, cache sprites. Longer term, use the GPU in the Rust interface.
-2. **Tool schemas.** Send a core set plus tool search, instead of all 69. Expected to reduce input tokens; the effect on latency must be measured.
+2. **Tool schemas.** Send a core set plus tool search, instead of all 69. Built as a switch, off by default (ADR-042): 73 tools with about 25,700 tokens become 29 with about 7,500, estimated in the same way on Linux. A search adds about 1,000 tokens and one more turn of the model. The effect on latency and on the choice of tools is not measured.
 3. **Startup.** Plugin discovery imports every plugin. Cache manifests and import on first use. The Rust shell can show a window while Python loads.
 4. **Settings reads.** Cache by modification time.
 

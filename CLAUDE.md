@@ -71,6 +71,8 @@ Every tool goes through one gate, `core/tool_gateway.py`: `authorise()` returns 
 | Plugin (optional) | `plugins/*.py`, from `plugins/_template.py` | `PLUGIN` dict and `run()`; add it to `docs/plugins.md`, which a test compares with the code |
 | Connected app | `core/connected_apps/` | An adapter or an MCP server; see `docs/connected_apps.md` |
 
+With the short list of tools (`core/tool_search.py`, off by default) a new tool is only found by search; add a request for it to `tools/tool_requests.py`, which a test checks.
+
 Files starting with `_` are helpers, not tools. Bundled plugins run in-process unless they set `PLUGIN["isolation"] = "process"`; plugins added by the user always run in a separate process.
 
 ## House rules

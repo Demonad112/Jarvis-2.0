@@ -81,6 +81,10 @@ _LIVE_ONLY = ("behavior", "scheduling")
 # the first draft of this list said "set_reminder" and the tool is called
 # "reminder", which would have quietly demoted it to an extra.
 CORE_TOOLS: tuple[str, ...] = (
+    # Only there with the short list (core/tool_search), and then the way to all
+    # tools that a budget leaves out.
+    "find_tools",
+    "use_tool",
     "open_app",
     "computer_settings",
     "computer_control",

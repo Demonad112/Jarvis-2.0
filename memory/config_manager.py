@@ -1317,6 +1317,16 @@ def save_plugins_subsystem_enabled(enabled: bool) -> None:
     _patch_config(plugins_subsystem_enabled=bool(enabled))
 
 
+def get_tool_search_enabled() -> bool:
+    """Send only the everyday tools and let the model find the others. Off until
+    it has been tried with the real model (core/tool_search)."""
+    return load_api_keys().get("tool_search_enabled", False) is True
+
+
+def save_tool_search_enabled(enabled: bool) -> None:
+    _patch_config(tool_search_enabled=bool(enabled))
+
+
 def get_plugin_enabled(plugin_name: str) -> bool:
     """Plugins are enabled by default the moment they're discovered (opt-out model)."""
     return load_api_keys().get("plugins_enabled", {}).get(plugin_name, True)

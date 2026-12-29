@@ -758,6 +758,8 @@
     "Forget this for good?": "Bu butunlay unutilsinmi?",
     "Days to keep conversations": "Suhbatlar necha kun saqlansin",
     "Nothing is saved yet.": "Hozircha hech narsa saqlanmagan.",
+    "Short list of tools (trial)": "Vositalarning qisqa roʻyxati (sinov)",
+    "The model gets only the everyday tools at first and looks for the others when it needs them. This uses fewer tokens, but the model may miss a tool. Applies after a restart.": "Model avval faqat kundalik vositalarni oladi, qolganlarini kerak boʻlganda qidiradi. Bu kamroq token sarflaydi, lekin model kerakli vositani topa olmasligi mumkin. Qayta ishga tushirilgandan keyin amal qiladi.",
     "Use plugins": "Plaginlardan foydalanish",
     "Google checks a new key before it is saved.": "Google yangi kalitni saqlashdan oldin tekshiradi.",
     "This is no longer saved.": "Bu endi xotirada yo‘q.",
