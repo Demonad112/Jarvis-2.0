@@ -67,6 +67,8 @@ Mail that JARVIS reads by itself (`core/mail_ahead.py`) goes through the gateway
 
 A request with three or more steps is kept in `core/work_list.py`. `work_list` with `action=step` is turned into a call of the step's own tool before the gateway, so the list gives no permission. A step is done only when the result of that call begins with `status=done` (`core/outcome.py`). After a restart the list is paused and goes on only with the person's yes.
 
+A list that went to its end can be kept as a skill (`core/chores.py`) and done again with other values. The question shows the whole text, and exactly that text is written. Values that are or may be secrets become blanks: arguments named like one, what matches a pattern, and everything that was typed into a program. `action=do_again` makes a new list from the text; the model gives only the blanks. Nothing that was allowed earlier counts for its steps (`trust.every_time`), and it ends at the first step that does not fit any more: another program in front, a tool that changed, or a result that is worse than when it was saved.
+
 ### Who may say yes
 
 The code that asks sets the risk. What is not stated counts as destructive.

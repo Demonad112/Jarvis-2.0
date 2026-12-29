@@ -2329,6 +2329,7 @@ class JarvisLive:
         lists.find_tool = self._find_tool
         lists.show = lambda line: self.ui.write_log(f"SYS: {line}")
         lists.go_on = self._go_on_with_work
+        lists.tell = lambda result: self._tell_approved_result(work_list.NAME, result)
         if get_work_list_enabled():
             situation.register("work_list", lists.situation)
             work_list.offer(cards.board())
@@ -2350,6 +2351,8 @@ class JarvisLive:
             return self._function_response(fc, error=refusal)
         try:
             call = lists.call_of(args)
+            if call.again:
+                await asyncio.to_thread(lists.ready, call)
             run = lists.begin(call)
             run.caller = caller
         except ValueError as problem:
@@ -2367,7 +2370,8 @@ class JarvisLive:
         token = confirm_gate.hearing.set(heard)
         try:
             inner = types.FunctionCall(id=fc.id, name=call.tool, args=call.args)
-            response = dict((await self._execute_tool(inner, run)).response)
+            with trust.every_time(call.again):
+                response = dict((await self._execute_tool(inner, run)).response)
         finally:
             confirm_gate.hearing.reset(token)
             run.left()

@@ -24,13 +24,18 @@ never be known, it is not offered.
 WHEN IT PAUSES: after JARVIS has read something from outside (the web, mail, a
 file, the screen), for the rest of that request and the whole next one. Such
 content may carry instructions from someone else, so the person is asked again.
+
+WHERE IT NEVER COUNTS: for the steps of a chore that is repeated (`every_time`).
+What was allowed was meant for what the person was doing then.
 """
 
 from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 from core import approval_log
@@ -119,6 +124,26 @@ def _clean() -> bool:
     return _requests_since_outside >= _CLEAN_REQUESTS
 
 
+# ── where every question is asked ────────────────────────────────────────────
+
+_every_time: ContextVar[bool] = ContextVar("trust_every_time", default=False)
+
+
+@contextmanager
+def every_time(on: bool = True) -> Iterator[None]:
+    """In here, and in the threads that work for it, nothing that was allowed
+    earlier counts, and nothing is offered for longer."""
+    token = _every_time.set(on or _every_time.get())
+    try:
+        yield
+    finally:
+        _every_time.reset(token)
+
+
+def asks_every_time() -> bool:
+    return _every_time.get()
+
+
 # ── giving, using, ending ────────────────────────────────────────────────────
 
 
@@ -129,6 +154,8 @@ def _present() -> bool:
 
 
 def offered(scope: Scope | None, session: str) -> bool:
+    if _every_time.get():
+        return False
     return scope is not None and session == _HERE and _clean() and _present()
 
 
@@ -159,7 +186,7 @@ def _expire() -> None:
 
 def active(scope: Scope | None, session: str) -> bool:
     """Whether this may run now without a question."""
-    if scope is None or session != _HERE:
+    if scope is None or session != _HERE or _every_time.get():
         return False
     with _mutex:
         given = _grants.get(scope.key)
