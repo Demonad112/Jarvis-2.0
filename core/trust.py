@@ -26,7 +26,8 @@ file, the screen), for the rest of that request and the whole next one. Such
 content may carry instructions from someone else, so the person is asked again.
 
 WHERE IT NEVER COUNTS: for the steps of a chore that is repeated (`every_time`).
-What was allowed was meant for what the person was doing then.
+What was allowed was meant for what the person was doing then. Nor for a draft
+that a model wrote as an answer to somebody's mail (core/mail_ahead).
 """
 
 from __future__ import annotations

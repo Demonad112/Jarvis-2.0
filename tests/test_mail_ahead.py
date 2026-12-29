@@ -503,6 +503,52 @@ def test_a_draft_needs_the_press_and_the_question(two):
     assert not any("whole mail" in line or "Dear" in line for line in two.window.log)
 
 
+def test_a_draft_asks_also_when_the_tool_was_allowed_for_longer(two, monkeypatch):
+    monkeypatch.setattr(trust, "_present", lambda: True)
+    monkeypatch.setattr(trust, "_grants", {})
+    scope = tool_policy.connected_decision(
+        "create_draft", {}, automatic=False, destructive=False,
+        risk=confirm.Risk.HIGH, connection="mine",
+    ).trust
+    two.go("Show them")
+    two.google.fails = {"get_thread": TimeoutError()}
+    trust.grant(scope)
+    monkeypatch.setattr(trust, "_requests_since_outside", 9)
+    assert trust.active(scope, confirm.DESKTOP)
+    two.go("Write a draft")
+    assert trust.active(scope, confirm.DESKTOP)  # it was good, and still asked
+    assert two.window.asked and not two.google.changes()
+    assert confirm._pending.trust is None  # nothing longer is offered either
+    two.window.answer(True)
+    until(lambda: "in Gmail" in two.lines())
+    assert len(two.google.changes()) == 1
+
+
+def test_a_long_subject_does_not_hide_the_text(desk):
+    text = "The very last word is lighthouse"
+    desk.writes = "a " * 700 + text
+    desk.google.inbox = {"a": [mail("Hello", id="ma", subject="long " * 1000)]}
+    desk.mail.step()
+    desk.go("Show them")
+    desk.go("Write a draft")
+    detail = desk.window.asked[0][1]
+    assert text in detail and "not shown" not in detail
+    assert detail.endswith("replyToMessageId: ma")
+    desk.window.answer(True)
+    until(desk.google.changes)
+    assert len(desk.google.changes()[0][1]["subject"]) <= 150
+
+
+def test_a_draft_that_does_not_fit_into_its_question_is_not_offered(desk):
+    desk.writes = "x" * 1500
+    desk.google.inbox = {"a": [mail("Hello", f"ana@{'x' * 60}.{'y' * 400}.example")]}
+    desk.mail.step()
+    desk.go("Show them")
+    desk.go("Write a draft")
+    assert "could not be written" in desk.lines()
+    assert not desk.window.asked and not desk.google.changes()
+
+
 def test_a_draft_that_is_declined_is_not_saved(two):
     two.go("Show them")
     two.go("Write a draft")

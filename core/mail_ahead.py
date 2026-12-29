@@ -32,7 +32,16 @@ from datetime import datetime, timedelta
 from email.utils import parseaddr
 from typing import Any
 
-from core import confirm, day_meter, gemini, outcome, secret_filter, stop
+from core import (
+    confirm,
+    day_meter,
+    gemini,
+    outcome,
+    secret_filter,
+    stop,
+    tool_policy,
+    trust,
+)
 from core.cards import Board, Button, Card
 from core.day_brief import _joined, _midnight, _short
 from core.day_sources import _ADDRESS, Unread, _answer, _connections, _line, _reason
@@ -50,7 +59,7 @@ MOST_NEW, MOST_SENT = 30, 15  # conversations
 BATCH = 10  # to a request
 LONGEST = 180.0  # seconds; after that what the search gave has to do
 _LAST, _BEFORE = 1500, 500  # characters of the last mail and the one before it
-_MOST_DRAFT = 1500  # all of it has to fit into the question
+_MOST_DRAFT, _MOST_SUBJECT = 1500, 150  # characters of an answer
 _MODEL_MS = 45_000
 
 ANSWER, WAITING, IGNORE, UNSORTED = "answer", "waiting", "ignore", "unsorted"
@@ -352,6 +361,12 @@ class Mail:
         subject = one.subject
         if not re.match(r"re\s*:", subject, re.IGNORECASE):
             subject = f"Re: {subject}"
+        args = {
+            "to": [one.address],
+            "subject": _short(subject, _MOST_SUBJECT),
+            "body": text,
+            "replyToMessageId": one.message,
+        }
         stops = self._stops
         who = _short(one.name, 40)
         saved = t("The draft for {who} is in Gmail. You send it there.", who=who)
@@ -368,19 +383,15 @@ class Mail:
                 note = t("The draft for {who} could not be saved.", who=who)
             self._start(self._offer, note)
 
+        if len(tool_policy.draft_shown(args)) > tool_policy.SHOWN:
+            # The person could not see all of what they say yes to.
+            self._offer(t("The draft for {who} could not be written.", who=who))
+            return
         token = confirm.hearing.set(heard)
         try:
-            service.call_tool(
-                one.account,
-                "create_draft",
-                {
-                    "to": [one.address],
-                    "subject": subject,
-                    "body": text,
-                    "replyToMessageId": one.message,
-                },
-                told=saved,
-            )
+            # Asked for each draft, whatever was allowed for longer before.
+            with trust.every_time():
+                service.call_tool(one.account, "create_draft", args, told=saved)
         except Refused:  # another question is on the screen, or nobody sees one
             self._left.insert(0, one)
             self._offer(t("Another question is waiting. Answer that one first."))
