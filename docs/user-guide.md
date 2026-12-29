@@ -111,6 +111,8 @@ Whatever you choose:
 
 **Call JARVIS up** from any program with `Ctrl+Alt+J` (Windows): the input line opens, ready to type. Another key is used when that one is taken; change it or switch it off under Settings, General. The last chat of the same day is continued at the next start (setting **Start with a new chat**), and "Where was I?" is answered from a short note kept on your computer.
 
+**Current project** (off until you switch it on, Windows): under Settings write one project per line, `name | folder | words in window titles | people`. While a matching window is in front, "run the tests" or "open the notes" mean that project's folder. The title is compared on your computer and never stored or sent; the model gets only the project's name and last note, with your request. Password managers and programs your application rules block are ignored.
+
 You can type or talk while a tool is running. A tool that takes longer than a few seconds goes on in the background, and JARVIS tells you the result when it is there. Stopping throws that result away; a step that is already under way may still finish.
 
 ### What it has done

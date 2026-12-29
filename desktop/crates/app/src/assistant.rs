@@ -375,8 +375,7 @@ impl Assistant {
         self.go(false, window, cx);
         self.placement.raise(window, cx);
         window.activate_window();
-        self.input
-            .update(cx, |input, cx| input.focus(window, cx));
+        self.input.update(cx, |input, cx| input.focus(window, cx));
         self.used(window, cx);
         cx.notify();
     }
@@ -550,7 +549,7 @@ impl Assistant {
                 self.used(window, cx);
                 return cx.notify();
             }
-            Update::Event(Event::Called {}) => return self.call_up(window, cx),
+            Update::Event(Event::CalledUp {}) => return self.call_up(window, cx),
             Update::Version(News::Leave) => return self.quit(window, cx),
             Update::Version(news) => return self.tell_version(news.clone(), window, cx),
             Update::Event(Event::UpdatesWanted { wanted, now }) => {
@@ -1528,8 +1527,10 @@ mod tests {
     #[gpui_kit::test]
     fn the_call_up_key_opens_the_folded_line_ready_to_type(cx: &mut TestAppContext) {
         let mut bench = open(cx);
-        bench.view.update_in(bench.cx, |view, window, cx| view.fold(window, cx));
-        bench.tell(Event::Called {});
+        bench
+            .view
+            .update_in(bench.cx, |view, window, cx| view.fold(window, cx));
+        bench.tell(Event::CalledUp {});
         assert!(!bench.view.read_with(bench.cx, |view, _| view.folded));
         bench.cx.simulate_input("march figures");
         assert_eq!(bench.written(), "march figures");

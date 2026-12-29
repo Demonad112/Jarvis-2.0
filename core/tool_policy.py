@@ -241,7 +241,9 @@ _READ_ONLY: dict[str, frozenset[str]] = {
     "file_controller": frozenset(
         {"list", "read", "find", "largest", "disk_usage", "info", "tidy_preview"}
     ),
-    "workspace_files": frozenset({"list", "read", "read_current"}),
+    "workspace_files": frozenset(
+        {"list", "read", "read_current", "current_project"}
+    ),
     "open_app": frozenset(),
     "browser_control": frozenset(),
     "send_message": frozenset(),

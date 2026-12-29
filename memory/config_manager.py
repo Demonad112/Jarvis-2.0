@@ -1159,6 +1159,23 @@ def save_new_chat_on_start(enabled: bool) -> None:
     _patch_config(new_chat_on_start=bool(enabled))
 
 
+def get_projects_enabled() -> bool:
+    return load_api_keys().get("projects_enabled", False) is True
+
+
+def save_projects_enabled(enabled: bool) -> None:
+    _patch_config(projects_enabled=bool(enabled))
+
+
+def get_projects() -> str:
+    """One project on a line, as core/projects.py reads it."""
+    return str(load_api_keys().get("projects", "") or "")
+
+
+def save_projects(text: str) -> None:
+    _patch_config(projects=str(text))
+
+
 def get_brief_enabled() -> bool:
     return load_api_keys().get("morning_brief_enabled", True)
 

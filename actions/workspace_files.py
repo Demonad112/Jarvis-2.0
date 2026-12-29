@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+
+from core import projects
 from pathlib import PurePosixPath, PureWindowsPath
+
+from core import projects
 
 _IGNORED_DIRS = {
     ".git",
@@ -27,9 +31,7 @@ _MAX_FILE_BYTES = 2_000_000
 
 
 def _workspace() -> Path | None:
-    from memory.config_manager import get_workspace_path
-
-    raw = get_workspace_path()
+    raw = projects.folder()
     return Path(raw).resolve() if raw else None
 
 
@@ -149,6 +151,8 @@ def workspace_files(parameters: dict | None = None, player=None) -> str:
         return open_project_folder(str(params.get("path", "")), player=player)
     if action == "list":
         return list_project_files()
+    if action == "current_project":
+        return projects.for_request() or "No project is recognised in front."
     if action == "read_current":
         return read_active_project_file()
     if action == "read":
@@ -177,7 +181,8 @@ TOOL = {
                 "type": "STRING",
                 "description": (
                     "open a folder in JARVIS, list project files, read_current "
-                    "for the file open in the editor, or read a project-relative file"
+                    "for the file open in the editor, read a project-relative file, "
+                    "or current_project for the project in front of the person"
                 ),
             },
             "path": {
