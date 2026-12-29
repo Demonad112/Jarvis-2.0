@@ -825,7 +825,9 @@ class ConnectedAppsService:
             cid, "telegram_list_chats", {"limit": 100}, asked_for=True
         )
 
-    def call_native_tool(self, cid, tool_name, arguments=None, *, asked_for=False):
+    def call_native_tool(
+        self, cid, tool_name, arguments=None, *, asked_for=False, channel="window"
+    ):
         row = self.store.get_connection(cid)
         if not row or not row.get("enabled", True):
             raise RuntimeError("Connected App is not enabled")
@@ -874,9 +876,10 @@ class ConnectedAppsService:
             destructive=tool.destructive is True,
             # These descriptions ship with JARVIS, so "read only" is a fact.
             risk=Risk.MEDIUM if tool.read_only is True else Risk.HIGH,
+            channel=channel,
         )
 
-    def _through_gateway(self, cid, tool, args, execute, **facts):
+    def _through_gateway(self, cid, tool, args, execute, *, channel="window", **facts):
         """Every tool of every connected app, whoever asks for it: the model, the
         connected_apps plugin or a page of the settings."""
         gateway = ToolGateway(
@@ -886,7 +889,7 @@ class ConnectedAppsService:
             ),
         )
         return gateway.call(
-            f"{cid}/{tool}", args, Caller("window", confirm.current_session())
+            f"{cid}/{tool}", args, Caller(channel, confirm.current_session())
         )
 
     def rename(self, cid, display_name):
@@ -1138,7 +1141,8 @@ class ConnectedAppsService:
         return True
 
     @_serialized_connection_operation
-    def call_tool(self, cid, tool, arguments=None):
+    def call_tool(self, cid, tool, arguments=None, *, channel="window"):
+        """`channel` "card": refused where a person would have to be asked."""
         started = time.time()
         row = self.store.get_connection(cid)
         if not row:
@@ -1212,6 +1216,7 @@ class ConnectedAppsService:
             # never lower it: an MCP tool is at least HIGH.
             destructive=destructive_hint is True,
             risk=Risk.HIGH,
+            channel=channel,
         )
 
     def _run_mcp_tool(self, cid, tool, args):

@@ -164,6 +164,8 @@ from memory.memory_manager import (
 # (screen_process, close_camera, save_memory, manage_monitor, shutdown_jarvis,
 # system_status).
 from core import cards, outcome
+from core.day_brief import Day
+from core.system import idle
 from core.engine_choice import EngineChoice
 from core.live_session import LiveSession, Shutdown, find
 from core.lessons.voice import LiveVoice
@@ -911,6 +913,14 @@ class JarvisLive:
         self._supervisor = Supervisor(lambda line: self.ui.write_log(line))
         cards.board().run_tool = self._run_card_tool
         self._join_work_lists()
+        self.day = Day(
+            cards.board(),
+            show=lambda title, text: self.ui.show_content(title, text, key="day"),
+            ask=self._ask_from_card,
+            open_list=lambda: self.ui.show_records("items"),
+            said=self._said_today,
+            finished=self._tasks_done_on,
+        )
         self._monitors = Monitors(
             self,
             presence=self._presence,
@@ -1392,6 +1402,8 @@ class JarvisLive:
         if not user_text.startswith("["):  # not a message that JARVIS wrote itself
             about_project = projects.for_request()  # before this request is noted
             stopped_at.note(topic=user_text, project=projects.name())
+            if typed:
+                self._note_said(user_text)
         lessons.question()
         self._wrote = time.monotonic()
         at_desk = confirm_gate.current_session() == confirm_gate.DESKTOP
@@ -3261,6 +3273,7 @@ class JarvisLive:
                                     f"You: {full_in}", self._turn_chat_id
                                 )
                                 self._session_log.append(f"User: {full_in}")
+                                self._note_said(full_in)
                                 stopped_at.note(topic=full_in, project=projects.name())
                                 if self._dashboard:
                                     asyncio.create_task(
@@ -3638,8 +3651,83 @@ class JarvisLive:
         )
         print("[JARVIS] First hello sent.")
 
+    def _start_day_cards(self) -> list[asyncio.Task]:
+        """The cards about the day. They need no model, so they run beside the
+        connection and not inside a session."""
+        # Not after the core was started again, and not over the first meeting.
+        wanted = (
+            get_brief_enabled()
+            and not self._briefing_sent
+            and not getattr(self.ui, "first_meeting", False)
+        )
+        started = time.monotonic()
+
+        async def step() -> Step | None:
+            if self.ui.auth_locked:
+                return Step.IDLE
+            quiet = await asyncio.to_thread(idle.idle_seconds)
+            here = not self._presence.away and (quiet is None or quiet < 120)
+            await asyncio.to_thread(self.day.step, plan=get_brief_enabled(), here=here)
+            return None
+
+        async def show() -> Step | None:
+            # A session looks after the cards itself, a few seconds after it opens.
+            if self.session and time.monotonic() - started > 20:
+                return Step.IDLE
+            return await self._monitors.cards()
+
+        async def plan() -> None:
+            while self.ui.auth_locked:
+                await asyncio.sleep(0.5)
+            await asyncio.to_thread(self.day.plan)
+
+        jobs = self._supervisor
+        work = [
+            jobs.repeat("Cards of the day", step, 30, 30),
+            jobs.repeat("Cards without a session", show, 2, 1),
+        ]
+        if wanted:
+            work.append(jobs.once("Plan of the day", plan))
+        return [asyncio.create_task(one) for one in work]
+
+    def _ask_from_card(self, text: str) -> None:
+        """The person pressed a button that asks something in their name."""
+        if not self.ui.auth_locked:
+            self.ui.write_chat_log(f"You: {text}", self._live.chat_id)
+            self._on_text_command(text)
+
+    _said: tuple[tuple[str, str], ...] = ()  # the day and the person's words
+
+    def _note_said(self, text: str) -> None:
+        self._said = (*self._said[-199:], (f"{datetime.now():%Y-%m-%d}", text))
+
+    def _said_today(self) -> list[str]:
+        """The person's own words, without what JARVIS or anything it read said.
+        Not from the session log: that also holds a chat of another day."""
+        from memory import conversations
+
+        today = datetime.now()
+        # Only what was spoken is kept there, but also from before a restart.
+        kept = conversations.said_on(today.date()) if conversations.enabled() else []
+        said = [text for day, text in self._said if day == f"{today:%Y-%m-%d}"]
+        return list(dict.fromkeys([*kept, *said]))
+
+    def _tasks_done_on(self, day) -> list[str]:
+        runtime = getattr(self, "_task_runtime", None)
+        if runtime is None:
+            return []
+        return [
+            task["title"]
+            for task in runtime.engine.list(50)
+            if task.get("status") == "done"
+            and datetime.fromtimestamp(task.get("finished") or 0).date() == day
+        ]
+
     async def _send_startup_briefing(self) -> None:
         """
+        What is said aloud at the start, if the person asked for the news or for
+        something of their own; the plan of the day is a card (core/day_brief).
+
         Two-phase briefing optimized for speed:
           Phase 1 — instant greeting (no tools) → speech starts in <1s
           Phase 2 — news pre-fetched in a background thread while Phase 1 plays,
@@ -4168,7 +4256,10 @@ class JarvisLive:
             print(f"[Dashboard] Disabled: {e}")
             self._dashboard = None
 
+        about_the_day = self._start_day_cards()
         await self._live.run()
+        for job in about_the_day:
+            job.cancel()
         self.set_speaking(False)
         try:
             routine_stopped = await asyncio.to_thread(self._routine_engine.close, 3.0)
@@ -4368,6 +4459,7 @@ class JarvisLive:
             not self._briefing_sent
             and not self._wrote
             and get_brief_enabled()
+            and any(get_brief_options().values())  # the plan is a silent card
             and (not self._clap_launch or self._clap_welcome)
             and self._awake
             and not self.ui.auth_locked

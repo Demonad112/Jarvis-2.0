@@ -6,7 +6,9 @@ A card waits for a natural break (20 s without input, or another program in
 front), at most three appear in an hour, and nothing is shown while locked. A
 new card with the same `key` replaces the older one. A kind that was closed
 three times rests for a week. An urgent card does not wait, does not rest and is
-also spoken.
+also spoken. A card `at_once` was arranged by the person, like the plan of the
+day: it needs only a moment without input, comes before what is on the screen
+and does not rest, but it is silent.
 
 A button carries either a tool call, which goes through core/tool_gateway like
 any request, or the name of a command registered in this program with
@@ -24,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 BREAK_SECONDS = 20.0
+MOMENT_SECONDS = 2.0  # for a card `at_once`
 PER_HOUR = 3
 BUTTONS = 3
 _HOUR = 3600.0
@@ -51,6 +54,7 @@ class Card:
     expires: float | None = None  # a time of the clock
     urgent: bool = False
     key: str = ""
+    at_once: bool = False
 
 
 @dataclass
@@ -89,7 +93,8 @@ class Board:
         """The id it waits under, or "" when it is not wanted."""
         with self._lock:
             now = self._clock()
-            if not card.urgent and self._rests.get(card.kind, 0) > now:
+            rests = self._rests.get(card.kind, 0) > now
+            if rests and not (card.urgent or card.at_once):
                 return ""
             if card.expires is not None and card.expires <= now:
                 return ""
@@ -124,6 +129,10 @@ class Board:
     def busy(self) -> bool:
         return bool(self._queue)
 
+    def watched(self) -> bool:
+        """Whether there is a window that draws cards."""
+        return bool(self._listeners)
+
     # ── showing ──────────────────────────────────────────────────────────────
 
     def tick(
@@ -146,17 +155,24 @@ class Board:
                 self._current = None
             else:
                 pause = changed or (idle is not None and idle >= BREAK_SECONDS)
-                self._choose(now, pause)
+                moment = idle is None or idle >= MOMENT_SECONDS
+                self._choose(now, pause, moment)
         self._tell()
 
-    def _choose(self, now: float, pause: bool) -> None:
+    def _choose(self, now: float, pause: bool, moment: bool) -> None:
         current = self._current
         urgent = next((e for e in self._queue if e.card.urgent), None)
-        if current and (current.card.urgent or urgent is None):
+        soon = None
+        if moment:  # one that was on the screen already waits like the others
+            soon = next(
+                (e for e in self._queue if e.card.at_once and not e.counted), None
+            )
+        first = urgent or soon
+        if current and (current.card.urgent or first is None):
             return
         self._shows = [at for at in self._shows if now - at < _HOUR]
-        if urgent:
-            entry = urgent
+        if first:
+            entry = first
         elif pause:
             room = len(self._shows) < PER_HOUR
             entry = next((e for e in self._queue if e.counted or room), None)
@@ -237,9 +253,10 @@ class Board:
                 return False
             kind = entry.card.kind
             self._seen[_print(entry.card)] = self._clock()
-            self._closed[kind] = self._closed.get(kind, 0) + 1
+            if not entry.card.at_once:
+                self._closed[kind] = self._closed.get(kind, 0) + 1
             self._take(entry)
-            if self._closed[kind] >= _PATIENCE:
+            if self._closed.get(kind, 0) >= _PATIENCE:
                 del self._closed[kind]
                 self._rests[kind] = self._clock() + _REST
                 for other in [e for e in self._queue if e.card.kind == kind]:

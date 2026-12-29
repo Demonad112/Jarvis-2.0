@@ -12,7 +12,7 @@ import re
 import threading
 import time
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from core.i18n import t
@@ -102,6 +102,26 @@ def listing() -> list[dict]:
         rows = [r for r in _read() if r.get("state") == "open"]
     return sorted(
         rows, key=lambda r: (not r.get("due"), r.get("due", ""), r.get("created", 0))
+    )
+
+
+def done_on(day: date) -> list[dict]:
+    """What the person marked as done on this day, in that order."""
+    with _LOCK:
+        rows = [r for r in _read() if r.get("state") == "done"]
+    rows = [r for r in rows if isinstance(r.get("closed"), (int, float))]
+    rows = [r for r in rows if datetime.fromtimestamp(r["closed"]).date() == day]
+    return sorted(rows, key=lambda r: r["closed"])
+
+
+def damaged_on(day: date) -> bool:
+    """Whether the list could not be read on this day and was put aside."""
+    times = (
+        path.stem.rpartition("-")[2]
+        for path in _file().parent.glob("open_items.damaged-*.json")
+    )
+    return any(
+        datetime.fromtimestamp(int(at)).date() == day for at in times if at.isdigit()
     )
 
 

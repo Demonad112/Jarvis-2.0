@@ -68,6 +68,20 @@ Ask how something works, and JARVIS draws it step by step while it explains. You
 
 Longer work runs in the background while you do yours. Everything is in the list behind the button with ticks: running tasks, reminders, repeated jobs and earlier chats.
 
+### The cards of your day
+
+They are silent and appear beside the drop in the new window. No model is needed for them, and a source that cannot be read is named.
+
+| Card | When | What is on it |
+|---|---|---|
+| **Today** | At the start, and on each new day | Appointments, what is due or late, reminders, where you stopped |
+| **A meeting** | Ten minutes before | Who, about what, the last mail with them, what is open with them. It goes when the meeting is moved or cancelled |
+| **Evening** | At 18:00 | What was done, then one open item after the other: move it to tomorrow, be reminded at 9, or drop it |
+
+After the evening card JARVIS may offer up to two facts to remember. For that, what you said today goes to the model once, without lines that held a key or a password; nothing is kept unless you press **Remember**.
+
+Everything has its switch under **Settings → General**. The news comes only when you choose **Plan and news** or say "add the news to my morning brief". For appointments and mail, connect [Google](google.md). In the previous window the plan opens as a text, and there are no cards for meetings or the evening.
+
 ### Copied text
 
 Copy a text in any program, and buttons appear beside the pointer: fix, shorten, translate, explain, reply. Until you press one, the text goes nowhere. Switch it off under **Settings → General**, or say “turn off quick actions”.
@@ -84,7 +98,7 @@ You can give your own rules ("invoices to Finance") and ask JARVIS to remember t
 
 | Page | What is there |
 |---|---|
-| **General** | Language, country, theme, accent colour, glass, size, sounds, morning brief, double clap, start at sign-in |
+| **General** | Language, country, theme, accent colour, glass, size, sounds, morning brief, evening wrap-up, cards, double clap, start at sign-in |
 | **Assistant** | Names, voice, character, length of answers, your own instructions, camera |
 | **AI Providers** | The model, its key, and **Choose another model step by step** |
 | **Voice & Audio** | Microphone, speaker, wake word, push to talk |

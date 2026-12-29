@@ -925,7 +925,7 @@ def get_brief_options() -> dict:
     """What the person asked the opening brief to hold."""
     data = load_api_keys()
     return {
-        "news": bool(data.get("brief_news", True)),
+        "news": bool(data.get("brief_news", False)),
         "extra": str(data.get("brief_extra", "") or "").strip(),
     }
 
@@ -1243,6 +1243,41 @@ def get_brief_enabled() -> bool:
 
 def save_brief_enabled(enabled: bool) -> None:
     _patch_config(morning_brief_enabled=bool(enabled))
+
+
+def get_brief_kind() -> str:
+    """What there is at the start: "off", "plan" or "news" (the plan and news)."""
+    if not get_brief_enabled():
+        return "off"
+    return "news" if get_brief_options()["news"] else "plan"
+
+
+def save_brief_kind(kind: str) -> None:
+    fields = {"morning_brief_enabled": kind != "off"}
+    if kind != "off":
+        fields["brief_news"] = kind == "news"
+    _patch_config(**fields)
+
+
+WRAP_UP_TIMES = tuple(f"{hour}:00" for hour in range(15, 23))
+
+
+def get_wrap_up_time() -> str:
+    """HH:MM, or "" when there is no evening wrap-up."""
+    time = load_api_keys().get("evening_wrap_up", "18:00")
+    return time if time in WRAP_UP_TIMES else ""
+
+
+def save_wrap_up_time(time: str) -> None:
+    _patch_config(evening_wrap_up=time if time in WRAP_UP_TIMES else "")
+
+
+def get_meeting_cards_enabled() -> bool:
+    return bool(load_api_keys().get("meeting_cards", True))
+
+
+def save_meeting_cards_enabled(enabled: bool) -> None:
+    _patch_config(meeting_cards=bool(enabled))
 
 
 def get_cards_enabled() -> bool:

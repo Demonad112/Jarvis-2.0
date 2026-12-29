@@ -272,12 +272,34 @@ class Settings:
                         lambda on: c.save_look(sounds=on),
                         "Short and quiet: the greeting, the steps of the setup, finished. Never while you or JARVIS are speaking.",
                     ),
-                    _toggle(
+                    _choice(
                         "brief",
                         "Morning brief",
-                        c.get_brief_enabled(),
-                        c.save_brief_enabled,
-                        "Enable the scheduled daily brief.",
+                        c.get_brief_kind(),
+                        (
+                            ("plan", _t("Plan of the day")),
+                            ("news", _t("Plan and news")),
+                            ("off", _t("No")),
+                        ),
+                        c.save_brief_kind,
+                        "A silent card with today's appointments, what is due and where you stopped. The news is read aloud.",
+                        translated=False,
+                    ),
+                    _choice(
+                        "wrap_up",
+                        "Evening wrap-up",
+                        c.get_wrap_up_time() or "off",
+                        (("off", _t("No")), *((at, at) for at in c.WRAP_UP_TIMES)),
+                        c.save_wrap_up_time,
+                        "A card with what was done and what is still open. The model is asked once for up to two facts worth remembering; you decide.",
+                        translated=False,
+                    ),
+                    _toggle(
+                        "meeting_cards",
+                        "Card before a meeting",
+                        c.get_meeting_cards_enabled(),
+                        c.save_meeting_cards_enabled,
+                        "Ten minutes before: who, about what, the last mail and what is open with them. Needs a connected calendar. Nothing goes to the model.",
                     ),
                     _toggle(
                         "cards",

@@ -56,13 +56,15 @@ def move(id: str, due: str) -> bool:
     return True
 
 
-def snooze(id: str, minutes: float = 60) -> bool:
-    at = datetime.now() + timedelta(minutes=max(1.0, min(float(minutes), 43_200)))
+def snooze(id: str, minutes: float = 60, until: datetime | None = None) -> bool:
+    """`until` a time, the system reminds of it too, even without an old alarm."""
+    minutes = max(1.0, min(float(minutes), 43_200))
+    at = until or datetime.now() + timedelta(minutes=minutes)
     item = open_items.change(id, snoozed=f"{at:%Y-%m-%dT%H:%M}")
     if item is None:
         return False
     cards.board().drop(f"item:{id}")
-    if item.get("alarm"):
+    if item.get("alarm") or until:
         _cancel_alarm(item)
         _set_alarm(item, at)
     return True

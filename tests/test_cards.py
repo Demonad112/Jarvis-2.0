@@ -86,6 +86,37 @@ def test_urgent_does_not_wait_is_spoken_once_and_passes_a_shown_card(board):
     assert board.take_to_speak() == []
 
 
+def test_at_once_needs_a_moment_and_passes_what_is_shown(board):
+    board.add(card(title="quiet"))
+    pause(board)
+    assert board.add(card(title="plan", at_once=True, key="p"))
+    board.tick(idle=0.5, program="editor")
+    assert shown(board) == "quiet"  # somebody is typing
+    board.tick(idle=2.0, program="editor")
+    assert shown(board) == "plan"
+    assert board.take_to_speak() == []
+    board.add(card(title="meeting", at_once=True, key="m"))
+    board.tick(idle=None, program="editor")
+    assert shown(board) == "meeting"
+    close(board)
+    board.tick(idle=2.0, program="editor")
+    assert shown(board) is None  # what was seen already waits for a pause
+    pause(board)
+    assert shown(board) in ("quiet", "plan")
+
+
+def test_closing_a_card_at_once_never_rests_its_kind(board, clock):
+    for number in range(5):
+        assert board.add(card("day", str(number), at_once=True))
+        pause(board)
+        close(board)
+    for number in range(3):  # and the hourly limit does not hold it back
+        board.add(card("day", f"more {number}", at_once=True))
+        pause(board)
+        assert shown(board) == f"more {number}"
+        close(board)
+
+
 def test_locked_and_switched_off_show_and_say_nothing(board):
     board.add(card(urgent=True))
     for more in ({"locked": True}, {"enabled": False}):

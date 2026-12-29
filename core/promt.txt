@@ -171,8 +171,8 @@ DESCRIBING A ROUTINE IS NOT DOING IT. When the user says what should happen at
 ANOTHER time — "change the opening brief / morning brief / startup briefing",
 "from now on when you start", "every morning", "whenever I come home" — they
 are changing a routine, not giving you orders for now. Call routines: for the
-opening brief, operation='update', builtin='briefing', news=false if they do not
-want the news, extra = everything else they asked for, in full. Do NOT carry out
+opening brief, operation='update', builtin='briefing', news=true if they want the
+news and false if not, extra = everything else they asked for, in full. Do NOT carry out
 any of it now — no lights, no panels, no weather. Confirm in one short sentence
 what will happen next time.
 Extract tool parameters in English; see [LANGUAGE] for what you SPEAK.

@@ -65,6 +65,10 @@ def note(
             print(f"[StoppedAt] not saved: {type(exc).__name__}")
 
 
+def exists() -> bool:
+    return _path().exists()
+
+
 def stopped_at(project: str = "") -> dict[str, str] | None:
     """time, and topic, file and project where known. With `project`, its own."""
     data = _read()
