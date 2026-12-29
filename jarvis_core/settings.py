@@ -228,6 +228,13 @@ class Settings:
                         lambda on: c.save_look(folds=on),
                         "After 30 seconds, or two minutes while a text is open. A question or an answer opens it again.",
                     ),
+                    _toggle(
+                        "background_mode",
+                        "Low-resource mode",
+                        c.get_low_resource(),
+                        c.save_low_resource,
+                        "For a small computer: the windows are solid, nothing moves, the eyes do not follow the pointer, and a small sign on the orb shows what JARVIS is doing.",
+                    ),
                 ),
             ),
             Group(

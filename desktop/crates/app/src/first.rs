@@ -19,7 +19,7 @@ use jarvis_protocol::{
 use crate::assistant::Escape;
 use crate::desk::Desk;
 use crate::link::Link;
-use crate::look::{Colors, dp};
+use crate::look::{self, Colors, dp};
 use crate::orb::{Look, Orb};
 use crate::platform::{self, Hold};
 use crate::sound::{self, Sound};
@@ -119,7 +119,7 @@ pub struct First {
     desk: WeakEntity<Desk>,
     orb: Orb,
     drawn: Instant,
-    painted: Option<(Arc<RenderImage>, usize, Hsla)>,
+    painted: Option<(Arc<RenderImage>, usize, Hsla, (Look, bool))>,
     _frame: Option<Task<()>>,
     _leaving: Option<Task<()>>,
     still: bool,
@@ -1251,9 +1251,10 @@ impl First {
             f32::from(mouse.x - middle[0]) / radius,
             f32::from(middle[1] - mouse.y) / radius,
         ]);
-        let before = self.orb.moves();
-        self.orb.advance(passed, self.still);
-        if self.orb.moves() {
+        let still = self.still || look::now().low;
+        let before = !still && self.orb.moves();
+        self.orb.advance(passed, still);
+        if !still && self.orb.moves() {
             self._frame = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(FRAME).await;
                 let _ = this.update(cx, |_, cx| cx.notify());
@@ -1261,9 +1262,11 @@ impl First {
         }
         let points = (f32::from(dp(ORB)) * window.scale_factor()).round() as usize;
         let known = self.painted.as_ref();
-        if before || known.is_none_or(|(_, side, shade)| (*side, *shade) != (points, colors.live)) {
+        let shows = self.orb.shows();
+        let wanted = (points, colors.live, shows);
+        if before || known.is_none_or(|(_, side, shade, look)| (*side, *shade, *look) != wanted) {
             let picture = self.orb.picture(points, colors.live);
-            if let Some((old, ..)) = self.painted.replace((picture, points, colors.live)) {
+            if let Some((old, ..)) = self.painted.replace((picture, points, colors.live, shows)) {
                 let _ = window.drop_image(old);
             }
         }
@@ -1458,7 +1461,7 @@ impl Render for First {
             .track_scroll(&self.scroll)
             .children(body);
         // Each step comes in softly from the right.
-        let body = if self.still {
+        let body = if self.still || look::now().low {
             body.into_any_element()
         } else {
             let come = Animation::new(TURN).with_easing(ease_out_quint());

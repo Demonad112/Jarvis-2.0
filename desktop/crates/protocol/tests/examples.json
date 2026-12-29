@@ -197,7 +197,8 @@
           "corners": "square",
           "tint": "cool",
           "sounds": true,
-          "offers": true
+          "offers": true,
+          "low": true
         }
       }
     },
@@ -387,7 +388,8 @@
           "corners": "square",
           "tint": "cool",
           "sounds": true,
-          "offers": true
+          "offers": true,
+          "low": true
         }
       }
     },

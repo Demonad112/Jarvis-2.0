@@ -14,7 +14,7 @@ use jarvis_protocol::State;
 use crate::assistant::Escape;
 use crate::desk::Desk;
 use crate::drop::OPENING;
-use crate::look::{Colors, dp};
+use crate::look::{self, Colors, dp};
 use crate::orb::{Look, Orb};
 use crate::platform::{self, Hold};
 use crate::style::{
@@ -479,7 +479,7 @@ impl Tour {
     /// One after another, from below. The room they take does not change, so the
     /// window keeps its size meanwhile.
     fn come(&self, parts: Vec<AnyElement>) -> Vec<AnyElement> {
-        if self.still {
+        if self.still || look::now().low {
             return parts;
         }
         // The first page waits until the drop has become the window.

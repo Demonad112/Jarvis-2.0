@@ -399,6 +399,15 @@ def save_look(**change) -> None:
     _update_config(update)
 
 
+def get_low_resource() -> bool:
+    """The Low-resource mode of both windows; the key is the older Qt one."""
+    return load_api_keys().get("background_mode", False) is True
+
+
+def save_low_resource(enabled: bool) -> None:
+    _update_config(lambda data: data.update(background_mode=bool(enabled)))
+
+
 def get_country_code() -> str:
     """Return the configured ISO 3166-1 alpha-2 country code, if any."""
     value = load_api_keys().get("country_code", "")

@@ -120,6 +120,7 @@
     "Keep voice, reminders and background tasks running without keeping the full workspace visible.": "Asosiy oynani ochiq qoldirmasdan ovoz, eslatmalar va fon vazifalarini ishlatishda davom eting.",
     "Enable low-resource mode": "Kam resursli rejimni yoqish",
     "HUD animation drops to 2 FPS. JARVIS starts hidden in the system tray on the next launch; voice and scheduled work continue.": "HUD animatsiyasi 2 FPS gacha kamayadi. Keyingi ishga tushishda JARVIS tizim trayida yashirin ochiladi; ovoz va rejalashtirilgan vazifalar ishlashda davom etadi.",
+    "For a small computer: the windows are solid, nothing moves, the eyes do not follow the pointer, and a small sign on the orb shows what JARVIS is doing.": "Kuchsiz kompyuter uchun: oynalar shaffof emas, hech narsa harakatlanmaydi, ko‘zlar ko‘rsatkichni kuzatmaydi, shardagi kichik belgi esa JARVIS nima qilayotganini bildiradi.",
     "Low-resource mode": "Kam resursli rejim",
     "Reduce HUD animation to 2 FPS while keeping voice active. The window can be hidden to the system tray at any time.": "Ovozli boshqaruvni saqlagan holda HUD animatsiyasini 2 FPS gacha kamaytiring. Oynani istalgan vaqtda tizim trayiga yashirish mumkin.",
     "Hide JARVIS to system tray": "JARVIS'ni tizim trayiga yashirish",

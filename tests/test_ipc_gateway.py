@@ -87,7 +87,7 @@ class Handler:
             chat_id="c",
             lines=[],
             chats=[],
-            look=m.Look(**LOOK_DEFAULTS),
+            look=m.Look(**LOOK_DEFAULTS, low=False),
         )
 
     def command(self, message):
