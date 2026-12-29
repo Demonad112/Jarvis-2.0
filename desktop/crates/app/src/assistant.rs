@@ -11,7 +11,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use jarvis_protocol::{Command, Event};
 
-use crate::copied::Copied;
+use crate::copied::{Copied, System};
 use crate::desk::{Asked, Desk};
 use crate::intro;
 use crate::link::{Link, Update};
@@ -255,7 +255,8 @@ impl Assistant {
 
     /// Not in tests: it looks at the real clipboard.
     pub fn watch_copies(&self, cx: &mut Context<Self>) {
-        self.copied.update(cx, |copied, cx| copied.watch(cx));
+        self.copied
+            .update(cx, |copied, cx| copied.watch(System::real(), cx));
     }
 
     /// Nothing moves: the person asked the system, or chose Low-resource mode.
@@ -1592,6 +1593,11 @@ mod tests {
     use core::prelude::v1::test;
     use jarvis_protocol::{Accent, CopiedAct, Look, Theme, Updates, WindowsAct};
     use jarvis_protocol::{ErrorCode, LessonAct, Line, Playing, Problem, Role as Speaker, State};
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    mod pictures;
 
     struct Bench<'a, S> {
         view: Entity<Assistant>,
@@ -2606,6 +2612,105 @@ mod tests {
             state: State::Locked,
         });
         assert!(copied.read_with(bench.cx, |copied, _| copied.offer().is_none()));
+    }
+
+    /// `told`: the system says that something was copied. Otherwise it is looked for.
+    fn a_copy_is_offered_help(told: bool, cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let mut look = crate::look::tests::plain();
+        look.low = true;
+        bench.tell(Event::LookChanged { look });
+        let copied = bench
+            .view
+            .read_with(bench.cx, |view, _| view.copied.clone());
+        let (number, looks) = (Rc::new(Cell::new(7)), Rc::new(Cell::new(0)));
+        let (tell, news) = async_channel::bounded(1);
+        let (copies, counted) = (number.clone(), looks.clone());
+        let system = System::that(told.then_some(news), move || {
+            counted.set(counted.get() + 1);
+            Some(copies.get())
+        });
+        copied.update(bench.cx, |copied, cx| copied.watch(system, cx));
+        let pass = |bench: &mut Bench<'_, _>, milliseconds| {
+            let time = Duration::from_millis(milliseconds);
+            bench.cx.executor().advance_clock(time);
+            bench.cx.run_until_parked();
+        };
+        let offered = |bench: &mut Bench<'_, _>| {
+            copied.read_with(bench.cx, |copied, _| copied.offer().is_some())
+        };
+        let text = "please fix this sentence".to_owned();
+        let item = ClipboardItem::new_string(text.clone());
+        bench.cx.write_to_clipboard(item);
+        for _ in 0..10 {
+            pass(&mut bench, 1000);
+        }
+        assert_eq!(looks.get() == 1, told, "{} looks at rest", looks.get());
+        assert!(!offered(&mut bench), "it was there before the start");
+
+        number.set(8);
+        let _ = tell.try_send(());
+        bench.cx.run_until_parked();
+        assert!(!offered(&mut bench), "the copy may not be finished");
+        for _ in 0..if told { 1 } else { 2 } {
+            pass(&mut bench, 250);
+        }
+        assert!(offered(&mut bench));
+        assert_eq!(bench.cx.windows().len(), 2, "the buttons have a window");
+        std::thread::sleep(Duration::from_millis(400));
+        let offer = copied.read_with(bench.cx, |copied, _| copied.offer());
+        let press = |offer: &mut crate::copied::Offer, cx: &mut Context<_>| {
+            offer.press(CopiedAct::Fix, cx);
+        };
+        offer.unwrap().update(bench.cx, press);
+        let act = CopiedAct::Fix;
+        assert_eq!((bench.sent)(), [Command::WorkOnCopied { act, text }]);
+        pass(&mut bench, 60);
+        assert!(!offered(&mut bench));
+
+        // Without the buttons there is nothing to look for again.
+        let before = looks.get();
+        for _ in 0..10 {
+            pass(&mut bench, 1000);
+        }
+        assert_eq!(looks.get() == before, told);
+    }
+
+    #[gpui_kit::test]
+    fn quick_actions_still_appear_in_low_resource_mode(cx: &mut TestAppContext) {
+        a_copy_is_offered_help(true, cx);
+    }
+
+    #[gpui_kit::test]
+    fn quick_actions_still_appear_where_copies_are_looked_for(cx: &mut TestAppContext) {
+        a_copy_is_offered_help(false, cx);
+    }
+
+    #[gpui_kit::test]
+    fn when_the_system_stops_telling_copies_are_looked_for(cx: &mut TestAppContext) {
+        let bench = open(cx);
+        let copied = bench
+            .view
+            .read_with(bench.cx, |view, _| view.copied.clone());
+        let number = Rc::new(Cell::new(1));
+        let copies = number.clone();
+        let (tell, news) = async_channel::bounded(1);
+        let system = System::that(Some(news), move || Some(copies.get()));
+        copied.update(bench.cx, |copied, cx| copied.watch(system, cx));
+        bench.cx.run_until_parked();
+        drop(tell);
+        bench.cx.run_until_parked();
+        let text = "three more words".to_owned();
+        bench.cx.write_to_clipboard(ClipboardItem::new_string(text));
+        number.set(2);
+        for _ in 0..2 {
+            bench
+                .cx
+                .executor()
+                .advance_clock(Duration::from_millis(250));
+            bench.cx.run_until_parked();
+        }
+        assert!(copied.read_with(bench.cx, |copied, _| copied.offer().is_some()));
     }
 
     #[gpui_kit::test]
