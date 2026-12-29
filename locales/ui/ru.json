@@ -743,6 +743,8 @@
     "Higher values reduce false activations.": "Чем больше число, тем реже он просыпается зря.",
     "Push to talk": "Говорить с нажатой клавишей",
     "The microphone listens only while the keys are held.": "Микрофон слушает, только пока клавиши нажаты.",
+    "Send only speech": "Отправлять только речь",
+    "Silence and keyboard noise stay on this computer. Turn this off if first words get lost.": "Тишина и стук клавиш остаются на этом компьютере. Выключите, если пропадают первые слова.",
     "Model thinking": "Модель думает перед ответом",
     "Better answers, but they start later.": "Ответы лучше, но начинаются позже.",
     "Ignore speech not meant for JARVIS": "Не отвечать на речь, обращённую не к JARVIS",
