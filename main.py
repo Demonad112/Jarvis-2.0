@@ -2284,7 +2284,9 @@ class JarvisLive:
         # A television in the room once said goodbye for the person.
         spoke = self._last_user_speech
         asked = self._asked_to_quit
-        confirmed = spoke > asked > time.monotonic() - 60.0
+        # 0 is "never asked". The clock counts from the start of the computer, so
+        # in its first minute 0 would look like a question of a moment ago.
+        confirmed = asked > 0 and spoke > asked > time.monotonic() - 60.0
         # Called by name, the words were meant for JARVIS and need no question.
         named = stop.names_jarvis(self._heard, self._asst_name)
         if spoke > self._wrote and not (confirmed or named):

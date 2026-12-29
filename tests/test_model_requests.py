@@ -89,3 +89,10 @@ def test_a_chat_nobody_could_read_is_an_error_not_an_answer(monkeypatch):
     monkeypatch.setattr(gemini, "text", lambda *_a, **_k: "")
     with pytest.raises(RuntimeError):
         chat_takeover._RestEngine("key", "").check(b"jpg", [])
+
+
+def test_the_strong_model_of_the_build_guide_starts_as_healthy():
+    """At 0 it had "failed recently" for ten minutes after the computer started."""
+    from plugins import build_guide
+
+    assert 30.0 - build_guide._last_strong_failure > build_guide._STRUGGLING_SECONDS
