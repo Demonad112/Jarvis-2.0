@@ -20,6 +20,8 @@ from plugins._battery import _BatterySampler
 
 
 class BatteryBoard(_live_panels.Board):
+    few_sizes = True
+
     def __init__(self, acc, parent: Optional[QWidget] = None):
         super().__init__(acc, parent)
         self.sampler = _BatterySampler()

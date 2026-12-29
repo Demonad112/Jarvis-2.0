@@ -58,7 +58,7 @@ impl PlatformAtlas for Tiles {
         build: &mut dyn FnMut() -> gpui_kit::Result<Option<(Size<DevicePixels>, Cow<'a, [u8]>)>>,
     ) -> gpui_kit::Result<Option<AtlasTile>> {
         if let Some(tile) = self.known.lock().unwrap().0.get(&key) {
-            return Ok(Some(tile.clone()));
+            return Ok(Some(*tile));
         }
         let Some((size, _)) = build()? else {
             return Ok(None);
@@ -76,7 +76,7 @@ impl PlatformAtlas for Tiles {
                 size,
             },
         };
-        known.0.insert(key.clone(), tile.clone());
+        known.0.insert(key.clone(), tile);
         known.1.insert(tile.tile_id, key);
         Ok(Some(tile))
     }

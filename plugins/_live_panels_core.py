@@ -268,6 +268,10 @@ def _gui(job: Callable[[], Any], timeout: float = 10.0) -> Any:
 class Board(QWidget):
     """Background, header, ×, fade, scaling and click targets."""
 
+    # Laid out for the text sizes of the other windows (SIZES). The network and
+    # electricity boards are not yet: larger letters would not fit there.
+    few_sizes = False
+
     def __init__(self, acc, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.acc = acc
@@ -307,7 +311,7 @@ class Board(QWidget):
 
     # ── fonts / drawing helpers (canvas coordinates) ─────────────────────────
     def font(self, kind: str, size: float) -> QFont:
-        if PLAIN and size <= 40:
+        if PLAIN and self.few_sizes and size <= 40:
             size = next((one for one in SIZES if size <= one), SIZES[-1])
         key = (kind, int(size))
         f = self._fonts.get(key)
@@ -902,6 +906,7 @@ class Board(QWidget):
 
 
 class SystemBoard(Board):
+    few_sizes = True
     METRICS = ("cpu", "ram", "gpu", "disk")
 
     def __init__(self, acc, parent=None):
@@ -1197,6 +1202,8 @@ class SystemBoard(Board):
 
 
 class WeatherBoard(Board):
+    few_sizes = True
+
     def __init__(self, acc, parent=None):
         super().__init__(acc, parent)
         self.place: dict = {}

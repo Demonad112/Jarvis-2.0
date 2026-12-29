@@ -946,6 +946,8 @@ def _locate(items: list, node: list) -> Optional[QRectF]:
 
 
 class DiskBoard(lb.Board):
+    few_sizes = True
+
     def __init__(self, acc, parent=None):
         super().__init__(acc, parent)
         self.idle_ms = 250
