@@ -86,6 +86,7 @@ words! {
     Pin: "Keep above other windows", "Держать поверх других окон", "Boshqa oynalar ustida ushlash";
     Unpin: "Let other windows cover it", "Не держать поверх других окон", "Boshqa oynalar ustida ushlamaslik";
     Arrange: "Arrange the windows", "Разложить окна по местам", "Oynalarni joy-joyiga qoʻyish";
+    CloseCard: "Close this card", "Закрыть карточку", "Kartani yopish";
     Close: "Close this window", "Закрыть это окно", "Bu oynani yopish";
     Settings: "Settings", "Настройки", "Sozlamalar";
     Book: "Chats and tasks", "Чаты и задачи", "Suhbatlar va vazifalar";

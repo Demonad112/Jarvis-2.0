@@ -328,6 +328,18 @@ pub struct ChatInfo {
     pub updated: String,
 }
 
+/// A card beside the drop. `buttons` are their names; a press sends back
+/// only the card's id and the button's number.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CardInfo {
+    pub id: String,
+    pub title: String,
+    pub lines: Vec<String>,
+    pub buttons: Vec<String>,
+    pub reason: String,
+    pub urgent: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Line {
     pub role: Role,

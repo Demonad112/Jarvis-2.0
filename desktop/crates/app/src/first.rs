@@ -4,7 +4,6 @@
 //!
 //! What there is to choose, and every word about a model, comes from the core.
 
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -20,7 +19,7 @@ use crate::assistant::Escape;
 use crate::desk::Desk;
 use crate::link::Link;
 use crate::look::{self, Colors, dp};
-use crate::orb::{Look, Orb};
+use crate::orb::{Look, Orb, Painted};
 use crate::platform::{self, Hold};
 use crate::sound::{self, Sound};
 use crate::style::{
@@ -119,7 +118,7 @@ pub struct First {
     desk: WeakEntity<Desk>,
     orb: Orb,
     drawn: Instant,
-    painted: Option<(Arc<RenderImage>, usize, Hsla, (Look, bool))>,
+    painted: Option<Painted>,
     _frame: Option<Task<()>>,
     _leaving: Option<Task<()>>,
     still: bool,

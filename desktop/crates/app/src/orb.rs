@@ -106,6 +106,9 @@ impl Look {
     }
 }
 
+/// A finished picture, its side, its colour, and what it shows and how.
+pub type Painted = (Arc<RenderImage>, usize, Hsla, (Look, bool));
+
 #[derive(Debug, Clone)]
 pub struct Orb {
     look: Look,

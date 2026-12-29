@@ -1,7 +1,6 @@
 //! The compact assistant: the orb with one line to type in, above other windows.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::base::input::InputEvent;
@@ -111,8 +110,7 @@ pub struct Assistant {
     link: Link,
     pub talk: Talk,
     orb: Orb,
-    /// The picture of the orb, its side, its colour and what it shows.
-    painted: Option<(Arc<RenderImage>, usize, Hsla, (orb::Look, bool))>,
+    painted: Option<orb::Painted>,
     input: Entity<InputState>,
     pub folded: bool,
     /// The less used buttons are in sight, with their names.
@@ -1296,6 +1294,102 @@ impl Assistant {
         )
     }
 
+    /// A quiet card. It is drawn where the drop is and takes no focus; the
+    /// drop neither unfolds nor comes out for it.
+    fn quiet_card(
+        &self,
+        colors: &Colors,
+        longest: Pixels,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        if self.talk.question.is_some() {
+            return None;
+        }
+        let card = self.talk.card.clone()?;
+        let read = std::iter::once(&card.title)
+            .chain(&card.lines)
+            .chain(Some(&card.reason).filter(|reason| !reason.is_empty()))
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join("\n");
+        let buttons = card.buttons.iter().enumerate().map(|(number, label)| {
+            let id = card.id.clone();
+            let button = Button::new(("card button", number)).label(label.clone());
+            let button = if number == 0 {
+                button.primary()
+            } else {
+                button
+            };
+            button.on_click(cx.listener(move |this, _, _, cx| {
+                this.command(Command::PressCard {
+                    id: id.clone(),
+                    button: number as i64,
+                });
+                this.talk.card = None;
+                cx.notify();
+            }))
+        });
+        let id = card.id.clone();
+        let close = tool(
+            "card close",
+            "icons/close.svg",
+            Word::CloseCard.say(self.talk.language),
+        )
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.command(Command::CloseCard { id: id.clone() });
+            this.talk.card = None;
+            cx.notify();
+        }));
+        Some(
+            div()
+                .px(dp(14.0))
+                .py(dp(10.0))
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(
+                    div()
+                        .flex()
+                        .items_start()
+                        .gap_2()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(card.title),
+                        )
+                        .child(close),
+                )
+                .child(
+                    div()
+                        .id("quiet card")
+                        .role(Role::Status)
+                        .aria_label(read)
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .max_h(longest)
+                        .overflow_y_scroll()
+                        .children(
+                            card.lines
+                                .into_iter()
+                                .map(|line| div().w_full().child(line)),
+                        )
+                        .when(!card.reason.is_empty(), |all| {
+                            all.child(
+                                div()
+                                    .w_full()
+                                    .text_size(dp(12.0))
+                                    .text_color(colors.soft)
+                                    .child(card.reason),
+                            )
+                        }),
+                )
+                .child(div().flex().flex_wrap().gap_2().children(buttons)),
+        )
+    }
+
     fn body(&self, colors: &Colors, longest: Pixels, cx: &mut Context<Self>) -> impl IntoElement {
         let language = self.talk.language;
         let text = |text: String| div().w_full().child(text);
@@ -1407,12 +1501,17 @@ impl Render for Assistant {
         let longest = dp(LONGEST_BODY)
             .min(screen.height - dp(AROUND_BODY))
             .max(dp(80.0));
+        let quiet = self.quiet_card(&colors, longest, cx);
+        let waiting = (self.talk.cards > 0).then(|| format!("● {}", self.talk.cards));
         let card = if self.folded {
             div()
                 .flex()
                 .flex_col()
                 .items_center()
                 .gap(dp(3.0))
+                .children(
+                    quiet.map(|quiet| card(&colors).w(self.width(screen)).mb(dp(6.0)).child(quiet)),
+                )
                 .child(
                     div()
                         .rounded_full()
@@ -1428,7 +1527,10 @@ impl Render for Assistant {
                         .border_color(colors.rule)
                         .text_size(dp(11.0))
                         .whitespace_nowrap()
-                        .child(self.talk.status().say(self.talk.language)),
+                        .flex()
+                        .gap(dp(5.0))
+                        .child(self.talk.status().say(self.talk.language))
+                        .children(waiting.map(|count| div().text_color(colors.live).child(count))),
                 )
         } else {
             let bar = self.bar(&colors, window, cx).into_any_element();
@@ -1444,6 +1546,7 @@ impl Render for Assistant {
                 .child(bar)
                 .when(self.more, |card| card.child(self.others(&colors, cx)))
                 .children(self.version_line(&colors, cx))
+                .children(quiet)
                 .children(body)
         };
         div()
@@ -1871,6 +1974,40 @@ mod tests {
         assert_eq!(bench.cx.windows().len(), 1, "a failure stays to be read");
         bench.learn(Update::Left);
         assert_eq!(bench.cx.windows().len(), 0);
+    }
+
+    #[gpui_kit::test]
+    fn a_quiet_card_leaves_the_drop_folded(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let view = bench.view.clone();
+        bench
+            .cx
+            .update(|window, cx| view.update(cx, |view, cx| view.fold(window, cx)));
+        let card = jarvis_protocol::CardInfo {
+            id: "c1".into(),
+            title: "Send the quote".into(),
+            lines: vec!["Due today".into()],
+            buttons: vec!["Done".into(), "Later".into()],
+            reason: String::new(),
+            urgent: false,
+        };
+        bench.tell(Event::CardsShown {
+            language: "en".into(),
+            card: vec![card],
+            count: 2,
+        });
+        assert!(bench.view.read_with(bench.cx, |view, _| view.folded));
+        assert_eq!((bench.sent)(), []);
+        bench.tell(Event::CardsShown {
+            language: "en".into(),
+            card: vec![],
+            count: 0,
+        });
+        assert!(
+            bench
+                .view
+                .read_with(bench.cx, |view, _| view.talk.card.is_none())
+        );
     }
 
     #[gpui_kit::test]

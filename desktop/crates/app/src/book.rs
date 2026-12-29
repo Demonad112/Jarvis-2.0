@@ -20,7 +20,7 @@ use crate::settings::{NARROW, SIDE, SINGLE, line, pressed, small};
 use crate::style::{dress_frame, follow_theme, tool};
 use crate::words::{Language, Word};
 
-const PAGES: [RecordPage; 5] = [
+const PAGES: [RecordPage; 6] = [
     RecordPage::Chats,
     RecordPage::Tasks,
     RecordPage::Items,

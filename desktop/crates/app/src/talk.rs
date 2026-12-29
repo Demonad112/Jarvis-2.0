@@ -1,6 +1,6 @@
 //! What the window knows. No drawing here, so it can be tested on its own.
 
-use jarvis_protocol::{Command, Danger, ErrorCode, Event, Role, Severity, State};
+use jarvis_protocol::{CardInfo, Command, Danger, ErrorCode, Event, Role, Severity, State};
 
 use crate::link::{Reason, Update};
 use crate::orb::Look;
@@ -54,6 +54,9 @@ pub struct Talk {
     pub question: Option<Question>,
     /// What runs without a question now.
     pub trusted: Vec<String>,
+    /// A quiet card, and how many there are with it.
+    pub card: Option<CardInfo>,
+    pub cards: i64,
     waiting: bool,
     /// Something was approved; how it went is told in a remark.
     approved: bool,
@@ -75,6 +78,8 @@ impl Talk {
             note: String::new(),
             question: None,
             trusted: vec![],
+            card: None,
+            cards: 0,
             waiting: false,
             approved: false,
             turn: 0,
@@ -104,6 +109,8 @@ impl Talk {
                 self.core = Core::Stopped(reason);
                 self.question = None;
                 self.trusted.clear();
+                self.card = None;
+                self.cards = 0;
                 self.answered(Body::Told(words::of_reason(reason), String::new()));
             }
             Update::Refused(command, problem) => {
@@ -190,6 +197,10 @@ impl Talk {
             | Event::Closing {}
             | Event::Alive {}
             | Event::CalledUp {} => {}
+            Event::CardsShown { card, count, .. } => {
+                self.card = card.into_iter().next();
+                self.cards = count;
+            }
             Event::Notice { severity, text } => match severity {
                 Severity::Error => self.answered(Body::Problem(text)),
                 Severity::Warning => self.body = Some(Body::Problem(text)),
