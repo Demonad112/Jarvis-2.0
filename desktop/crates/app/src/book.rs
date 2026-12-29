@@ -20,11 +20,12 @@ use crate::settings::{NARROW, SIDE, SINGLE, line, pressed, small};
 use crate::style::{dress_frame, follow_theme, tool};
 use crate::words::{Language, Word};
 
-const PAGES: [RecordPage; 4] = [
+const PAGES: [RecordPage; 5] = [
     RecordPage::Chats,
     RecordPage::Tasks,
     RecordPage::Reminders,
     RecordPage::Activity,
+    RecordPage::Meter,
 ];
 
 /// One list as the core sent it.
@@ -307,6 +308,7 @@ fn page_word(page: RecordPage) -> (Word, Word, &'static str) {
         RecordPage::Tasks => (Word::Tasks, Word::NoTasks, "icons/list-checks.svg"),
         RecordPage::Reminders => (Word::Reminders, Word::NoReminders, "icons/bell.svg"),
         RecordPage::Activity => (Word::Activity, Word::NoActivity, "icons/activity.svg"),
+        RecordPage::Meter => (Word::Meter, Word::NoMeter, "icons/gauge.svg"),
     }
 }
 

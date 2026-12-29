@@ -98,7 +98,7 @@
     {
       "type": "records.open",
       "payload": {
-        "page": "activity",
+        "page": "meter",
         "id": "Привет, o‘zbek"
       }
     },
@@ -109,7 +109,7 @@
     {
       "type": "records.act",
       "payload": {
-        "page": "activity",
+        "page": "meter",
         "id": "Привет, o‘zbek",
         "act": "Привет, o‘zbek",
         "text": "Привет, o‘zbek",
@@ -460,7 +460,7 @@
       "type": "records",
       "payload": {
         "language": "Привет, o‘zbek",
-        "page": "activity",
+        "page": "meter",
         "records": [
           {
             "id": "Привет, o‘zbek",
@@ -517,7 +517,7 @@
     {
       "type": "records.asked",
       "payload": {
-        "page": "activity"
+        "page": "meter"
       }
     },
     {

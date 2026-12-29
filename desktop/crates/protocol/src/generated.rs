@@ -257,6 +257,8 @@ pub enum RecordPage {
     Reminders,
     #[serde(rename = "activity")]
     Activity,
+    #[serde(rename = "meter")]
+    Meter,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

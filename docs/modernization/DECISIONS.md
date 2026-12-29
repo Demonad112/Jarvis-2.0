@@ -154,10 +154,10 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **Limit.** Games, remote desktops and drawing surfaces have no elements. They fall back to pictures and will be slower.
 **No promise.** Whether this comes near Skydive is unknown until the Phase 5 benchmark.
 
-## ADR-018: Gemini Live first, behind a provider interface. Accepted; model change proposed
+## ADR-018: Gemini Live first, behind a provider interface. Accepted
 
 **Decision.** Gemini Live is the main path for live voice. Local and other providers stay. The core offers one session interface: audio in and out, text, picture, tool call, interruption, resume. Names of a provider stay inside its adapter.
-**Model.** Move from `gemini-3.1-flash-live-preview` to `gemini-live-1`, its stable replacement: from end of speech to tool call 1.48 s against 1.85 s, five tries each. This is a separate tested change.
+**Model.** `gemini-live-1` since 2026-12-29 (end of speech to tool call 1.48 s against 1.85 s, five tries each), with `gemini-3.1-flash-live-preview` behind it when it is refused. It is not sent the proactive-audio field, and non-blocking calls are not switched on.
 **Not now.** `gemini-live-duplex-1`: beta, best in English only, not meant to stay on, and priced per minute.
 **To handle.** Connections last about an hour, and sessions with video two minutes unless context compression is on, so resuming is a requirement. A session with video costs about $0.02 a minute before output; it runs only while the person has it on.
 
