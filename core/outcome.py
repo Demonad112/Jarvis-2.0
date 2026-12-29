@@ -262,6 +262,17 @@ def unwrap(text: str) -> str:
     )
 
 
+_STATUS = re.compile(r"\s*status=(done|unverified|failed|ask|started)\s")
+
+
+def status(result: Any) -> str:
+    """What a tool said came of it, "" when it did not say. Only its very first
+    word counts: further on may stand a page's words, and "status=done" there
+    says nothing about the tool."""
+    found = _STATUS.match(str(result or "") + " ")
+    return found.group(1) if found else ""
+
+
 _FAILURE = re.compile(
     r" failed|failure|error:|permission denied|action cancelled|unknown tool"
     r"|not available|(?:is|are) (?:currently )?disabled|could not|traceback"

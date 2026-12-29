@@ -287,6 +287,13 @@ class Settings:
                         "Small silent cards beside the orb when you pause.",
                     ),
                     _toggle(
+                        "work_list",
+                        "Work list for several steps",
+                        c.get_work_list_enabled(),
+                        c.save_work_list_enabled,
+                        "A request with three or more steps becomes a list that JARVIS keeps and checks, and offers again after a restart. Applies after a restart.",
+                    ),
+                    _toggle(
                         "presence",
                         "Notice when you are away",
                         presence["enabled"],

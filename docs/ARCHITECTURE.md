@@ -63,6 +63,8 @@ Models differ in what they can do: tools, pictures, sound. JARVIS offers a model
 
 A tool runs beside the conversation (`core/tool_lanes.py`). JARVIS keeps listening; tools that use the mouse, keyboard or screen go one at a time, the others in order. After 8 seconds, or when you type or say something new, the model is told that the call is still running, and the result follows as a message. After Stop everything or a lock the result is thrown away; the program that the tool started cannot always be ended.
 
+A request with three or more steps is kept in `core/work_list.py`. `work_list` with `action=step` is turned into a call of the step's own tool before the gateway, so the list gives no permission. A step is done only when the result of that call begins with `status=done` (`core/outcome.py`). After a restart the list is paused and goes on only with the person's yes.
+
 ### Who may say yes
 
 The code that asks sets the risk. What is not stated counts as destructive.

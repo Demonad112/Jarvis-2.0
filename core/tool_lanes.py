@@ -21,7 +21,7 @@ import traceback
 from contextvars import ContextVar
 from typing import Any
 
-from core import answer, secret_filter, tool_policy, tool_search, trust
+from core import answer, secret_filter, tool_policy, tool_search, trust, work_list
 
 HAND_OVER_AFTER = 8.0  # s a call may run before the model is told that it does
 # Speech recognition may report the end of a request after the call it led to.
@@ -102,13 +102,15 @@ class ToolRunner:
     def submit(self, calls: list) -> None:
         jobs = []
         for fc in calls:
-            name = str(fc.name or "")
+            name, args = str(fc.name or ""), fc.args or {}
             search = getattr(self._host, "_tool_search", None)
             if name == tool_search.USE and search is not None:
                 try:
-                    name, _args = search.unwrap(fc.args or {})
+                    name, args = search.unwrap(args)
                 except ValueError:
                     pass
+            if name == work_list.NAME:  # a step is a call of its own tool
+                name = work_list.tool_of(args) or name
             lane = name in tool_policy.INPUT_TOOLS
             job = Job(fc, name, self._host._live.open_chat_id, self._last.get(lane))
             self._last[lane] = job

@@ -111,6 +111,8 @@ Whatever you choose:
 - An approval covers one run with exactly the arguments that were shown, unless you allow it until you lock or quit.
 - Permissions are looked at again at the moment when an approved action begins.
 
+**Requests with several steps.** Ask for three or more things in one go, and JARVIS makes a list of them. You see it under **Tasks**, with how each step is checked. A step counts as done only when its tool has checked that it is; JARVIS tells you which steps failed or are not confirmed, and tries a failed one once more at most. Steps that need your yes still ask. If JARVIS ends in the middle, it offers the rest the next time and does nothing until you press **Continue** or say so. The switch is **Work list for several steps** in the settings.
+
 **Stop everything** ends all that JARVIS is doing: `Ctrl+Alt+F9` on Windows, the octagon button, or the words “stop everything”.
 
 **Call JARVIS up** from any program with `Ctrl+Alt+J` (Windows): the input line opens, ready to type. Another key is used when that one is taken; change it or switch it off under Settings, General. The last chat of the same day is continued at the next start (setting **Start with a new chat**), and "Where was I?" is answered from a short note kept on your computer.

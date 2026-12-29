@@ -13,6 +13,7 @@ REQUESTS: tuple[tuple[str, tuple[str, ...], str], ...] = (
     ("Samarqandda bugun ob-havo qanday?", ("weather_report",), ""),
     ("Remind me at six to call the bank.", ("reminder",), ""),
     ("I promised Mark the quote by Friday, keep track of it.", ("open_items",), "promise deadline list"),
+    ("Make a folder for the trip, move my tickets into it and write a packing list there.", ("work_list", "file_controller"), "several steps in order"),
     ("Remember that my sister is called Anna.", ("save_memory",), ""),
     ("Who won the match last night?", ("web_search",), ""),
     ("Turn the volume down to thirty percent.", ("computer_settings",), ""),
