@@ -180,6 +180,7 @@ from actions.web_search import _news as _fetch_news_sync
 from memory.config_manager import (
     get_brief_enabled,
     get_media_resolution,
+    get_brief_options,
     get_proactive_audio_enabled,
     get_push_to_talk_enabled,
     get_speech_gate_enabled,
@@ -498,6 +499,11 @@ def _is_repeat_chunk(txt: str, buf: list) -> bool:
         return bool(buf) and txt == buf[-1]
     joined = " ".join(buf)
     return txt in joined
+
+
+def _time_stamp() -> str:
+    """Sent with a typed message: the time told at connection grows old."""
+    return f"[NOW {datetime.now():%A %Y-%m-%d %H:%M}]"
 
 
 def _clean_transcript(text: str) -> str:
@@ -1099,6 +1105,10 @@ class JarvisLive:
     def last_user_speech(self) -> float:
         return self._last_user_speech
 
+    @property
+    def last_typed(self) -> float:
+        return self._wrote
+
     # What core.lessons.voice needs to read a step aloud.
     cuts = 0
 
@@ -1349,6 +1359,7 @@ class JarvisLive:
         # A selected chat can change before the old Live TaskGroup has fully
         # unwound. Never send a new message to that previous session. Keep it
         # associated with the selected chat and flush it after that chat connects.
+        text = f"{text}\n{_time_stamp()}"
         if not self._live.ready_for(target_chat_id):
             if not self._live.queue_message(target_chat_id, str(text)):
                 self.ui.write_log(
@@ -1733,7 +1744,8 @@ class JarvisLive:
             "panel under BACKGROUND TASKS. Use task_engine list/status/result to monitor it, steer to add "
             "instructions, finish to produce a report, and retry only failed tasks.\n"
             "When the user asks for a reminder (remind me, don't forget, at a time/date or in a duration), "
-            "use the reminder action to schedule it with the operating-system scheduler. Do not create a "
+            "use the reminder action to schedule it with the operating-system scheduler. For a duration "
+            "(in 20 minutes) pass minutes instead of a date and time. Do not create a "
             "background research task for a reminder.\n\n"
         )
 
@@ -3005,7 +3017,7 @@ class JarvisLive:
 
                             full_in = " ".join(in_buf).strip()
                             if full_in:
-                                print(f"[LiveDiag][USER_TRANSCRIPT] {full_in}")
+                                print(f"[LiveDiag][USER_TRANSCRIPT] {len(full_in)} characters")
                                 self._last_out_logged = ""  # new exchange
                                 self._turn_chat_id = self._live.open_chat_id
                                 self.ui.write_chat_log(
@@ -3047,7 +3059,7 @@ class JarvisLive:
                                 if full_out in self._last_out_logged:
                                     full_out = ""
                             if full_out:
-                                print(f"[LiveDiag][MODEL_TRANSCRIPT] {full_out}")
+                                print(f"[LiveDiag][MODEL_TRANSCRIPT] {len(full_out)} characters")
                                 self._last_out_logged = full_out
                                 response_chat_id = (
                                     self._turn_chat_id or self._live.chat_id
@@ -3408,11 +3420,14 @@ class JarvisLive:
         lang = _val("language")
         name = _val("name")
         time_str = datetime.now().strftime("%H:%M")
+        brief = get_brief_options()
 
         # Start fetching news immediately — runs in parallel while phase 1 plays
         loop = asyncio.get_event_loop()
-        news_future = loop.run_in_executor(
-            None, _fetch_news_sync, "top world news today"
+        news_future = (
+            loop.run_in_executor(None, _fetch_news_sync, "top world news today")
+            if brief["news"]
+            else None
         )
 
         await asyncio.sleep(0.3)
@@ -3451,7 +3466,8 @@ class JarvisLive:
             )
 
         p1 = (
-            f"Greet the user warmly, mention it is {time_str}, and say you are fetching today's news now.{session_clause} "
+            f"Greet the user warmly, mention it is {time_str}"
+            f"{', and say you are fetching the news now' if brief['news'] else ''}.{session_clause} "
             f"Keep it to 2 short sentences max. Do not call any tools.{lang_clause}{name_clause}"
         )
 
@@ -3475,9 +3491,12 @@ class JarvisLive:
                     else ""
                 )
 
+                if news_future is None and not brief["extra"]:
+                    return
+
                 # Wait for news fetch (already running) and Phase 1 turn-complete
                 # in parallel — whichever takes longer determines the wait time
-                news_done = asyncio.wrap_future(news_future)
+                news_done = news_future and asyncio.wrap_future(news_future)
                 turn_waited = False
                 if self._turn_done_event:
                     try:
@@ -3498,7 +3517,11 @@ class JarvisLive:
                     await asyncio.sleep(1.0)
 
                 try:
-                    news_text = await asyncio.wait_for(news_done, timeout=8.0)
+                    news_text = (
+                        await asyncio.wait_for(news_done, timeout=8.0)
+                        if news_done
+                        else ""
+                    )
                 except Exception as e:
                     self.ui.write_log(f"SYS: News fetch timed out/failed: {e!r}")
                     news_text = ""
@@ -3509,7 +3532,9 @@ class JarvisLive:
                 failed = (not news_text) or news_text.startswith(
                     ("No news found", "Search failed", "Please provide")
                 )
-                if not failed:
+                if news_done is None:
+                    p2 = ""
+                elif not failed:
                     # Show on UI content panel immediately
                     self.ui.show_content(
                         translate("News of the day", get_ui_language()),
@@ -3529,6 +3554,12 @@ class JarvisLive:
                     p2 = (
                         "News headlines could not be fetched right now. "
                         f"Let the user know briefly.{lang_str}"
+                    )
+
+                if brief["extra"]:
+                    p2 += (
+                        "\n[BRIEFING] The user asked every opening brief to include "
+                        f"this too; tools are allowed for it: {brief['extra']}{lang_str}"
                     )
 
                 await self.session.send_client_content(
@@ -3712,10 +3743,13 @@ class JarvisLive:
                     trust.note_outside()
                     await self._tool_runner.hand_over()
                     await self.session.send_client_content(
-                        turns={"role": "user", "parts": [{"text": text}]},
+                        turns={
+                            "role": "user",
+                            "parts": [{"text": f"{text}\n{_time_stamp()}"}],
+                        },
                         turn_complete=True,
                     )
-                    self.ui.write_log(f"[Web]: {text}")
+                    self.ui.write_log(f"[Web]: {len(text)} characters")
                 else:
                     print("[Dashboard] Dropped a command: no active session.")
             except asyncio.TimeoutError:
@@ -3825,11 +3859,10 @@ class JarvisLive:
             f"Status: {status}\nTask: {title[:160]}\nResult: {safe_result}"
         )
         try:
-            await session.send_client_content(
-                turns={"role": "user", "parts": [{"text": prompt}]},
-                turn_complete=True,
+            await self._monitors.tell(
+                "background_task", prompt, urgent=status == "failed"
             )
-            _LOGGER.info("Task completion announcement sent: %s (%s)", title, status)
+            _LOGGER.info("Task completion announcement handled: %s (%s)", title, status)
         except Exception:
             _LOGGER.exception("Could not announce task result: %s (%s)", title, status)
 

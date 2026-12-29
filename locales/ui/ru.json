@@ -730,6 +730,8 @@
     "Notice when you are away": "Замечать, когда вас нет",
     "Minutes until you count as away": "Через сколько минут считать, что вас нет",
     "Greet you when you return": "Здороваться, когда вы вернулись",
+    "Remarks of its own": "Собственные замечания",
+    "After a long silence JARVIS may say something unasked.": "После долгой тишины JARVIS может сам что-нибудь сказать.",
     "Background tasks at the same time": "Фоновых задач одновременно",
     "Applies after a restart.": "Подействует после перезапуска.",
     "First choose a local model in the previous JARVIS window.": "Сначала выберите локальную модель в прежнем окне JARVIS.",

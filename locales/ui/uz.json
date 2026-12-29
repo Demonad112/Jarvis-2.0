@@ -730,6 +730,8 @@
     "Notice when you are away": "Siz yo‘qligingizni sezish",
     "Minutes until you count as away": "Necha daqiqadan keyin siz yo‘q deb hisoblansin",
     "Greet you when you return": "Qaytganingizda salomlashish",
+    "Remarks of its own": "O‘zidan gapirish",
+    "After a long silence JARVIS may say something unasked.": "Uzoq jimlikdan keyin JARVIS so‘ralmasa ham biror narsa aytishi mumkin.",
     "Background tasks at the same time": "Bir vaqtdagi fon vazifalari",
     "Applies after a restart.": "Qayta ishga tushirilgandan keyin amal qiladi.",
     "First choose a local model in the previous JARVIS window.": "Avval JARVISning oldingi oynasida mahalliy modelni tanlang.",

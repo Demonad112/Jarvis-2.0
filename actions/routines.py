@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from core.routines import rules
 from core.routines.runtime import get_engine
+from memory.config_manager import save_brief_options
 
 TOOL = {
     "name": "routines",
@@ -54,6 +55,14 @@ TOOL = {
             "agent": {"type": "STRING"},
             "minutes": {"type": "INTEGER"},
             "builtin": {"type": "STRING", "enum": ["briefing", "system_check"]},
+            "news": {
+                "type": "BOOLEAN",
+                "description": "Whether the briefing includes the news.",
+            },
+            "extra": {
+                "type": "STRING",
+                "description": "Everything else the briefing should do, in full; empty to clear.",
+            },
             "quiet_hours": {
                 "type": "STRING",
                 "description": "Set quiet hours HH:MM-HH:MM, or empty to clear.",
@@ -71,7 +80,20 @@ def _handler(parameters: dict, **_ctx) -> str:
         return "Routine engine is not available yet."
     args = parameters or {}
     op = str(args.get("operation", "")).lower()
+    options = {k: args[k] for k in ("news", "extra") if k in args}
     try:
+        if (
+            op == "update"
+            and not args.get("id")
+            and args.get("builtin") == "briefing"
+        ):
+            if not options:
+                return "Say what to change in the opening brief: news or extra."
+            brief = save_brief_options(**options)
+            return (
+                f"Opening brief saved. News: {'yes' if brief['news'] else 'no'}. "
+                f"Also: {brief['extra'] or 'nothing'}."
+            )
         if op == "list":
             rows = engine.list()
             if not rows:
@@ -82,7 +104,7 @@ def _handler(parameters: dict, **_ctx) -> str:
                 for r in rows
             )
         if op == "create":
-            kind = args.get("kind", "prompt")
+            kind = args.get("kind") or ("builtin" if args.get("builtin") else "prompt")
             rule = rules.rule_from_args(args, datetime.now().astimezone().tzinfo)
             trigger = {"type": "time", "rule": rule}
             row = engine.add(
@@ -96,6 +118,7 @@ def _handler(parameters: dict, **_ctx) -> str:
                 agent=args.get("agent", "general"),
                 minutes=args.get("minutes", 10),
                 builtin=args.get("builtin", ""),
+                options=options,
             )
             return f"Created routine {row['name']} (ID {row['id']})."
         if op == "run":
@@ -131,6 +154,9 @@ def _handler(parameters: dict, **_ctx) -> str:
                         args, datetime.now().astimezone().tzinfo
                     ),
                 }
+            if options:
+                current = engine.get(args.get("id", "")) or {}
+                fields["options"] = {**(current.get("options") or {}), **options}
             row = engine.update(args.get("id", ""), **fields)
             return f"Updated routine {row['name']} (ID {row['id']})."
         if op == "remove":

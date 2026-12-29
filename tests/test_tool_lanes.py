@@ -147,9 +147,8 @@ def test_a_message_during_a_40_s_tool_is_answered_and_nothing_reconnects(slow):
         await asyncio.sleep(0.3)
         assert len(texts(session, "REPORT")) == 1
         assert [i for i, _ in session.responses] == ["a"]
-        assert session.order.index(("response", "a")) < session.order.index(
-            ("text", "hello")
-        )
+        (typed,) = [t for t in session.order if str(t[1]).startswith("hello\n")]
+        assert session.order.index(("response", "a")) < session.order.index(typed)
         assert len(slow.world.connects) == 1
 
     drive(slow, script)
