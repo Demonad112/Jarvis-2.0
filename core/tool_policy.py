@@ -239,7 +239,7 @@ _READ_ONLY: dict[str, frozenset[str]] = {
         {"volume_get", "brightness_get", "screenshot", "find_on_page"}
     ),
     "file_controller": frozenset(
-        {"list", "read", "find", "largest", "disk_usage", "info"}
+        {"list", "read", "find", "largest", "disk_usage", "info", "tidy_preview"}
     ),
     "workspace_files": frozenset({"list", "read", "read_current"}),
     "open_app": frozenset(),
@@ -457,6 +457,10 @@ def _computer_question(name: str, action: str, args: Mapping) -> tuple[str, str]
             t("Move {target} to Trash?", target=target),
             t("JARVIS asks this every time, also with full access."),
         )
+    if name == "file_controller" and action == "tidy_apply":
+        from actions._tidy import question
+
+        return question(str(args.get("plan_id")), args.get("remember_rules") is True)
     if name == "send_message":
         recipient = _clip(args.get("receiver") or "the selected recipient", 80)
         platform = _clip(args.get("platform") or "messaging app", 40)
@@ -675,12 +679,19 @@ def _computer_decision(name: str, args: Mapping) -> Decision:
             f"Permission denied: '{action}' requires "
             f"{', '.join(missing)} permission(s).",
         )
+    if name == "file_controller" and action == "tidy_apply":
+        from actions._tidy import plan_problem
+
+        # A question about a plan that cannot run would only waste a click.
+        if problem := plan_problem(str(args.get("plan_id"))):
+            return Decision(DENY, f"Not asked: {problem}")
     if name == "computer_settings" and action in ("restart", "shutdown", "toggle_wifi"):
         return Decision(ALLOW)  # asks by itself
     high_impact = (
         name in ("send_message", "dev_agent")
         or (name == "computer_control" and action == "close_app")
-        or (name == "file_controller" and action == "delete")
+        # Many files at once: the person sees the list first.
+        or (name == "file_controller" and action in ("delete", "tidy_apply"))
     )
     asked_at_this_level = policy["access_level"] == "ask" and (
         name not in ("workspace_files", "send_message")

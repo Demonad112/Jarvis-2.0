@@ -17,6 +17,7 @@ REQUESTS: tuple[tuple[str, tuple[str, ...], str], ...] = (
     ("Turn the volume down to thirty percent.", ("computer_settings",), ""),
     ("What is on my screen right now?", ("screen_process",), ""),
     ("Undo that, please.", ("undo",), ""),
+    ("Tidy up my Downloads folder.", ("file_controller",), ""),
     ("How warm is the processor?", ("system_status", "live_panels"), ""),
     ("What did we talk about last week?", ("recall_conversation",), ""),
     ("Напиши Анне в Telegram, что я опоздаю.", ("send_message",), ""),

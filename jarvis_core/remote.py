@@ -864,7 +864,7 @@ class RemoteUi(ConsoleUi):
                 id=request_id,
                 nonce=secrets.token_hex(16),
                 title=confirm.clip(title, 160),
-                detail=confirm.clip(detail),
+                detail=confirm.clip(detail, 99_000),  # a list of files
                 danger=waiting["risk"],
                 trust=waiting.get("trust", ""),
             )
