@@ -20,6 +20,12 @@ AFTER A RESTART
     An unfinished list is paused. It is offered, and goes on only with the
     person's yes. Of a step that was running then, nobody knows whether it
     happened. Arguments are never written to the file.
+
+A CHORE THAT IS DONE AGAIN (core/chores)
+    A list whose arguments were saved: the model gives only what is blank. What
+    was allowed earlier does not count for it (core/trust). It stops at the
+    first step that no longer fits or does not go as it did. With the program
+    its values are gone, so it is over then and never offered.
 """
 
 from __future__ import annotations
@@ -29,11 +35,11 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from core import confirm, outcome, secret_filter
+from core import chores, confirm, outcome, secret_filter, tool_gateway, tool_policy
 from core.i18n import t
 
 NAME = "work_list"
@@ -48,6 +54,9 @@ FAILED, UNKNOWN, SKIPPED = "failed", "unknown", "skipped"
 _PASSED = (STARTED, DONE, UNVERIFIED, SKIPPED)  # the next one may begin
 _STEP_STATES = (WAITING, RUNNING, ASKING, *_PASSED, FAILED, UNKNOWN)
 _TRIES = 2
+# Seconds that a step of a chore waits: until the one before has reported how it
+# ended, and until its program is in front.
+REPORT_WAIT, FRONT_WAIT = 25.0, 3.0
 # A list, beside RUNNING
 PAUSED, FINISHED, STOPPED = "paused", "finished", "stopped"
 _LIST_STATES = (RUNNING, PAUSED, FINISHED, STOPPED)
@@ -62,7 +71,14 @@ class Step:
     state: str = WAITING
     tries: int = 0
     note: str = ""  # for the person: why it is not done
-    args: dict = field(default_factory=dict)  # of the last call; never saved
+    # Never saved (_ONLY_HERE):
+    args: dict = field(default_factory=dict)  # of the last call
+    ran_here: bool = False  # by this program, so that args says what it did
+    place: str | None = None  # the program that its keys went to; "" unknown
+    saved: chores.Saved | None = None  # of a chore: what it has to be this time
+
+
+_ONLY_HERE = ("args", "ran_here", "place", "saved")
 
 
 @dataclass
@@ -72,6 +88,7 @@ class WorkList:
     state: str = RUNNING
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
     created: float = field(default_factory=time.time)
+    again: bool = False  # a chore that is repeated
 
     def next(self) -> int:
         """The number of the step whose turn it is; 0 when none is left."""
@@ -95,6 +112,7 @@ class Call:
     number: int
     tool: str
     args: dict
+    again: bool = False  # of a chore: everything is asked anew
 
 
 class Run:
@@ -151,14 +169,21 @@ class Run:
 
     def _become(self, state: str, note: str = "") -> str:
         with self._lists.lock:
-            before = self._step.state
+            step, before = self._step, self._step.state
             if not self._open or before == state:
                 return ""
-            self._step.state = state
-            self._step.note = _clean(note)
+            step.state = state
+            # It is written down, and a tool may repeat what it had to type.
+            step.note = _clean(
+                chores.without_private(note, step.tool, step.action, step.args)
+            )
             self._open = state in (ASKING, STARTED)
             if self._work.state == RUNNING and not self._work.next():
                 self._work.state = FINISHED
+            elif step.saved and (
+                state == FAILED or (state == UNVERIFIED and step.saved.checked)
+            ):
+                self._lists.halt(self._work)
             self._lists.save()
         self._lists.tell_person(self._work, self._number)
         return before
@@ -178,6 +203,7 @@ class WorkLists:
         self.find_tool: Callable[[str], Any] = lambda _name: None
         self.show: Callable[[str], object] = lambda _line: None
         self.go_on: Callable[[str], object] = lambda _told: None
+        self.tell: Callable[[str], object] = lambda _result: None
         self._lists = self._read()
 
     # ── what there is ────────────────────────────────────────────────────────
@@ -202,6 +228,26 @@ class WorkLists:
         while this program runs. They may hold secrets: see core/secret_filter."""
         return next((w for w in self.all() if w.all_done), None)
 
+    def to_save(self, id: str = "") -> WorkList:
+        """The list to make a chore of: the newest that is over, if nothing in
+        it was left out. ValueError says why it cannot be."""
+        over = [w for w in self.all() if w.state == FINISHED]
+        work = self.find(id) if id else next(iter(over), None)
+        if work is None or work.state != FINISHED:
+            raise ValueError("Not saved: there is no finished work list to save.")
+        if work.count(DONE, UNVERIFIED) == len(work.steps):
+            if all(step.ran_here for step in work.steps):
+                return work
+            raise ValueError(
+                f'Not saved: "{work.title}" was done before JARVIS was started, and '
+                "what its steps were given is not kept. It has to be done once more."
+            )
+        older = self.last_done()
+        raise ValueError(
+            f'Not saved: "{work.title}" did not go to its end.'
+            + (f' "{older.title}" did (id {older.id}).' if older else "")
+        )
+
     # ── the list ─────────────────────────────────────────────────────────────
 
     def start(self, title: str, steps: Any) -> WorkList:
@@ -214,14 +260,58 @@ class WorkLists:
             )
         if len(rows) > MOST:
             raise ValueError(f"A list has {MOST} steps at most.")
-        work = WorkList(_clean(title) or rows[0].what, rows, created=self._clock())
+        return self._begin_list(
+            WorkList(_clean(title) or rows[0].what, rows, created=self._clock())
+        )
+
+    def do_again(self, title: str, chore: chores.Chore, values: Any) -> WorkList:
+        """A list of the steps of a chore. ValueError: nothing has begun."""
+        values = chores.given((*chore.blanks, *chore.private), values)
+        if missing := [name for name in chore.blanks if name not in values]:
+            raise ValueError(
+                "Nothing was done: values are missing. Ask the user for: "
+                f"{', '.join(missing)}."
+            )
+        if len(chore.steps) > MOST:
+            raise ValueError(f"A list has {MOST} steps at most.")
+        # The others may be secrets, and texts are written down and shown.
+        open_ones = {
+            name: value
+            for name, value in values.items()
+            if name in chore.blanks and not chores.looks_secret(value)
+        }
+        rows = []
+        for number, saved in enumerate(chore.steps, 1):
+            step = self._step(
+                number,
+                {
+                    "what": chores.shown(saved.what, open_ones),
+                    "check": chores.shown(saved.check, open_ones),
+                    "tool": saved.tool,
+                    "action": saved.action,
+                },
+            )
+            step.saved = replace(saved, args=chores.fill(saved.args, values))
+            if problem := self.misfit(step):
+                raise ValueError(
+                    f"Nothing was done: step {number} no longer fits: {problem}. Tell "
+                    "the user; they can change or remove this skill in the settings."
+                )
+            rows.append(step)
+        for name, value in open_ones.items():
+            title = title.replace(f"({name})", value)
+        return self._begin_list(
+            WorkList(_clean(title), rows, created=self._clock(), again=True)
+        )
+
+    def _begin_list(self, work: WorkList) -> WorkList:
         with self.lock:
             if (old := self.current()) is not None:
                 old.state = PAUSED
             self._lists.append(work)
             self._must_save()
         self.show(f"{t('Work list')}: {work.title}")
-        for number, step in enumerate(rows, 1):
+        for number, step in enumerate(work.steps, 1):
             self.show(f"{number}. {step.what}")
         return work
 
@@ -268,7 +358,7 @@ class WorkLists:
             work = self.find(id) if id else self.current()
             if work is None or work.state not in (RUNNING, PAUSED):
                 return False
-            self._halt(work)
+            self.halt(work)
             self.save()
             return True
 
@@ -304,6 +394,8 @@ class WorkLists:
                     f"the arguments of {step.tool}."
                 )
             given = dict(given)
+            if step.saved:
+                given = self._completed(number, step, given)
             if step.action:
                 action = given.setdefault("action", step.action)
                 if str(action).strip().casefold() != step.action.casefold():
@@ -311,7 +403,71 @@ class WorkLists:
                         f"Nothing was done: step {number} is {_named_tool(step)}, not "
                         f"'{str(action)[:40]}'. Call other actions directly."
                     )
-            return Call(work.id, number, step.tool, given)
+            return Call(work.id, number, step.tool, given, work.again)
+
+    @staticmethod
+    def _completed(number: int, step: Step, given: dict) -> dict:
+        """The saved arguments, with what the model adds for open blanks."""
+        fixed = step.saved.args
+        same = {**fixed, "action": step.action}
+        given = {k: v for k, v in given.items() if k not in same or same[k] != v}
+        names = chores.open_blanks(fixed)
+        given = chores.given(names, given)
+        if missing := [name for name in names if name not in given]:
+            raise ValueError(
+                f"Nothing was done: step {number} needs, as arguments: "
+                f"{', '.join(missing)}. Ask the user, unless a step before told it."
+            )
+        return chores.fill(fixed, given)
+
+    def ready(self, call: Call) -> None:
+        """For a step of a chore, on a thread: a program that was opened a moment
+        ago gets the time to come to the front. `begin` decides."""
+        since, front = time.monotonic(), 0.0
+        while (now := time.monotonic()) - since < REPORT_WAIT + FRONT_WAIT:
+            with self.lock:
+                work = self.current()
+                if work is None or work.id != call.list_id:
+                    return
+                begun = now - since < REPORT_WAIT and work.count(STARTED)
+                step = work.steps[call.number - 1]
+            if not begun:
+                front = front or now
+                if now - front >= FRONT_WAIT or not self._elsewhere(step, call.args):
+                    return
+            time.sleep(0.1)
+
+    def misfit(self, step: Step, args: dict | None = None) -> str:
+        """Why the step of a chore cannot be done as it was; "" when it can.
+        Without `args` before the chore begins, when values may be missing."""
+        tool = self.find_tool(step.tool)
+        if tool is None:
+            return f"there is no tool '{step.tool}' any more"
+        schema = tool.schema or {}
+        wanted = {**step.saved.args, "action": step.action} | (args or {})
+        known = schema.get("properties") or {}
+        if gone := [name for name in step.saved.args if known and name not in known]:
+            return f"{step.tool} no longer takes '{gone[0]}'"
+        if lost := [name for name in schema.get("required") or () if name not in wanted]:
+            return f"{step.tool} now also needs '{lost[0]}'"
+        if args is None:
+            return ""
+        try:
+            tool_gateway.normalise(args, schema)
+        except ValueError as problem:
+            return str(problem)
+        return self._elsewhere(step, args)
+
+    @staticmethod
+    def _elsewhere(step: Step, args: dict) -> str:
+        """The keys would go to another program than when it was saved."""
+        now = tool_policy.place_of(step.tool, args)
+        if now is None or now.casefold() == step.saved.program.casefold() != "":
+            return ""
+        return (
+            f"{now or 'a program that JARVIS cannot name'} is in front, and it was "
+            f"done in {step.saved.program or 'an unknown program'}"
+        )
 
     def begin(self, call: Call) -> Run:
         with self.lock:
@@ -322,16 +478,32 @@ class WorkLists:
             turn = work.next()
             if problem := self._not_now(work, call.number, turn):
                 raise ValueError(f"Nothing was done: {problem}")
-            before = asdict(step)
+            if step.saved and (problem := self._begun_or_misfit(work, step, call)):
+                step.state, step.note = FAILED, _clean(problem)
+                self.halt(work)
+                self.save()
+                self.tell_person(work, call.number)
+                raise ValueError(
+                    f"Nothing was done for step {call.number}: {problem}. "
+                    + self.told(work, call.number)
+                )
+            before = replace(step)
             step.state, step.note, step.args = RUNNING, "", dict(call.args)
+            step.ran_here = True
+            step.place = tool_policy.place_of(step.tool, call.args)
             step.tries += 1
             try:
                 # Before it runs: a program that ends now must not do it twice.
                 self._must_save()
             except ValueError:
-                work.steps[call.number - 1] = Step(**before)
+                work.steps[call.number - 1] = before
                 raise
             return Run(self, work, call.number)
+
+    def _begun_or_misfit(self, work: WorkList, step: Step, call: Call) -> str:
+        if work.count(STARTED):
+            return "a step before it has not reported that it is done"
+        return self.misfit(step, call.args)
 
     def _not_now(self, work: WorkList, number: int, turn: int) -> str:
         step = work.steps[number - 1]
@@ -395,7 +567,7 @@ class WorkLists:
             elif work.state == PAUSED:
                 parts.append("The list is paused." + _RESUME)
             elif work.state == STOPPED:
-                parts.append("The list was ended. Do none of its other steps.")
+                parts.append(_CHORE_ENDED if work.again else _ENDED)
             elif work.all_done:
                 parts.append(f"All {len(work.steps)} steps are done. Say so briefly.")
             else:
@@ -440,10 +612,16 @@ class WorkLists:
                 "why. action=skip goes on without it (JARVIS asks them), action=end "
                 "ends the list."
             )
-        call = (
-            f"action=step, step={number}, with the arguments of {_named_tool(step)}. "
-            f"To check: {step.check}"
-        )
+        given = f"with the arguments of {_named_tool(step)}"
+        if step.saved:
+            names = chores.open_blanks(step.saved.args)
+            given = "without arguments, they are saved"
+            if names:
+                given = (
+                    f"with arguments that give only: {', '.join(names)}. Ask the user "
+                    "for them, unless a step before told it"
+                )
+        call = f"action=step, step={number}, {given}. To check: {step.check}"
         if step.state == FAILED:
             return f"You may try it once more, if you can correct the cause: {call}"
         return f"Next is {name}: {call}"
@@ -488,7 +666,8 @@ class WorkLists:
         rows = [asdict(work) for work in self._lists]
         for row in rows:
             for step in row["steps"]:
-                del step["args"]
+                for name in _ONLY_HERE:
+                    del step[name]
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             part = self._path.with_suffix(".tmp")
@@ -522,12 +701,14 @@ class WorkLists:
             print(f"[WorkList] The lists cannot be read: {type(exc).__name__}")
             return []
         for work in found:
+            if work.again and work.state in (RUNNING, PAUSED):
+                work.state = STOPPED
             if work.state == RUNNING:
                 work.state = PAUSED
             self._cut_off(work)
         return found
 
-    def _halt(self, work: WorkList) -> None:
+    def halt(self, work: WorkList) -> None:
         work.state = STOPPED
         self._cut_off(work)
 
@@ -546,6 +727,11 @@ _NO_LIST = "Nothing was done: no work list is running."
 _RESUME = (
     " Go on only when the user wants to: action=resume. JARVIS asks them, so do "
     "not ask in words first."
+)
+_ENDED = "The list was ended. Do none of its other steps."
+_CHORE_ENDED = (
+    "The saved chore has ended here. Do none of its other steps, and none of them "
+    "in another way. Tell the user plainly which steps were done and why it stopped."
 )
 _WORDS = {
     WAITING: "not begun",
