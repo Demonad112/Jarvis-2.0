@@ -42,9 +42,10 @@
   "15": "batch 2, contains 13",
   "16": "batch 3, contains 15",
   "17": "batch 4, contains 16",
+  "18": "repaired checks, contains 17; merge this one in its place",
   "14": "collection branch to main, last, by the user"
  },
- "next_step": "batch 5 (6.1, 6.2) is not started and waits for the user's word; then claude/ap-batch-5 from claude/ap-batch-4",
+ "next_step": "batch 5 (6.1, 6.2) is not started and waits for the user's word; then claude/ap-batch-5 from claude/relaxed-planck-ckca7g",
  "live_test": {
   "2.1": "idle load of 0.5% of one core or less on the laptop; the pictures of the states; the clipboard on real Windows",
   "2.2": "at least 30% shorter start on the laptop (cloud: about 31%, median of 20 starts)",

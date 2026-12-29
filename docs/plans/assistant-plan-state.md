@@ -16,11 +16,11 @@ Plan: [assistant-plan.md](assistant-plan.md) · Updated 2026-12-29 · **Batch 4 
 
 ## How it runs
 
-- The Duet channel coordinates, and each item is built in a task of its own. Next, when the user says so: `claude/ap-batch-5`, from `claude/ap-batch-4`.
+- The Duet channel coordinates, and each item is built in a task of its own. Next, when the user says so: `claude/ap-batch-5`, from `claude/relaxed-planck-ckca7g`.
 - Items are collected in batch branches, each built on the one before: `claude/ap-batch-1` (PR 13), `claude/ap-batch-2` (PR 15), `claude/ap-batch-3` (PR 16), `claude/ap-batch-4` (PR 17), and so on. The last one holds everything.
 - The user merges: the last batch into `claude/awesome-mendel-pkt2mw`, then PR 14 from there to `main`, which publishes one release.
 - Failing GitHub checks are fixed in a chat of their own.
-- The checks that failed on PR 15 to 17 are repaired in `claude/relaxed-planck-ckca7g`, which goes into `claude/ap-batch-4`. Merge it before batch 5 (items 6.1 and 6.2) starts. PR 15 and 16 stay red: PR 17 replaces them.
+- The checks that failed on PR 15 to 17 are repaired in `claude/relaxed-planck-ckca7g` (PR 18), which holds batches 1 to 4. It goes into `claude/awesome-mendel-pkt2mw` in place of PR 17, and batch 5 (items 6.1 and 6.2) starts from it, not from `claude/ap-batch-4`. PR 15 and 16 stay red.
 - Open: the Python tests on macOS once ran into the 30 minutes of their job (PR 15), and nothing said where. A run that hangs now ends by itself and prints the place (`tests/conftest.py`).
 - How the run works, for whoever goes on: `docs/plans/run/`.
 
