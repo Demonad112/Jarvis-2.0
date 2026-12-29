@@ -5,7 +5,6 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
-use gpui_kit::platform::current_platform;
 use gpui_kit::{AnyWindowHandle, HeadlessAppContext, PlatformHeadlessRenderer, PlatformTextSystem};
 
 use super::*;
@@ -94,10 +93,19 @@ pub fn told(language: &str) -> &'static Told {
 /// What turns a window into a picture, or into something else.
 pub type Draws = fn() -> gpui_kit::Result<Option<Box<dyn PlatformHeadlessRenderer>>>;
 
+/// The letters of this system. macOS gives its whole platform only to the main
+/// thread, where no test runs, so there it is asked for its letters alone.
+pub fn system_text() -> Arc<dyn PlatformTextSystem> {
+    #[cfg(target_os = "macos")]
+    return Arc::new(gpui_platform_apple::AppleTextSystem::new());
+    #[cfg(not(target_os = "macos"))]
+    gpui_kit::platform::current_platform(true).text_system()
+}
+
 fn context(draws: Draws) -> HeadlessAppContext {
     thread_local! {
         /// Finding the fonts of the system takes longer than a window.
-        static TEXT: Arc<dyn PlatformTextSystem> = current_platform(true).text_system();
+        static TEXT: Arc<dyn PlatformTextSystem> = system_text();
     }
     let text = TEXT.with(Arc::clone);
     HeadlessAppContext::with_platform(text, Arc::new(crate::Icons), draws)

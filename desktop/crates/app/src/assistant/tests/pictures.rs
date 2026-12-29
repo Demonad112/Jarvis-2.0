@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use gpui_kit::platform::{current_headless_renderer, current_platform};
+use gpui_kit::platform::current_headless_renderer;
 use gpui_kit::{AnyWindowHandle, HeadlessAppContext, RenderImage};
 use image::{Frame, RgbaImage};
 
@@ -27,7 +27,7 @@ const STATES: [&str; 9] = [
 ];
 
 fn context() -> HeadlessAppContext {
-    let text = current_platform(true).text_system();
+    let text = super::windows::system_text();
     HeadlessAppContext::with_platform(text, Arc::new(crate::Icons), current_headless_renderer)
 }
 
