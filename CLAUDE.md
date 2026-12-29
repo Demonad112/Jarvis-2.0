@@ -87,7 +87,7 @@ Files starting with `_` are helpers, not tools. Bundled plugins run in-process u
 
 - `tests.yml` runs on pull requests, not on branch pushes.
 - **Every change merged to `main` publishes a release**, except changes to documents only (`*.md`, `docs/`, `LICENSE`). The version comes from `pyproject.toml` if it was raised, otherwise the patch number goes up.
-- Dependencies are listed in both `requirements.txt` (used by `setup.py` and CI) and `pyproject.toml`; the two can differ.
+- Dependencies are listed in both `requirements.txt` (used by `setup.py` and CI) and `pyproject.toml`. Both must name the same packages for the same systems (`tests/test_requirements.py`); only the version limits can differ.
 
 ## Further reading
 
