@@ -126,8 +126,15 @@ def hear(core, *responses):
         return False
 
     live._flush_pending_vision = no_picture
+
+    async def run():
+        try:
+            await live._receive_audio()
+        finally:
+            await live._tool_runner.idle()  # calls run beside the loop
+
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(live._receive_audio())
+        asyncio.run(run())
 
 
 def response(said="", tool="", complete=False):

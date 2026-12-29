@@ -5,7 +5,7 @@ Written 2026-12-29 against `main` at `fe8bed9`. Evidence is from reading the cod
 **Approved 2026-12-29, with these changes** (they win over the text below)
 
 - All nine decisions in section 9 follow the recommendation. Mail reading (4.2) and knowing the project (3.5) are built switched off.
-- Each item gets its own pull request into `claude/awesome-mendel-pkt2mw`. One final pull request brings everything to `main`, so there is one release.
+- One pull request per batch into `claude/awesome-mendel-pkt2mw`; the user merges. One final pull request brings everything to `main`, so there is one release. See `run/PLAN.md`.
 - 6.4 is left out until the day meter shows that it is needed.
 - PR #12 is merged.
 - 1.5: `gemini-live-1` is confirmed by Google as the replacement. Two names changed since: `gemini-2.5-flash` now leads to `gemini-3.5-flash-lite`, and `gemini-3.5-flash` to `gemini-3.6-flash`. `gemini-2.5-flash-lite` stays for keys that used it before. Google's documents moved to aistudio.google.com/docs.

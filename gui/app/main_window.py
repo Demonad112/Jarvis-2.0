@@ -18148,7 +18148,10 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         msg = "\n".join(lines)
         if self.on_text_command:
             threading.Thread(
-                target=self.on_text_command, args=(msg,), daemon=True
+                target=self.on_text_command,
+                args=(msg,),
+                kwargs={"typed": False},
+                daemon=True,
             ).start()
 
     def _build_footer(self) -> QWidget:
@@ -21019,6 +21022,11 @@ class JarvisUI:
 
     def set_state(self, state: str):
         self._win._state_sig.emit(state)
+
+    def show_partial(
+        self, text: str, chat_id: str, turn: int, done: bool = False
+    ) -> None:
+        """The words as they come are not shown here; the finished line is."""
 
     def write_log(self, text: str):
         self._win._log_sig.emit(text)

@@ -4,7 +4,7 @@ import threading
 import time
 from pathlib import Path
 
-from core import appidentity, installed_apps, outcome, recent_files
+from core import appidentity, installed_apps, outcome, recent_files, work_list
 from core.lazyimport import LazyModule, installed
 from core.messengers import file_problem, uses_unigram
 from core.runtime_paths import PATHS
@@ -420,7 +420,7 @@ def send_message(
 
     threading.Thread(
         target=_send_and_report,
-        args=(player, platform, receiver, message_text, file),
+        args=(player, platform, receiver, message_text, file, work_list.reporter()),
         daemon=True,
         name="send-message",
     ).start()
@@ -438,6 +438,7 @@ def _send_and_report(
     receiver: str,
     message_text: str,
     file: Path | None = None,
+    report=lambda _result: None,
 ) -> None:
     """Do the sending, then say what actually happened — including when it did
     not happen, and including when nobody can tell.
@@ -456,6 +457,8 @@ def _send_and_report(
         result = outcome.failed(
             "send_message", f"it failed: {exc}", to=receiver, platform=platform
         )
+
+    report(result)
 
     # A prefix test on a fixed vocabulary, not a search for the word "sent".
     # The old check was `"sent" in text and "not sent" not in text`, which is

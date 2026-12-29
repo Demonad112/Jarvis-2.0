@@ -4,7 +4,6 @@
 //!
 //! What there is to choose, and every word about a model, comes from the core.
 
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -19,8 +18,8 @@ use jarvis_protocol::{
 use crate::assistant::Escape;
 use crate::desk::Desk;
 use crate::link::Link;
-use crate::look::{Colors, dp};
-use crate::orb::{Look, Orb};
+use crate::look::{self, Colors, dp, round, text};
+use crate::orb::{Look, Orb, Painted};
 use crate::platform::{self, Hold};
 use crate::sound::{self, Sound};
 use crate::style::{
@@ -119,7 +118,7 @@ pub struct First {
     desk: WeakEntity<Desk>,
     orb: Orb,
     drawn: Instant,
-    painted: Option<(Arc<RenderImage>, usize, Hsla)>,
+    painted: Option<Painted>,
     _frame: Option<Task<()>>,
     _leaving: Option<Task<()>>,
     still: bool,
@@ -597,7 +596,7 @@ impl First {
                 .py(dp(1.0))
                 .rounded_full()
                 .bg(live.opacity(0.16))
-                .text_size(dp(12.0))
+                .text_size(dp(text::SMALL))
                 .child(self.say(word))
         });
         div()
@@ -611,7 +610,7 @@ impl First {
             .gap(dp(12.0))
             .px(dp(14.0))
             .py(dp(10.0))
-            .rounded(dp(12.0))
+            .rounded(dp(round::BOX))
             .border_1()
             .border_color(if one.on { live } else { rule })
             .when(one.on, |it| it.bg(live.opacity(0.1)))
@@ -645,7 +644,7 @@ impl First {
                     .when(!one.note.is_empty(), |it| {
                         it.child(
                             div()
-                                .text_size(dp(13.0))
+                                .text_size(dp(text::NOTE))
                                 .text_color(colors.soft)
                                 .child(one.note),
                         )
@@ -656,7 +655,7 @@ impl First {
     fn small(&self, text: impl Into<SharedString>, colors: &Colors) -> Div {
         div()
             .w_full()
-            .text_size(dp(13.0))
+            .text_size(dp(text::NOTE))
             .text_color(colors.soft)
             .child(text.into())
     }
@@ -783,7 +782,7 @@ impl First {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .text_size(dp(12.0))
+                        .text_size(dp(text::SMALL))
                         .child((i + 1).to_string()),
                 )
                 .child(div().flex_1().min_w_0().child(text.clone()))
@@ -921,7 +920,7 @@ impl First {
                 .when(on, |it| it.bg(live.opacity(0.12)))
                 .hover(move |style| style.border_color(live))
                 .focus_visible(move |style| style.border_color(live))
-                .text_size(dp(13.0))
+                .text_size(dp(text::NOTE))
                 .child(name.clone())
                 .on_click(cx.listener(move |this, _, window, cx| {
                     let text = name.clone();
@@ -946,7 +945,7 @@ fn told(icon: &'static str, color: Hsla, text: String) -> AnyElement {
         .gap(dp(10.0))
         .px(dp(12.0))
         .py(dp(8.0))
-        .rounded(dp(10.0))
+        .rounded(dp(round::BOX))
         .bg(color.opacity(0.12))
         .child(
             Icon::empty()
@@ -1002,7 +1001,7 @@ impl First {
             .gap(dp(10.0))
             .px(dp(6.0))
             .py(dp(4.0))
-            .rounded(dp(8.0))
+            .rounded(dp(round::PART))
             .hover(move |style| style.bg(live.opacity(0.08)))
             .focus_visible(move |style| style.bg(live.opacity(0.12)))
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -1018,7 +1017,7 @@ impl First {
                     .flex_shrink_0()
                     .mt(dp(2.0))
                     .size(dp(20.0))
-                    .rounded(dp(6.0))
+                    .rounded(dp(round::INNER))
                     .border_1()
                     .border_color(if on { live } else { soft })
                     .when(on, |it| it.bg(live.opacity(0.2)))
@@ -1053,7 +1052,7 @@ impl First {
             .overflow_y_scroll()
             .px(dp(14.0))
             .py(dp(10.0))
-            .rounded(dp(12.0))
+            .rounded(dp(round::BOX))
             .border_1()
             .border_color(colors.rule)
             .flex()
@@ -1116,7 +1115,7 @@ impl First {
                 .flex()
                 .flex_col()
                 .px(dp(14.0))
-                .rounded(dp(12.0))
+                .rounded(dp(round::BOX))
                 .border_1()
                 .border_color(colors.rule)
                 .children(rows)
@@ -1165,7 +1164,7 @@ impl First {
             .gap(dp(4.0))
             .px(dp(8.0))
             .py(dp(12.0))
-            .rounded(dp(12.0))
+            .rounded(dp(round::BOX))
             .border_1()
             .border_color(if on { color } else { colors.rule })
             .when(on, |it| it.bg(color.opacity(0.12)))
@@ -1180,7 +1179,12 @@ impl First {
             )
             .when(number == 0, |it| {
                 let word = self.say(Word::SetupAdvised);
-                it.child(div().text_size(dp(12.0)).text_color(color).child(word))
+                it.child(
+                    div()
+                        .text_size(dp(text::SMALL))
+                        .text_color(color)
+                        .child(word),
+                )
             })
     }
 
@@ -1207,10 +1211,10 @@ impl First {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(div().text_size(dp(14.0)).child(one.title.clone()))
+                    .child(div().text_size(dp(text::CARD)).child(one.title.clone()))
                     .child(
                         div()
-                            .text_size(dp(12.0))
+                            .text_size(dp(text::SMALL))
                             .text_color(colors.soft)
                             .child(one.text.clone()),
                     ),
@@ -1225,7 +1229,7 @@ impl First {
                     .py(dp(2.0))
                     .rounded_full()
                     .bg(color.opacity(0.14))
-                    .text_size(dp(12.0))
+                    .text_size(dp(text::SMALL))
                     .child(Icon::empty().path(icon).size(dp(13.0)).text_color(color))
                     .child(self.say(word)),
             )
@@ -1251,9 +1255,10 @@ impl First {
             f32::from(mouse.x - middle[0]) / radius,
             f32::from(middle[1] - mouse.y) / radius,
         ]);
-        let before = self.orb.moves();
-        self.orb.advance(passed, self.still);
-        if self.orb.moves() {
+        let still = self.still || look::now().low;
+        let before = !still && self.orb.moves();
+        self.orb.advance(passed, still);
+        if !still && self.orb.moves() {
             self._frame = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(FRAME).await;
                 let _ = this.update(cx, |_, cx| cx.notify());
@@ -1261,9 +1266,11 @@ impl First {
         }
         let points = (f32::from(dp(ORB)) * window.scale_factor()).round() as usize;
         let known = self.painted.as_ref();
-        if before || known.is_none_or(|(_, side, shade)| (*side, *shade) != (points, colors.live)) {
+        let shows = self.orb.shows();
+        let wanted = (points, colors.live, shows);
+        if before || known.is_none_or(|(_, side, shade, look)| (*side, *shade, *look) != wanted) {
             let picture = self.orb.picture(points, colors.live);
-            if let Some((old, ..)) = self.painted.replace((picture, points, colors.live)) {
+            if let Some((old, ..)) = self.painted.replace((picture, points, colors.live, shows)) {
                 let _ = window.drop_image(old);
             }
         }
@@ -1314,7 +1321,7 @@ impl First {
                 .px(dp(8.0))
                 .py(dp(2.0))
                 .rounded_full()
-                .text_size(dp(12.0))
+                .text_size(dp(text::SMALL))
                 .when(on, |it| it.bg(live.opacity(0.18)))
                 .hover(move |style| style.bg(live.opacity(0.1)))
                 .focus_visible(move |style| style.bg(live.opacity(0.1)))
@@ -1338,7 +1345,7 @@ impl First {
                     .pt(dp(16.0))
                     .child(
                         div()
-                            .text_size(dp(22.0))
+                            .text_size(dp(text::TITLE))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(title),
                     )
@@ -1458,7 +1465,7 @@ impl Render for First {
             .track_scroll(&self.scroll)
             .children(body);
         // Each step comes in softly from the right.
-        let body = if self.still {
+        let body = if self.still || look::now().low {
             body.into_any_element()
         } else {
             let come = Animation::new(TURN).with_easing(ease_out_quint());
@@ -1487,7 +1494,7 @@ impl Render for First {
             .flex_col()
             .items_center()
             .pt(margin())
-            .text_size(dp(15.0))
+            .text_size(dp(text::BODY))
             .text_color(colors.ink)
             .on_children_prepainted(move |cards, window, cx| {
                 if let Some(&card) = cards.first() {

@@ -115,6 +115,7 @@ def source() -> str:
         out += ["}", ""]
     for model in (
         m.ChatInfo,
+        m.CardInfo,
         m.Line,
         m.Meter,
         m.Curve,

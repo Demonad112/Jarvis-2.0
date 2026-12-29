@@ -157,6 +157,7 @@ impl Desk {
                 self.with_settings(cx, |view, cx| view.told(id, false, text, cx));
             }
             Update::Starting | Update::Left | Update::Refused(..) => {}
+            Update::Quiet(_) | Update::StartedAgain => {} // see talk.rs
         }
     }
 

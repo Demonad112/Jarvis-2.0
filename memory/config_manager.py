@@ -399,6 +399,15 @@ def save_look(**change) -> None:
     _update_config(update)
 
 
+def get_low_resource() -> bool:
+    """The Low-resource mode of both windows; the key is the older Qt one."""
+    return load_api_keys().get("background_mode", False) is True
+
+
+def save_low_resource(enabled: bool) -> None:
+    _update_config(lambda data: data.update(background_mode=bool(enabled)))
+
+
 def get_country_code() -> str:
     """Return the configured ISO 3166-1 alpha-2 country code, if any."""
     value = load_api_keys().get("country_code", "")
@@ -802,6 +811,20 @@ def save_push_to_talk_enabled(enabled: bool) -> None:
     _save_flag("push_to_talk_enabled", enabled)
 
 
+READ_ANSWERS = ("spoken", "always", "never")
+
+
+def get_read_answers() -> str:
+    """When answers are heard: to what was said, always or never."""
+    value = load_api_keys().get("read_answers_aloud")
+    return value if value in READ_ANSWERS else "spoken"
+
+
+def save_read_answers(value: str) -> None:
+    if value in READ_ANSWERS:
+        _patch_config(read_answers_aloud=value)
+
+
 HUD_STYLES = ("helix", "orbital", "core")
 
 
@@ -878,6 +901,44 @@ def save_turn_tuning(values: dict) -> None:
         data["turn_tuning"] = cur
 
     _update_config(merge)
+
+
+def get_speech_gate_enabled() -> bool:
+    """Whether silence and noise stay on this computer (core/speech_gate.py)."""
+    return bool(load_api_keys().get("speech_gate", True))
+
+
+def save_speech_gate_enabled(enabled: bool) -> None:
+    _save_flag("speech_gate", enabled)
+
+
+def get_remarks_enabled() -> bool:
+    """Whether JARVIS may start small talk of its own after a long silence."""
+    return bool(load_api_keys().get("remarks_of_its_own", False))
+
+
+def save_remarks_enabled(enabled: bool) -> None:
+    _save_flag("remarks_of_its_own", enabled)
+
+
+def get_brief_options() -> dict:
+    """What the person asked the opening brief to hold."""
+    data = load_api_keys()
+    return {
+        "news": bool(data.get("brief_news", False)),
+        "extra": str(data.get("brief_extra", "") or "").strip(),
+    }
+
+
+def save_brief_options(*, news=None, extra=None) -> dict:
+    fields = {}
+    if news is not None:
+        fields["brief_news"] = bool(news)
+    if extra is not None:
+        fields["brief_extra"] = " ".join(str(extra).split())[:1000]
+    if fields:
+        update_config(**fields)
+    return get_brief_options()
 
 
 def get_proactive_audio_enabled() -> bool:
@@ -1142,12 +1203,106 @@ def save_computer_safety_settings(values: dict) -> None:
     _patch_config(computer_safety=current)
 
 
+def get_call_up_key() -> str:
+    """"" until one was offered, "off" when the person wants none."""
+    return str(load_api_keys().get("call_up_key", "") or "")
+
+
+def save_call_up_key(keys: str) -> None:
+    _patch_config(call_up_key=str(keys))
+
+
+def get_new_chat_on_start() -> bool:
+    return load_api_keys().get("new_chat_on_start", False) is True
+
+
+def save_new_chat_on_start(enabled: bool) -> None:
+    _patch_config(new_chat_on_start=bool(enabled))
+
+
+def get_projects_enabled() -> bool:
+    return load_api_keys().get("projects_enabled", False) is True
+
+
+def save_projects_enabled(enabled: bool) -> None:
+    _patch_config(projects_enabled=bool(enabled))
+
+
+def get_projects() -> str:
+    """One project on a line, as core/projects.py reads it."""
+    return str(load_api_keys().get("projects", "") or "")
+
+
+def save_projects(text: str) -> None:
+    _patch_config(projects=str(text))
+
+
 def get_brief_enabled() -> bool:
     return load_api_keys().get("morning_brief_enabled", True)
 
 
 def save_brief_enabled(enabled: bool) -> None:
     _patch_config(morning_brief_enabled=bool(enabled))
+
+
+def get_brief_kind() -> str:
+    """What there is at the start: "off", "plan" or "news" (the plan and news)."""
+    if not get_brief_enabled():
+        return "off"
+    return "news" if get_brief_options()["news"] else "plan"
+
+
+def save_brief_kind(kind: str) -> None:
+    fields = {"morning_brief_enabled": kind != "off"}
+    if kind != "off":
+        fields["brief_news"] = kind == "news"
+    _patch_config(**fields)
+
+
+WRAP_UP_TIMES = tuple(f"{hour}:00" for hour in range(15, 23))
+
+
+def get_wrap_up_time() -> str:
+    """HH:MM, or "" when there is no evening wrap-up."""
+    time = load_api_keys().get("evening_wrap_up", "18:00")
+    return time if time in WRAP_UP_TIMES else ""
+
+
+def save_wrap_up_time(time: str) -> None:
+    _patch_config(evening_wrap_up=time if time in WRAP_UP_TIMES else "")
+
+
+def get_meeting_cards_enabled() -> bool:
+    return bool(load_api_keys().get("meeting_cards", True))
+
+
+def save_meeting_cards_enabled(enabled: bool) -> None:
+    _patch_config(meeting_cards=bool(enabled))
+
+
+def get_mail_ahead_enabled() -> bool:
+    """Off until the person switches it on: the text of mails goes to the model."""
+    return load_api_keys().get("mail_ahead", False) is True
+
+
+def save_mail_ahead_enabled(enabled: bool) -> None:
+    _patch_config(mail_ahead=bool(enabled))
+
+
+def get_cards_enabled() -> bool:
+    return load_api_keys().get("cards_enabled", True)
+
+
+def save_cards_enabled(enabled: bool) -> None:
+    _patch_config(cards_enabled=bool(enabled))
+
+
+def get_work_list_enabled() -> bool:
+    return load_api_keys().get("work_list_enabled", True)
+
+
+def save_work_list_enabled(enabled: bool) -> None:
+    _patch_config(work_list_enabled=bool(enabled))
 
 
 # ── Audio devices ────────────────────────────────────────────────────────────
@@ -1216,6 +1371,38 @@ def save_output_device(name: str) -> None:
 def update_config(**fields) -> None:
     """Store the settings of another module, such as `core/cameras.py`."""
     _patch_config(**fields)
+
+
+def get_day_meter_enabled() -> bool:
+    return bool(load_api_keys().get("day_meter", True))
+
+
+def save_day_meter_enabled(enabled: bool) -> None:
+    _save_flag("day_meter", enabled)
+
+
+def get_month_limit() -> int:
+    """USD a month; 0 means no limit."""
+    try:
+        return max(0, int(load_api_keys().get("month_limit_usd", 10)))
+    except (TypeError, ValueError):
+        return 10
+
+
+def get_saved_minutes() -> int:
+    """Minutes one handed-over piece of work saves, as the person judges."""
+    try:
+        return max(0, int(load_api_keys().get("saved_minutes", 0)))
+    except (TypeError, ValueError):
+        return 0
+
+
+def get_paid_key() -> bool:
+    return bool(load_api_keys().get("gemini_paid", False))
+
+
+def save_paid_key(paid: bool) -> None:
+    _save_flag("gemini_paid", paid)
 
 
 # ── Built-in clap listener ───────────────────────────────────────────────────
@@ -1315,6 +1502,15 @@ def get_plugins_subsystem_enabled() -> bool:
 def save_plugins_subsystem_enabled(enabled: bool) -> None:
     """Enable/disable plugin discovery and execution without affecting actions."""
     _patch_config(plugins_subsystem_enabled=bool(enabled))
+
+
+def get_plugins_load_at_start() -> bool:
+    """Load every plugin at the start, not when it is first used."""
+    return load_api_keys().get("plugins_load_at_start", False) is True
+
+
+def save_plugins_load_at_start(enabled: bool) -> None:
+    _patch_config(plugins_load_at_start=bool(enabled))
 
 
 def get_tool_search_enabled() -> bool:

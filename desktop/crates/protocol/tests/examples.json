@@ -98,7 +98,7 @@
     {
       "type": "records.open",
       "payload": {
-        "page": "activity",
+        "page": "meter",
         "id": "Привет, o‘zbek"
       }
     },
@@ -109,7 +109,7 @@
     {
       "type": "records.act",
       "payload": {
-        "page": "activity",
+        "page": "meter",
         "id": "Привет, o‘zbek",
         "act": "Привет, o‘zbek",
         "text": "Привет, o‘zbek",
@@ -130,6 +130,19 @@
           "Привет, o‘zbek"
         ],
         "text": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "card.press",
+      "payload": {
+        "id": "Привет, o‘zbek",
+        "button": 1
+      }
+    },
+    {
+      "type": "card.close",
+      "payload": {
+        "id": "Привет, o‘zbek"
       }
     },
     {
@@ -197,7 +210,8 @@
           "corners": "square",
           "tint": "cool",
           "sounds": true,
-          "offers": true
+          "offers": true,
+          "low": true
         }
       }
     },
@@ -227,6 +241,15 @@
           "role": "assistant",
           "text": "Привет, o‘zbek"
         }
+      }
+    },
+    {
+      "type": "answer.writing",
+      "payload": {
+        "chat_id": "Привет, o‘zbek",
+        "turn": 1,
+        "text": "Привет, o‘zbek",
+        "done": true
       }
     },
     {
@@ -297,6 +320,10 @@
         ],
         "source": "Привет, o‘zbek"
       }
+    },
+    {
+      "type": "called",
+      "payload": {}
     },
     {
       "type": "panel.closed",
@@ -378,7 +405,8 @@
           "corners": "square",
           "tint": "cool",
           "sounds": true,
-          "offers": true
+          "offers": true,
+          "low": true
         }
       }
     },
@@ -460,7 +488,7 @@
       "type": "records",
       "payload": {
         "language": "Привет, o‘zbek",
-        "page": "activity",
+        "page": "meter",
         "records": [
           {
             "id": "Привет, o‘zbek",
@@ -517,7 +545,7 @@
     {
       "type": "records.asked",
       "payload": {
-        "page": "activity"
+        "page": "meter"
       }
     },
     {
@@ -659,7 +687,32 @@
       }
     },
     {
+      "type": "cards",
+      "payload": {
+        "language": "Привет, o‘zbek",
+        "card": [
+          {
+            "id": "Привет, o‘zbek",
+            "title": "Привет, o‘zbek",
+            "lines": [
+              "Привет, o‘zbek"
+            ],
+            "buttons": [
+              "Привет, o‘zbek"
+            ],
+            "reason": "Привет, o‘zbek",
+            "urgent": true
+          }
+        ],
+        "count": 1
+      }
+    },
+    {
       "type": "closing",
+      "payload": {}
+    },
+    {
+      "type": "alive",
       "payload": {}
     }
   ]

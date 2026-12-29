@@ -18,7 +18,7 @@ use jarvis_protocol::{Choice, Command, Setting, SettingGroup, SettingKind, Setti
 use crate::assistant::Escape;
 use crate::desk::Desk;
 use crate::link::Link;
-use crate::look::{self, Colors, dp};
+use crate::look::{self, Colors, dp, round, text};
 use crate::platform;
 use crate::shelves::View;
 use crate::style::{dress_frame, follow_theme};
@@ -700,7 +700,7 @@ impl Settings {
                 .id(SharedString::from(format!("told {}", setting.id)))
                 .role(Role::Status)
                 .aria_label(text.clone())
-                .text_size(dp(13.0))
+                .text_size(dp(text::NOTE))
                 .text_color(color)
                 .child(text.clone())
         });
@@ -745,7 +745,7 @@ impl Settings {
                 .role(Role::Alert)
                 .aria_label(text.clone())
                 .p_3()
-                .rounded(dp(10.0))
+                .rounded(dp(round::BOX))
                 .border_1()
                 .border_color(colors.bad)
                 .flex()
@@ -924,7 +924,7 @@ impl Settings {
         let colors = Colors::of(window);
         div()
             .p(dp(3.0))
-            .rounded(dp(9.0))
+            .rounded(dp(round::PART))
             .bg(colors.ink.opacity(0.07))
             .flex()
             .children(setting.options.iter().map(|option| {
@@ -932,11 +932,11 @@ impl Settings {
                 self.choice(setting, option, on, window, cx)
                     .flex_1()
                     .py(dp(4.0))
-                    .rounded(dp(7.0))
+                    .rounded(dp(round::INNER))
                     .flex()
                     .justify_center()
                     .whitespace_nowrap()
-                    .text_size(dp(13.0))
+                    .text_size(dp(text::NOTE))
                     .when(on, |one| one.bg(colors.live).text_color(colors.surface))
                     .when(!on, |one| one.hover(move |style| style.bg(colors.rule)))
                     .child(option.label.clone())
@@ -1057,7 +1057,7 @@ pub fn pressed(
         .min_w_0()
         .px(dp(10.0))
         .py(dp(7.0))
-        .rounded(dp(8.0))
+        .rounded(dp(round::PART))
         .border_1()
         .border_color(transparent_black())
         .focus_visible(move |style| style.border_color(live))
@@ -1071,7 +1071,7 @@ pub fn pressed(
 
 pub fn small(colors: &Colors, text: &str) -> Div {
     div()
-        .text_size(dp(13.0))
+        .text_size(dp(text::NOTE))
         .text_color(colors.soft)
         .child(text.to_owned())
 }
@@ -1137,7 +1137,7 @@ impl Render for Settings {
             .flex()
             .bg(colors.card)
             .text_color(colors.ink)
-            .text_size(dp(15.0))
+            .text_size(dp(text::BODY))
             .child(self.side(&colors, !query.is_empty(), narrow, cx))
             .child(
                 div()
@@ -1157,7 +1157,7 @@ impl Render for Settings {
                             .when(shelves.is_none(), |all| {
                                 all.child(
                                     div()
-                                        .text_size(dp(22.0))
+                                        .text_size(dp(text::TITLE))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .child(title),
                                 )

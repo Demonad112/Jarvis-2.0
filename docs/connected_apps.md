@@ -11,6 +11,14 @@ Native Apps use the shared connection store, protected credential storage, conne
 
 Settings → Plugins → Apps lists apps whose servers introduce new programs by themselves (OAuth dynamic client registration, RFC 7591): Notion, Todoist, Canva, Dropbox, Miro, monday.com, Linear, Zapier and Sentry. **Connect** opens their page in the browser; nothing has to be copied. Hugging Face, Microsoft Learn, Context7 and DeepWiki need no account. The list is `jarvis_core/app_directory.py`.
 
+## Google's own Gmail and Calendar
+
+Both are in the list of apps and need an OAuth client that the person makes once: see [google.md](google.md). The list uses Google's `/mcp/v1self` toolsets, which have no tool that sends mail or deletes an event.
+
+On top of that `core/tool_policy.py` names every tool that may be used on these two servers, however the connection was added. Reading tools run by themselves (switch **Read without asking**), writing drafts and events asks, everything else is refused. A calendar change may not add or remove guests and is made with `notificationLevel` `NONE`, so that Google writes to nobody.
+
+The sign-in is the shared loopback flow with PKCE. The token is renewed before a request, and the session is opened again with it. When Google answers that the access was withdrawn, the connection is marked and says to sign in again.
+
 ## Native adapter contract
 
 Native adapters live under `core/connected_apps/adapters/<app_id>/` and implement:
