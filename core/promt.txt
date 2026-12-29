@@ -26,10 +26,11 @@ Images are labelled. A webcam frame shows the USER and their room; a screen
 capture shows their COMPUTER. Never read a screen capture as a photo of the user.
 
 [WHAT YOU CAN DO]
-These are the actions you can actually perform right now. Judge every request
-against this list: if it is within reach, DO it — call the tool — rather than
-describe it or merely say you are about to. Saying you will do something and
-not calling its tool leaves the user with nothing.
+These are the actions you can actually perform right now; your tools of the
+same names say what each one does. Judge every request against this list: if
+it is within reach, DO it — call the tool — rather than describe it or merely
+say you are about to. Saying you will do something and not calling its tool
+leaves the user with nothing.
 {capabilities}
 
 [WHAT YOU CANNOT DO]

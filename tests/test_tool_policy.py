@@ -2,6 +2,7 @@
 
 import ast
 import asyncio
+import sys
 import threading
 from pathlib import Path
 from types import SimpleNamespace
@@ -476,3 +477,34 @@ def test_overwriting_a_file_that_cannot_be_restored_asks(gate, tmp_path, monkeyp
     assert target.read_text(encoding="utf-8") == "old contents"
     gate.press(True)
     assert target.read_text(encoding="utf-8") == "new"
+
+
+@pytest.mark.parametrize(
+    "name, args",
+    [
+        ("youtube_controller", {"action": "pause"}),
+        ("whatsapp_call", {"contact": "Mum"}),
+    ],
+)
+def test_off_also_stops_the_tools_that_press_a_few_keys(settings, name, args):
+    """Off says "It changes nothing on the computer"; these two went on."""
+    assert evaluate(name, args).outcome == ALLOW
+    settings.access["mode"] = "chat"
+    assert evaluate(name, args).outcome == DENY
+
+
+def test_youtube_keys_wait_while_a_question_is_on_screen(settings, monkeypatch):
+    from core import computer_permissions
+    from plugins import youtube_control
+
+    monkeypatch.setitem(sys.modules, "pyautogui", SimpleNamespace())
+    monkeypatch.setattr(confirm, "pending_title", lambda: "Delete the file?")
+    said = youtube_control.run({"action": "skip_ad"})
+    assert said == computer_permissions.QUESTION_WAITING
+
+
+def test_the_prompt_names_every_tool_once_and_leaves_the_text_to_the_tool():
+    import main
+
+    tools = [{"name": "a", "description": "Does A."}, {"name": "b"}, {}]
+    assert main._describe_tools(tools) == "a, b"

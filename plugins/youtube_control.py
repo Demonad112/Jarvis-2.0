@@ -265,6 +265,13 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     except ImportError:
         return "I need the 'pyautogui' library for YouTube shortcuts. Please run: pip install pyautogui"
 
+    from core.computer_permissions import computer_use_refusal
+
+    # Tab and Enter could press a button that a person has to press.
+    refused = computer_use_refusal("type")
+    if refused:
+        return refused
+
     # Find and focus the YouTube browser window
     win, err = _find_youtube_window()
     if not win:
