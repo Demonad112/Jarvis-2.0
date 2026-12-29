@@ -181,7 +181,7 @@ Telegram Remote is a plugin that answers only to chats on your list. Protect the
 
 | What you see | What helps |
 |---|---|
-| Windows warns about the installer | It is not signed yet. **More info → Run anyway**, if you downloaded it from the [releases of this project](https://github.com/RustamovAkrom/JARVIS/releases) |
+| Windows warns about the installer | It is not signed yet. **More info → Run anyway**, if you downloaded it from the [releases of this project](https://github.com/Demonad112/Jarvis-2.0/releases) |
 | JARVIS does not hear you | See whether the drop is grey. Check the microphone under **Voice & Audio** and the permission in Windows |
 | “Quota” or error 429 | The free limit of the model is used up. Wait, or choose another model; see [Gemini](gemini.md#common-errors) |
 | It talks but does nothing | See **Computer control**. Some models cannot use tools; JARVIS says so |

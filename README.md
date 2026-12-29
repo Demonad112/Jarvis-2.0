@@ -8,8 +8,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RustamovAkrom/JARVIS/releases/latest"><img src="https://img.shields.io/github/v/release/RustamovAkrom/JARVIS?display_name=tag&sort=semver&label=Download" alt="Latest release"></a>
-  <a href="https://github.com/RustamovAkrom/JARVIS/actions/workflows/release.yml?query=branch%3Amain"><img src="https://github.com/RustamovAkrom/JARVIS/actions/workflows/release.yml/badge.svg?branch=main" alt="Tests and release"></a>
+  <a href="https://github.com/Demonad112/Jarvis-2.0/releases/latest"><img src="https://img.shields.io/github/v/release/Demonad112/Jarvis-2.0?display_name=tag&sort=semver&label=Download" alt="Latest release"></a>
+  <a href="https://github.com/Demonad112/Jarvis-2.0/actions/workflows/release.yml?query=branch%3Amain"><img src="https://github.com/Demonad112/Jarvis-2.0/actions/workflows/release.yml/badge.svg?branch=main" alt="Tests and release"></a>
   <img src="https://img.shields.io/badge/Window-Rust-dea584?logo=rust&logoColor=white" alt="The window is written in Rust">
   <img src="https://img.shields.io/badge/Core-Python-3776AB?logo=python&logoColor=white" alt="The core is written in Python">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"></a>
@@ -31,7 +31,7 @@ JARVIS lives on your desktop as a small drop of glass. Speak to it or type; its 
 
 **Windows, 64-bit**
 
-1. Download `JARVIS-stable-Setup.exe` from the [latest release](https://github.com/RustamovAkrom/JARVIS/releases/latest).
+1. Download `JARVIS-stable-Setup.exe` from the [latest release](https://github.com/Demonad112/Jarvis-2.0/releases/latest).
 2. Run it. The installer is not signed yet, so Windows may show a blue SmartScreen window: **More info → Run anyway**.
 3. Follow the first start: choose who answers, agree to the terms, pick a language, and decide what JARVIS may do on the computer.
 
@@ -79,8 +79,8 @@ The tests run on all three systems, but a passed test is no promise about every 
 Needs Python 3.12 or newer; 3.14 is recommended.
 
 ```bash
-git clone https://github.com/RustamovAkrom/JARVIS.git
-cd JARVIS
+git clone https://github.com/Demonad112/Jarvis-2.0.git
+cd Jarvis-2.0
 python3.14 -m venv .venv
 .venv/bin/python setup.py
 ```

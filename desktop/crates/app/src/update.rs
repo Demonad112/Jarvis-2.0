@@ -16,7 +16,7 @@ use velopack::{UpdateCheck, UpdateInfo, UpdateManager};
 
 use crate::link::Update;
 
-pub const PROJECT: &str = "https://github.com/RustamovAkrom/JARVIS";
+pub const PROJECT: &str = "https://github.com/Demonad112/Jarvis-2.0";
 /// Given while building only, to try an update without publishing one.
 const TRIAL: Option<&str> = option_env!("JARVIS_UPDATE_FOLDER");
 
