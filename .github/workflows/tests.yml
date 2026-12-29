@@ -177,6 +177,7 @@ jobs:
           tests/test_lessons.py
           tests/test_rust_client.py
           tests/test_stage.py
+          tests/test_task_set.py
           tests/test_update_service.py
 
   pyside6-compatibility:

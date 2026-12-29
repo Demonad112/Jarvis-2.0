@@ -965,7 +965,9 @@ impl Assistant {
         self.orb.advance(passed, still);
         let moving = !still && self.orb.moves();
         self.drawn = moving.then_some(now);
-        if moving && self.frame.is_none() {
+        if still {
+            self.frame = None;
+        } else if moving && self.frame.is_none() {
             self.frame = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(FRAME).await;
                 let _ = this.update(cx, |this, cx| {

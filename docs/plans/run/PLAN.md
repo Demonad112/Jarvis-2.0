@@ -45,3 +45,4 @@ When the coordinator's context passes 400k tokens (it may run on longer if quali
 - If the limit hits, resume after the reset from here; do not repeat what is merged into the batch branch.
 - 17:39 UTC: user reports 59 % used (was 55 %). Started 5.2 (wF, ap-gF).
 - CORRECTION: earlier figure was 41 % used; now 59 % (18 points in ~6 min). Stopped 5.2 (nothing kept). All workers told to commit and wrap up. No new items until the reset. Then: 5.2, 3.4+4.3, 4.2, 5.4, 2.3, 6.1, 6.2.
+- PR 13 = batch 1 -> collection. PR 14 (made by the user's app) = collection branch -> main, the final bundle PR: create no other one. Unsubscribed from 13; do not act on CI.
