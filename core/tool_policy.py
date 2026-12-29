@@ -270,7 +270,7 @@ PRESSES: dict[str, tuple[str, ...]] = {
 # Whatever moves the mouse, types or looks at the screen: never two at once
 # (core/tool_lanes, core/tool_gateway).
 INPUT_TOOLS = (
-    COMPUTER_TOOLS
+    (COMPUTER_TOOLS - {"file_controller", "workspace_files", "dev_agent"})
     | AUTONOMOUS.keys()
     | PRESSES.keys()
     | {"desktop_control", "screen_process"}
