@@ -1763,6 +1763,10 @@
     "Speaking": "Говорю",
     "Muted": "Без звука",
     "Orbital": "Орбита",
-    "Reactor Core": "Ядро реактора"
+    "Reactor Core": "Ядро реактора",
+    "Helix Core": "Ядро Helix",
+    "Orbital (Classic)": "Орбита (классика)",
+    "Choose the visual style for the JARVIS centrepiece orb.": "Выберите визуальный стиль центральной сферы JARVIS.",
+    "Style": "Стиль"
   }
 }

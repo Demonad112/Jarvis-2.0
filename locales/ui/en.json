@@ -1763,6 +1763,10 @@
     "Speaking": "Speaking",
     "Muted": "Muted",
     "Orbital": "Orbital",
-    "Reactor Core": "Reactor Core"
+    "Reactor Core": "Reactor Core",
+    "Helix Core": "Helix Core",
+    "Orbital (Classic)": "Orbital (Classic)",
+    "Choose the visual style for the JARVIS centrepiece orb.": "Choose the visual style for the JARVIS centrepiece orb.",
+    "Style": "Style"
   }
 }

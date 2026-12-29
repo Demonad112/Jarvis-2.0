@@ -1763,6 +1763,10 @@
     "Speaking": "Gapiryapman",
     "Muted": "Ovoz o‘chirilgan",
     "Orbital": "Orbita",
-    "Reactor Core": "Reaktor yadrosi"
+    "Reactor Core": "Reaktor yadrosi",
+    "Helix Core": "Helix yadrosi",
+    "Orbital (Classic)": "Orbital (klassik)",
+    "Choose the visual style for the JARVIS centrepiece orb.": "JARVIS markaziy sferasining vizual uslubini tanlang.",
+    "Style": "Uslub"
   }
 }

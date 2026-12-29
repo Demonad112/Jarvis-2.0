@@ -1146,10 +1146,264 @@ class HudCanvas(QWidget):
             )
         p.setBrush(Qt.BrushStyle.NoBrush)
 
+    @staticmethod
+    def _build_helix_assets():
+        """Precompute the 128-point rim geodesic shell and 300-point galaxy spiral once."""
+        pts = []
+        golden = math.pi * (3.0 - math.sqrt(5.0))
+        n_pts = 128
+        for i in range(n_pts):
+            y = 1.0 - 2.0 * (i + 0.5) / n_pts
+            rr = math.sqrt(max(0.0, 1.0 - y * y))
+            th = golden * i
+            pts.append((math.cos(th) * rr, y, math.sin(th) * rr))
+        limit = 0.42 ** 2
+        edges = []
+        for i, (xi, yi, zi) in enumerate(pts):
+            for j in range(i + 1, n_pts):
+                xj, yj, zj = pts[j]
+                if (xi - xj) ** 2 + (yi - yj) ** 2 + (zi - zj) ** 2 < limit:
+                    edges.append((i, j))
+        galaxy = []
+        for i in range(300):
+            h1 = math.sin(i * 12.9898 + 1.1) * 43758.5453
+            h2 = math.sin(i * 78.233 + 4.7) * 24634.6345
+            h3 = math.sin(i * 31.719 + 8.3) * 17321.1732
+            f1 = h1 - math.floor(h1)
+            f2 = h2 - math.floor(h2)
+            f3 = h3 - math.floor(h3)
+            is_arm = (i % 5) != 0
+            rad = (f1 ** 1.30) * 0.92
+            jitter = (f2 - 0.5) * (0.38 if is_arm else 6.28)
+            sz = (1.1 + f3 * 1.5) if is_arm else (0.9 + f3 * 0.8)
+            galaxy.append((rad, jitter, sz, i % 3, is_arm))
+        return pts, edges, galaxy
+
+    def _paint_helix(
+        self, p: QPainter, cx: float, cy: float, r: float, W: float = 0.0, H: float = 0.0
+    ) -> None:
+        """Helix Containment Core: rim-weighted 3D geodesic shell + galaxy spiral + orbital tracks."""
+        assets = getattr(HudCanvas, "_HELIX_ASSETS", None)
+        if assets is None:
+            assets = HudCanvas._build_helix_assets()
+            HudCanvas._HELIX_ASSETS = assets
+        pts, edges, galaxy = assets
+
+        main, acc = self._core_colours()
+        amp = 0.0 if self.muted else float(self._amp_disp)
+        t = float(self._core_phase)
+        speaking = bool(self.speaking) and not self.muted
+        thinking = self.state in ("THINKING", "PROCESSING") and not self.muted
+
+        R = r * 0.49
+        cy_orb = cy - r * 0.04
+        self._orb_hit_center = (cx, cy_orb)
+        self._orb_hit_radius = R * 1.42
+
+        amber = QColor("#f59e0b")
+        pri_col = qcol(C.PRI)
+        white_col = qcol(C.WHITE)
+        active_col = acc if thinking else (pri_col if speaking else main)
+        wire_col = acc if (speaking or thinking) else main
+        dim_f = 0.34 if self.muted else 1.0
+
+        def _rgba(col, alpha: float) -> QColor:
+            c = QColor(col)
+            c.setAlpha(max(0, min(255, int(alpha))))
+            return c
+
+        # 1. Focused radiant core glow.
+        p.setPen(Qt.PenStyle.NoPen)
+        if not self.muted:
+            hr = R * (1.02 + 0.12 * amp)
+            g = QRadialGradient(cx, cy_orb, hr)
+            g.setColorAt(0.0, _rgba(white_col, 252))
+            g.setColorAt(0.08, _rgba(white_col, 200))
+            g.setColorAt(0.22, _rgba(active_col, 138 + 48 * amp))
+            g.setColorAt(0.52, _rgba(main, 34))
+            g.setColorAt(1.0, _rgba(main, 0))
+            p.setBrush(QBrush(g))
+            p.drawEllipse(QRectF(cx - hr, cy_orb - hr, 2 * hr, 2 * hr))
+
+        # 2. Logarithmic spiral galaxy nebula inside the unobstructed core.
+        spin = t * (0.98 if thinking else (0.52 if speaking else 0.18))
+        for rad_u, jitter, sz, arm_i, _is_arm in galaxy:
+            if self.muted and arm_i != 0:
+                continue
+            if thinking:
+                arm = (arm_i % 2) * math.pi
+                a = arm + rad_u * 4.6 + spin + jitter * 0.55
+                rr = R * 0.86 * rad_u
+            elif speaking:
+                arm = arm_i * (math.tau / 3.0)
+                a = arm + rad_u * 2.4 + spin + jitter * 0.95
+                wave = 1.0 + 0.14 * amp * math.sin(rad_u * 8.0 - t * 5.0)
+                rr = min(R * 0.94, R * 0.88 * rad_u * wave)
+            elif self.muted:
+                a = arm_i * (math.tau / 3.0) + rad_u * 2.0 + jitter * 1.4
+                rr = R * 0.58 * rad_u
+            else:
+                arm = arm_i * (math.tau / 3.0)
+                a = arm + rad_u * 3.2 + spin + jitter * 1.0
+                rr = R * 0.88 * rad_u
+            px = cx + math.cos(a) * rr
+            py = cy_orb + math.sin(a) * rr
+            bright = (1.0 - rad_u * 0.58) * dim_f
+            col = white_col if (not self.muted and rad_u < 0.22) else active_col
+            p.fillRect(
+                QRectF(px - sz * 0.5, py - sz * 0.5, sz, sz),
+                _rgba(col, 46 + 208 * bright),
+            )
+
+        if not self.muted:
+            gl = R * (0.14 + 0.05 * amp)
+            p.setPen(QPen(_rgba(white_col, 165), 1.0))
+            p.drawLine(QPointF(cx - gl, cy_orb), QPointF(cx + gl, cy_orb))
+            p.drawLine(QPointF(cx, cy_orb - gl), QPointF(cx, cy_orb + gl))
+
+        # 3. Precision rim-weighted 3D geodesic wireframe shell.
+        ay = float(self._orb_rot) + float(self._pointer_tilt_x)
+        ax = 0.36 + 0.06 * math.sin(t * 0.35) + float(self._pointer_tilt_y)
+        cyw, syw, cxw, sxw = math.cos(ay), math.sin(ay), math.cos(ax), math.sin(ax)
+        scale_s = (
+            0.94
+            if thinking
+            else (0.86 if self.muted else (1.0 + 0.04 * amp if speaking else 1.0))
+        )
+
+        proj = []
+        for x, y, z in pts:
+            xx, yy, zz = x * scale_s, y * scale_s, z * scale_s
+            x1, z1 = xx * cyw + zz * syw, -xx * syw + zz * cyw
+            y1, z2 = yy * cxw - z1 * sxw, yy * sxw + z1 * cxw
+            persp = 3.5 / (3.5 - z2)
+            proj.append((cx + x1 * R * persp, cy_orb + y1 * R * persp, z2))
+
+        outer_e, mid_e = [], []
+        inv_r = 1.0 / max(1.0, R)
+        for i, j in edges:
+            a, b = proj[i], proj[j]
+            if (a[2] + b[2]) * 0.5 < -0.22:
+                continue
+            mx = ((a[0] + b[0]) * 0.5 - cx) * inv_r
+            my = ((a[1] + b[1]) * 0.5 - cy_orb) * inv_r
+            dist = math.hypot(mx, my)
+            if dist >= 0.56:
+                outer_e.append(QLineF(a[0], a[1], b[0], b[1]))
+            elif dist >= 0.38:
+                mid_e.append(QLineF(a[0], a[1], b[0], b[1]))
+
+        p.setPen(QPen(_rgba(wire_col, 48 * dim_f), 0.7))
+        p.drawLines(mid_e)
+        p.setPen(
+            QPen(
+                _rgba(white_col if speaking else wire_col, (175 + 65 * amp) * dim_f),
+                1.2,
+            )
+        )
+        p.drawLines(outer_e)
+
+        if not self.muted:
+            for px, py, pz in proj:
+                dist = math.hypot((px - cx) * inv_r, (py - cy_orb) * inv_r)
+                if pz > -0.10 and dist >= 0.58:
+                    ns = 2.4 if pz > 0.35 else 1.8
+                    p.fillRect(
+                        QRectF(px - ns * 0.5, py - ns * 0.5, ns, ns),
+                        _rgba(white_col if speaking else wire_col, 195),
+                    )
+
+        # 4. State-distinct outer orbital geometry.
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        ring_r = R * 1.16
+        ring_box = QRectF(cx - ring_r, cy_orb - ring_r, 2 * ring_r, 2 * ring_r)
+        if self.muted:
+            pen = QPen(_rgba(main, 145), 1.4)
+            pen.setDashPattern([8, 7])
+            p.setPen(pen)
+            p.drawEllipse(ring_box)
+            p.setPen(
+                QPen(_rgba(main, 225), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+            )
+            p.drawLine(QPointF(cx - R * 0.36, cy_orb), QPointF(cx + R * 0.36, cy_orb))
+        elif thinking:
+            p.setPen(QPen(_rgba(acc, 85), 1.0))
+            p.drawEllipse(ring_box)
+            for k in range(3):
+                base_a = (t * 68.0 + k * 120.0) % 360.0
+                p.setPen(
+                    QPen(_rgba(acc, 230), 2.3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap)
+                )
+                p.drawArc(ring_box, int(base_a * 16), 36 * 16)
+                rad_a = math.radians(-(base_a + 36.0))
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QBrush(_rgba(white_col, 245)))
+                p.drawEllipse(
+                    QPointF(cx + math.cos(rad_a) * ring_r, cy_orb + math.sin(rad_a) * ring_r),
+                    3.2,
+                    3.2,
+                )
+                p.setBrush(Qt.BrushStyle.NoBrush)
+        elif speaking:
+            p.setPen(QPen(_rgba(white_col, 185), 1.3))
+            p.drawEllipse(ring_box)
+            bars = []
+            for i in range(48):
+                a = (i / 48.0) * math.tau
+                ca, sa = math.cos(a), math.sin(a)
+                w = 0.22 + 0.78 * abs(math.sin(a * 4.0 + t * 5.0))
+                tl = R * (0.045 + 0.16 * amp * w)
+                bars.append(
+                    QLineF(
+                        cx + ca * ring_r,
+                        cy_orb + sa * ring_r,
+                        cx + ca * (ring_r + tl),
+                        cy_orb + sa * (ring_r + tl),
+                    )
+                )
+            p.setPen(QPen(_rgba(pri_col, 225), 1.5))
+            p.drawLines(bars)
+        else:
+            for deg, rx_f, ry_f, col, start_a in (
+                (-24.0, 1.36, 0.54, pri_col, 18.0 + t * 28.0),
+                (28.0, 1.28, 0.48, amber, 205.0 - t * 22.0),
+            ):
+                p.save()
+                p.translate(cx, cy_orb)
+                p.rotate(deg)
+                box = QRectF(-R * rx_f, -R * ry_f, 2 * R * rx_f, 2 * R * ry_f)
+                p.setPen(QPen(_rgba(col, 155), 1.25))
+                p.drawArc(box, int(start_a * 16), 195 * 16)
+                rad_h = math.radians(-(start_a + 195.0))
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QBrush(_rgba(white_col, 240)))
+                p.drawEllipse(
+                    QPointF(math.cos(rad_h) * R * rx_f, math.sin(rad_h) * R * ry_f),
+                    2.8,
+                    2.8,
+                )
+                p.restore()
+
+        name = self._assistant_name or ""
+        if name:
+            fsz = max(8, int(r * 0.072))
+            font = QFont(FONT_MONO, fsz, QFont.Weight.Bold)
+            font.setLetterSpacing(
+                QFont.SpacingType.AbsoluteSpacing, max(2.2, r * 0.032)
+            )
+            p.setFont(font)
+            p.setPen(QPen(_rgba(qcol(C.TEXT), 145 if self.muted else 235), 1))
+            p.drawText(
+                QRectF(cx - r, cy_orb + R * 1.38, 2 * r, fsz * 2),
+                Qt.AlignmentFlag.AlignCenter,
+                name,
+            )
+        p.setBrush(Qt.BrushStyle.NoBrush)
+
     def set_hud_style(self, style: str) -> None:
         normalized = str(style or "").strip().lower()
-        if normalized not in ("core", "orbital", "face"):
-            normalized = "orbital"
+        if normalized not in ("helix", "orbital", "core", "face"):
+            normalized = "helix"
         self.hud_style = normalized
         self.update()
 
@@ -1208,8 +1462,10 @@ class HudCanvas(QWidget):
             _r = min(W * 0.46, _band_h / 2.0)
             if self.hud_style == "core":
                 self._paint_core(p, cx, _band_t + _band_h / 2.0, _r, W, _band_h)
-            else:
+            elif self.hud_style == "orbital":
                 self._paint_orb3d(p, cx, _band_t + _band_h / 2.0, _r, W, _band_h)
+            else:
+                self._paint_helix(p, cx, _band_t + _band_h / 2.0, _r, W, _band_h)
 
         # Compact status chip: draw its indicator instead of relying on emoji
         # glyphs, which rendered as stray characters on some Windows fonts.
@@ -11368,7 +11624,11 @@ class MainWindow(QMainWindow):
         style_row = QHBoxLayout()
         style_row.setSpacing(6)
         self._showcase_style_buttons = {}
-        for style_key, label in (("orbital", "Orbital"), ("core", "Reactor Core")):
+        for style_key, label in (
+            ("helix", "Helix Core"),
+            ("orbital", "Orbital"),
+            ("core", "Reactor Core"),
+        ):
             btn = QPushButton(self._tr(label))
             btn.setObjectName(f"showcase_style_{style_key}")
             btn.setCheckable(True)
@@ -11479,13 +11739,21 @@ class MainWindow(QMainWindow):
         self._sync_showcase_popover_state()
 
     def _set_hud_style(self, style: str) -> None:
-        from memory.config_manager import save_hud_style
+        from memory.config_manager import HUD_STYLES, save_hud_style
 
-        normalized = "core" if str(style or "").strip().lower() == "core" else "orbital"
+        s = str(style or "").strip().lower()
+        normalized = s if s in HUD_STYLES else "helix"
         save_hud_style(normalized)
         hud = getattr(self, "_hud", None)
         if hud is not None:
             hud.set_hud_style(normalized)
+        combo = getattr(self, "_appearance_hud_style_combo", None)
+        if combo is not None:
+            idx = combo.findData(normalized)
+            if idx >= 0 and combo.currentIndex() != idx:
+                combo.blockSignals(True)
+                combo.setCurrentIndex(idx)
+                combo.blockSignals(False)
         self._sync_showcase_popover_state()
 
     def _update_adaptive_chrome(self) -> None:
@@ -13799,12 +14067,45 @@ class MainWindow(QMainWindow):
         panel.on_opacity_preview = self._preview_ui_opacity
         panel.saved.connect(self._apply_appearance_settings)
 
+        from memory.config_manager import get_hud_style
+
+        style_host = QWidget()
+        style_lay = QHBoxLayout(style_host)
+        style_lay.setContentsMargins(0, 0, 0, 0)
+        style_lay.setSpacing(10)
+        style_lbl = QLabel(self._tr("Style"))
+        style_lbl.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
+        style_combo = QComboBox()
+        style_combo.setObjectName("hud_style_combo")
+        style_combo.setStyleSheet(_combo_qss())
+        for key, label in (
+            ("helix", "Helix Core"),
+            ("orbital", "Orbital (Classic)"),
+            ("core", "Reactor Core"),
+        ):
+            style_combo.addItem(self._tr(label), key)
+        current_style = getattr(getattr(self, "_hud", None), "hud_style", None) or get_hud_style()
+        idx = style_combo.findData(current_style)
+        if idx >= 0:
+            style_combo.setCurrentIndex(idx)
+        style_combo.currentIndexChanged.connect(
+            lambda _i, cb=style_combo: self._set_hud_style(str(cb.currentData() or "helix"))
+        )
+        self._appearance_hud_style_combo = style_combo
+        style_lay.addWidget(style_lbl)
+        style_lay.addWidget(style_combo, 1)
+
         return self._embed_settings_panels(
             (
                 "Personalization",
                 "Set the JARVIS accent and window opacity. Identity and voice live in their own settings category.",
                 panel,
-            )
+            ),
+            (
+                "HUD centrepiece",
+                "Choose the visual style for the JARVIS centrepiece orb.",
+                style_host,
+            ),
         )
 
     def _connected_apps_changed(self) -> None:

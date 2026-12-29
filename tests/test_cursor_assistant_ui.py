@@ -149,21 +149,38 @@ class CursorAssistantUiTests(unittest.TestCase):
         self.assertEqual(chart._samples[-1], (34.0, 66.0))
 
     def test_hud_restores_original_orbital_renderer(self):
-        # hud_style selects between the Reactor Core ("core") and 3D Orbital
-        # ("orbital") centrepieces, and both keep hit targets updated for hover
-        # and double-click-to-mute.
-        with patch.object(config_manager, "get_hud_style", return_value="orbital"):
+        # hud_style selects between Helix Core ("helix", default), 3D Orbital
+        # ("orbital", classic), and Reactor Core ("core"), keeping hit targets
+        # updated for hover and double-click-to-mute in every mode.
+        with patch.object(config_manager, "get_hud_style", return_value="helix"):
             canvas = HudCanvas("", "JARVIS")
         try:
             canvas.resize(320, 320)
             image = QImage(320, 320, QImage.Format.Format_ARGB32)
             image.fill(Qt.GlobalColor.transparent)
             with (
+                patch.object(canvas, "_paint_helix", wraps=canvas._paint_helix) as helix,
+                patch.object(canvas, "_paint_core", wraps=canvas._paint_core) as core,
+                patch.object(canvas, "_paint_orb3d", wraps=canvas._paint_orb3d) as orbital,
+            ):
+                canvas.render(image)
+                helix.assert_called_once()
+                orbital.assert_not_called()
+                core.assert_not_called()
+                self.assertIsNotNone(canvas._orb_hit_center)
+                self.assertGreater(canvas._orb_hit_radius, 0)
+
+            canvas._orb_hit_center = None
+            canvas._orb_hit_radius = 0.0
+            canvas.set_hud_style("orbital")
+            with (
+                patch.object(canvas, "_paint_helix", wraps=canvas._paint_helix) as helix,
                 patch.object(canvas, "_paint_core", wraps=canvas._paint_core) as core,
                 patch.object(canvas, "_paint_orb3d", wraps=canvas._paint_orb3d) as orbital,
             ):
                 canvas.render(image)
                 orbital.assert_called_once()
+                helix.assert_not_called()
                 core.assert_not_called()
                 self.assertIsNotNone(canvas._orb_hit_center)
                 self.assertGreater(canvas._orb_hit_radius, 0)
@@ -172,11 +189,13 @@ class CursorAssistantUiTests(unittest.TestCase):
             canvas._orb_hit_radius = 0.0
             canvas.set_hud_style("core")
             with (
+                patch.object(canvas, "_paint_helix", wraps=canvas._paint_helix) as helix,
                 patch.object(canvas, "_paint_core", wraps=canvas._paint_core) as core,
                 patch.object(canvas, "_paint_orb3d", wraps=canvas._paint_orb3d) as orbital,
             ):
                 canvas.render(image)
                 core.assert_called_once()
+                helix.assert_not_called()
                 orbital.assert_not_called()
                 self.assertIsNotNone(canvas._orb_hit_center)
                 self.assertGreater(canvas._orb_hit_radius, 0)

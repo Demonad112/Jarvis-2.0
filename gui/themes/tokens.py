@@ -88,14 +88,14 @@ if THEME_MODE not in {"dark", "light"}:
 # Custom Colour tints the canvas and every surface. Black/White presets
 # switch to a separate neutral palette with monochrome foregrounds.
 _DARK_SURFACES = {
-    # Near-black blue surfaces keep the HUD depth while remaining hue-tintable.
-    # The DEFAULT cyan uses these neutral bases; custom accents tint each level.
-    "BG": "#05090d",
-    "PANEL": "#081018",
-    "PANEL2": "#0c1a28",
-    "PANEL3": "#102235",
-    "DARK": "#05090d",
-    "BAR_BG": "#05090d",
+    # Deep midnight-blue Helix Containment surfaces keep the HUD crisp while
+    # remaining hue-tintable and giving each token a unique hex for live switching.
+    "BG": "#02060c",
+    "PANEL": "#050d18",
+    "PANEL2": "#0a1729",
+    "PANEL3": "#11233d",
+    "DARK": "#010408",
+    "BAR_BG": "#040a14",
 }
 _LIGHT_SURFACES = {
     "BG": "#f8fafc",
@@ -106,17 +106,17 @@ _LIGHT_SURFACES = {
     "BAR_BG": "#f8fafc",
 }
 _DARK_ACCENT_BASE = {
-    "BORDER": "#0d3347",
-    "BORDER_B": "#1a5c7a",
-    "BORDER_A": "#0f4060",
-    "BORDER_H": "#2e7893",
+    "BORDER": "#163054",
+    "BORDER_B": "#295796",
+    "BORDER_A": "#1f4273",
+    "BORDER_H": "#3e7bd1",
     "PRI": DEFAULT_UI_COLOR,
-    "PRI_DIM": "#007a99",
-    "PRI_GHO": "#001f2e",
-    "TEXT": "#8ffcff",
-    "TEXT_DIM": "#3a8a9a",
-    "TEXT_MED": "#5ab8cc",
-    "WHITE": "#d8f8ff",
+    "PRI_DIM": "#1a759c",
+    "PRI_GHO": "#092338",
+    "TEXT": "#edf7ff",
+    "TEXT_DIM": "#7296b8",
+    "TEXT_MED": "#9abbd9",
+    "WHITE": "#ffffff",
 }
 _LIGHT_ACCENT_BASE = {
     "BORDER": "#d8dee5",
