@@ -776,6 +776,8 @@
     "Forget this for good?": "Забыть это навсегда?",
     "Days to keep conversations": "Сколько дней хранить разговоры",
     "Nothing is saved yet.": "Пока ничего не запомнено.",
+    "Load all plugins at the start": "Загружать все плагины при запуске",
+    "JARVIS then takes longer to start. Switched off, a plugin is loaded when it is first needed, and the others a minute after the start. Applies after a restart.": "Тогда JARVIS запускается дольше. Если выключено, плагин загружается, когда впервые понадобится, а остальные — через минуту после запуска. Подействует после перезапуска.",
     "Short list of tools (trial)": "Короткий список инструментов (проба)",
     "The model gets only the everyday tools at first and looks for the others when it needs them. This uses fewer tokens, but the model may miss a tool. Applies after a restart.": "Модель сначала получает только повседневные инструменты, а остальные ищет, когда они нужны. Так расходуется меньше токенов, но модель может не найти нужный инструмент. Подействует после перезапуска.",
     "Use plugins": "Использовать плагины",

@@ -776,6 +776,8 @@
     "Forget this for good?": "Forget this for good?",
     "Days to keep conversations": "Days to keep conversations",
     "Nothing is saved yet.": "Nothing is saved yet.",
+    "Load all plugins at the start": "Load all plugins at the start",
+    "JARVIS then takes longer to start. Switched off, a plugin is loaded when it is first needed, and the others a minute after the start. Applies after a restart.": "JARVIS then takes longer to start. Switched off, a plugin is loaded when it is first needed, and the others a minute after the start. Applies after a restart.",
     "Short list of tools (trial)": "Short list of tools (trial)",
     "The model gets only the everyday tools at first and looks for the others when it needs them. This uses fewer tokens, but the model may miss a tool. Applies after a restart.": "The model gets only the everyday tools at first and looks for the others when it needs them. This uses fewer tokens, but the model may miss a tool. Applies after a restart.",
     "Use plugins": "Use plugins",

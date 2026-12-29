@@ -200,7 +200,10 @@ from memory.config_manager import (
     get_plugins_system_enabled,
 )
 from core.plugin_runtime import safe_discover_plugins, DisabledPluginRegistry
-from memory.config_manager import get_plugins_subsystem_enabled
+from memory.config_manager import (
+    get_plugins_load_at_start,
+    get_plugins_subsystem_enabled,
+)
 from memory.config_manager import get_tool_search_enabled
 from memory.translations import translate
 from jarvis_core.own import OWN as OWN_SETTINGS
@@ -947,6 +950,9 @@ class JarvisLive:
                 core_tool_names=_core_names,
                 logger=lambda msg: print(f"[Plugins] {msg}"),
                 notify=lambda msg: self.ui.write_log(f"SYS: {msg}"),
+                descriptions=None
+                if get_plugins_load_at_start()
+                else PATHS.cache_dir / "plugin_descriptions.json",
             )
         else:
             self._plugin_registry = DisabledPluginRegistry(

@@ -1341,6 +1341,13 @@ class Settings:
                         "Applies after a restart.",
                     ),
                     _toggle(
+                        "plugins_load_at_start",
+                        "Load all plugins at the start",
+                        c.get_plugins_load_at_start(),
+                        c.save_plugins_load_at_start,
+                        "JARVIS then takes longer to start. Switched off, a plugin is loaded when it is first needed, and the others a minute after the start. Applies after a restart.",
+                    ),
+                    _toggle(
                         "tool_search",
                         "Short list of tools (trial)",
                         c.get_tool_search_enabled(),

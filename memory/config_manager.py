@@ -1452,6 +1452,15 @@ def save_plugins_subsystem_enabled(enabled: bool) -> None:
     _patch_config(plugins_subsystem_enabled=bool(enabled))
 
 
+def get_plugins_load_at_start() -> bool:
+    """Load every plugin at the start, not when it is first used."""
+    return load_api_keys().get("plugins_load_at_start", False) is True
+
+
+def save_plugins_load_at_start(enabled: bool) -> None:
+    _patch_config(plugins_load_at_start=bool(enabled))
+
+
 def get_tool_search_enabled() -> bool:
     """Send only the everyday tools and let the model find the others. Off until
     it has been tried with the real model (core/tool_search)."""
