@@ -663,13 +663,14 @@ class TaskEngine:
             if result is None:
                 result = ""
         except Exception as exc:
+            problem = f"{type(exc).__name__}: {exc}"[:1000]
             self.store.mutate(
                 tid,
                 lambda current: current.setdefault("tool_ledger", {})
                 .get(operation_id, {})
                 .update(
                     status="uncertain",
-                    error=f"{type(exc).__name__}: {exc}"[:1000],
+                    error=problem,
                     finished_at=self._clock(),
                 ),
             )

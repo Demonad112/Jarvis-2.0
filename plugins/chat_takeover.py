@@ -89,7 +89,6 @@ PLUGIN = {
 # fallback if main.py isn't loaded (tests) — inside the app the model name is
 # read live from main.LIVE_MODEL, so upgrading main.py upgrades this plugin too
 _LIVE_MODEL = "models/gemini-2.5-flash-native-audio-preview-12-2025"
-_REST_MODEL = "gemini-2.5-flash"  # fallback engine only
 _POLL_SECONDS = 10  # how often the screen is checked
 _DEFAULT_MINUTES = 10  # auto-stop safety limit
 _PIXEL_DELTA = 15  # per-pixel difference that counts as "changed"
@@ -363,8 +362,9 @@ class _RestEngine:
         self._instruction = user_instruction
 
     def check(self, jpg: bytes, recent: list) -> str:
-        from google import genai
         from google.genai import types as gtypes
+
+        from core import gemini
 
         prompt = (
             "You are an AI that has temporarily taken over the USER's side of "
@@ -397,15 +397,14 @@ class _RestEngine:
             "punctuation (no commas, no trailing period); no signatures, no "
             "AI mentions — else null."
         )
-        client = genai.Client(api_key=self._api_key)
-        resp = client.models.generate_content(
-            model=_REST_MODEL,
-            contents=[gtypes.Part.from_bytes(data=jpg, mime_type="image/jpeg"), prompt],
+        data = gemini.as_json(
+            [gtypes.Part.from_bytes(data=jpg, mime_type="image/jpeg"), prompt],
+            tier=gemini.VISION_FAST,
+            timeout_ms=30_000,
+            key=self._api_key,
         )
-        text = (resp.text or "").strip()
-        if "{" in text and "}" in text:
-            text = text[text.find("{") : text.rfind("}") + 1]
-        data = json.loads(text)
+        if not isinstance(data, dict):
+            raise RuntimeError("no model could read the screenshot")
         if not data.get("chat_visible"):
             return "NOSCREEN"
         reply = (data.get("reply") or "").strip()

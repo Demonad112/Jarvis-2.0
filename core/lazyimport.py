@@ -125,7 +125,12 @@ class LazyModule:
     def _resolve(self) -> Any:
         module = object.__getattribute__(self, "_module")
         if module is None:
-            module = importlib.import_module(object.__getattribute__(self, "_name"))
+            name = object.__getattribute__(self, "_name")
+            try:
+                module = importlib.import_module(name)
+            except SystemExit as exc:
+                # pyautogui ends the whole program when Linux has no tkinter.
+                raise ImportError(f"{name} cannot be used here: {exc}") from exc
             object.__setattr__(self, "_module", module)
         configure = object.__getattribute__(self, "_configure")
         if configure is not None:

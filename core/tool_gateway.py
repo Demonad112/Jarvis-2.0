@@ -251,6 +251,11 @@ class ToolGateway:
             result = tool.run(args)
             extra["status"] = _status(result)
             return result
+        except SystemExit as error:
+            # A library that gives up with sys.exit() (pyautogui on Linux without
+            # tkinter) ends the tool, never JARVIS.
+            event, extra = "failed", {"error": type(error).__name__}
+            raise RuntimeError(f"{tool.name} could not run: {error}") from error
         except BaseException as error:
             event, extra = "failed", {"error": type(error).__name__}
             raise

@@ -873,12 +873,23 @@ def as_json(
     raw = text(contents, tier=tier, config=config, timeout_ms=timeout_ms, key=key)
     if not raw:
         return default
-    if "{" in raw and "}" in raw:
-        raw = raw[raw.find("{") : raw.rfind("}") + 1]
-    elif "[" in raw and "]" in raw:
-        raw = raw[raw.find("[") : raw.rfind("]") + 1]
-    try:
-        return json.loads(raw)
-    except Exception as e:
-        print(f"[Gemini] reply was not JSON ({type(e).__name__})")
-        return default
+    # The whole value starts at the first bracket of either kind. Looking for an
+    # object first cut a list of objects down to "{...}, {...}", which is not JSON.
+    pairs = [("{", "}"), ("[", "]")]
+    pairs.sort(key=lambda pair: raw.find(pair[0]) if pair[0] in raw else len(raw))
+    problem = None
+    for opening, closing in pairs:
+        start, end = raw.find(opening), raw.rfind(closing)
+        if start < 0 or end < start:
+            continue
+        try:
+            return json.loads(raw[start : end + 1])
+        except ValueError as e:
+            problem = problem or e
+    if problem is None:
+        try:
+            return json.loads(raw)
+        except ValueError as e:
+            problem = e
+    print(f"[Gemini] reply was not JSON ({type(problem).__name__})")
+    return default
