@@ -65,10 +65,10 @@ class ConnectedAppsCoreTests(unittest.TestCase):
         captured = {}
         with patch(
             "core.confirm.request",
-            side_effect=lambda **kw: captured.update(kw) or "pending",
+            side_effect=lambda **kw: captured.update(kw) or "[CONFIRMATION_PENDING]",
         ):
             result = self.agent.start("test-app", "create a page")
-        self.assertEqual(result, "pending")
+        self.assertEqual(result, "[CONFIRMATION_PENDING]")
         self.assertFalse(adapter.started.is_set())
         self.assertEqual(captured["action"], "connected_apps.test-app")
         self.assertIn("create a page", captured["detail"])

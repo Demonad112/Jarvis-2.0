@@ -23,7 +23,8 @@ A tool this file does not know (a plugin the user installed) is HIGH.
 Some shipped tools ask by themselves, with better wording than this file could
 give them: code_helper, gmail_control, printer_control (stop, home),
 whatsapp_call, whatsapp_guard,
-connected_apps (execute), window_control, screen_agent (each step), and
+connected_apps (execute), window_control, screen_agent (each step),
+file_controller (overwriting a large file), core/undo, and
 computer_settings for restart, shutdown and Wi-Fi. They run at once here so the
 user is not asked twice; core/confirm applies the same rules to their questions.
 """
@@ -270,7 +271,7 @@ PRESSES: dict[str, tuple[str, ...]] = {
 # most that they do with it. What the other tool needs, these need as well, and
 # a question about them covers it.
 USES: dict[str, dict[str, dict]] = {
-    "flight_finder": {"browser_control": {"action": "go_to"}},
+    "flight_finder": {"browser_control": {"action": ("go_to", "get_text")}},
 }
 # Tools whose answer holds nothing that someone else may have written. After any
 # other tool, what the person allowed for the session asks again (core/trust).
@@ -774,6 +775,18 @@ def _spoken(label: str) -> str:
     return label.replace(".", ": ").replace("_", " ")
 
 
+def _shuts_down_after(args: Mapping, action: str) -> bool:
+    """Read as plugins/game_updater reads it: the argument, else the setting."""
+    wanted = args.get("shutdown_when_done")
+    if wanted is None:
+        if action not in ("install", "update"):
+            return False
+        from plugins.game_updater import _setting_bool
+
+        return _setting_bool("shutdown_when_done", False)
+    return str(wanted).lower() in ("true", "1", "yes")
+
+
 def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Decision:
     """Decide one tool call. ``external``: the tool is a user-installed plugin,
     so a shipped tool's rule must not apply to it even if the names match."""
@@ -826,11 +839,7 @@ def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Deci
             return Decision(ALLOW)
         title, detail = _chat_takeover_question(args)
         return Decision(ASK, title=title, detail=detail, risk=Risk.HIGH, action=label)
-    if name == "game_updater" and str(args.get("shutdown_when_done")).lower() in (
-        "true",
-        "1",
-        "yes",
-    ):
+    if name == "game_updater" and _shuts_down_after(args, action):
         return Decision(
             ASK,
             title=t("Update games and then shut down?"),
@@ -843,8 +852,12 @@ def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Deci
             privilege="shutdown",
         )
     if risk is None:
-        for other, most in USES.get(name, {}).items():
-            needed = evaluate(other, most)
+        for other, used in (
+            (other, {"action": one})
+            for other, most in USES.get(name, {}).items()
+            for one in most["action"]
+        ):
+            needed = evaluate(other, used)
             if needed.outcome == DENY:
                 return needed
             if needed.outcome == ASK:

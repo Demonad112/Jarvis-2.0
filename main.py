@@ -2148,7 +2148,8 @@ class JarvisLive:
     def _tell_approved_result(self, name: str, result) -> None:
         """The model asked before the approval and got only "pending", so it has
         to be told what came of it."""
-        if name in tool_policy.COMPUTER_TOOLS:
+        failed = str(result).startswith(("Action cancelled:", f"Tool '{name}' failed"))
+        if name in tool_policy.COMPUTER_TOOLS and not failed:
             return  # visible on the screen itself
         self.speak(
             f"[APPROVED TOOL RESULT: {name}] The user approved this call. Tell "
@@ -2887,6 +2888,8 @@ class JarvisLive:
                                 if not in_buf:
                                     self._stopped = False
                                     trust.begin_request()
+                                    if self._phone_active:
+                                        trust.note_outside()
                                 in_buf.append(txt)
                                 self._heard = " ".join(in_buf)
                                 if not self._stopped and stop.asked_for(
@@ -3620,6 +3623,8 @@ class JarvisLive:
                     # has no desktop WAKE button — so it wakes JARVIS if asleep.
                     if self._wake_enabled and not self._awake:
                         self.wake(reason="remote command")
+                    # A phone's words: nothing allowed at the desk covers them.
+                    trust.note_outside()
                     await self.session.send_client_content(
                         turns={"role": "user", "parts": [{"text": text}]},
                         turn_complete=True,

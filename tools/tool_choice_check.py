@@ -22,6 +22,7 @@ from tools.tool_requests import REQUESTS
 
 _TIMEOUT_MS = 30_000
 _STEPS = 4  # calls of a model for one sentence with the short list
+_WAITS = (20, 40, 60)  # seconds, after the rate limit was reached
 
 
 def choose(ask, said: str, search: ToolSearch | None) -> str:
@@ -71,9 +72,17 @@ def _asker(client, model: str, prompt: str, tools: list):
                 )
             role = "model" if kind == "call" else "user"
             turns.append(types.Content(role=role, parts=[part]))
-        reply = client.models.generate_content(
-            model=model, contents=turns, config=config
-        )
+        for wait in (*_WAITS, None):
+            try:
+                reply = client.models.generate_content(
+                    model=model, contents=turns, config=config
+                )
+                break
+            except Exception as error:
+                # A free key allows a few requests a minute.
+                if wait is None or getattr(error, "code", None) != 429:
+                    raise
+                time.sleep(wait)
         for candidate in reply.candidates or ():
             for part in (candidate.content and candidate.content.parts) or ():
                 if part.function_call:
@@ -98,7 +107,7 @@ def main_() -> int:
     from tools.tool_list_size import declarations
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", default="gemini-2.5-flash")
+    parser.add_argument("--model", default="gemini-3.5-flash-lite")
     parser.add_argument("--only", type=int, default=len(REQUESTS))
     asked = parser.parse_args()
     if not gemini.api_key():

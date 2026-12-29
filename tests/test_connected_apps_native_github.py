@@ -253,10 +253,10 @@ def test_native_github_tools_use_confirmation_for_write(monkeypatch):
     # connection-level setting is the explicit opt-in for trusted automation.
     with patch(
         "core.confirm.request",
-        side_effect=lambda **kw: captured.update(kw) or "pending",
+        side_effect=lambda **kw: captured.update(kw) or "[CONFIRMATION_PENDING]",
     ):
         result = agent.execute("c1", "github_get_profile", {}, read_only=True)
-    assert result == "pending"
+    assert result == "[CONFIRMATION_PENDING]"
     assert captured["action"] == "connected_apps.github_get_profile"
 
     store.rows["c1"]["metadata"]["auto_approve_read_only"] = True
@@ -267,12 +267,12 @@ def test_native_github_tools_use_confirmation_for_write(monkeypatch):
     captured = {}
     with patch(
         "core.confirm.request",
-        side_effect=lambda **kw: captured.update(kw) or "pending",
+        side_effect=lambda **kw: captured.update(kw) or "[CONFIRMATION_PENDING]",
     ):
         result = agent.execute(
             "c1", "github_create_issue", {"repository": "owner/repo", "title": "Test"}
         )
-    assert result == "pending"
+    assert result == "[CONFIRMATION_PENDING]"
     assert captured["action"] == "connected_apps.github_create_issue"
 
 

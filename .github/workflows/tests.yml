@@ -3,6 +3,7 @@ run-name: Tests / ${{ github.ref_name }} / ${{ github.event_name }}
 
 # A pull request runs this once, and release.yml runs it before every release.
 # A push to a branch does not: it would only repeat what its pull request does.
+# A pull request runs only the jobs whose code it changes; a release runs all.
 on:
   workflow_call:
     inputs:
@@ -26,8 +27,44 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Find what changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      python: ${{ steps.find.outputs.python }}
+      qt: ${{ steps.find.outputs.qt }}
+      rust: ${{ steps.find.outputs.rust }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Compare with the base of the pull request
+        id: find
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.sha }}
+        run: |
+          # Without a pull request (a release, or started by hand) all of it runs.
+          if [ -z "$BASE" ]; then
+            printf 'python=true\nqt=true\nrust=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only "$BASE" "$HEAD")
+          echo "$files"
+          any() { echo "$files" | grep -qE "$1" && echo true || echo false; }
+          # docs/plugins.md is compared with the code by a test.
+          echo "python=$(any '\.(py|pyw|json|txt|toml|spec|yml|svg)$|^(locales|assets|skills|config)/|^docs/plugins\.md$')" >> "$GITHUB_OUTPUT"
+          echo "qt=$(any '^(gui|core/qt)/|^ui\.py$|^tests/test_qt|^requirements\.txt$|^\.github/workflows/tests\.yml$')" >> "$GITHUB_OUTPUT"
+          echo "rust=$(any '^(desktop|core/ipc)/|^\.github/workflows/tests\.yml$')" >> "$GITHUB_OUTPUT"
+
   unit-tests:
     name: Unit tests / ${{ matrix.os }} / Python ${{ matrix.python-version }}
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -114,7 +151,8 @@ jobs:
 
   pyside6-compatibility:
     name: PySide6 compatibility / Ubuntu / Python 3.14
-    if: inputs.macos != 'only'
+    needs: changes
+    if: inputs.macos != 'only' && needs.changes.outputs.qt == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -146,6 +184,8 @@ jobs:
 
   desktop-client:
     name: Rust client / ${{ matrix.os }}
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:

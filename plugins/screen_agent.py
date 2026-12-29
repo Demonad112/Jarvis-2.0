@@ -575,6 +575,9 @@ def _await_approval(
             args={"step": description},
         )
     try:
+        if chat is None and not event.is_set():
+            if not asked.startswith("[CONFIRMATION_PENDING]"):
+                return False
         if not event.is_set():
             _panel(player, f"   ⏸️  waiting for you — {description}")
             _say(
