@@ -185,6 +185,8 @@ Telegram Remote is a plugin that answers only to chats on your list. Protect the
 
 ## When something does not work
 
+If JARVIS stops answering, the window says so after 20 seconds and after 40 starts it again with the same chat ("I was stuck and started again"). A tool that was running is reported as unknown and not repeated.
+
 | What you see | What helps |
 |---|---|
 | Windows warns about the installer | It is not signed yet. **More info → Run anyway**, if you downloaded it from the [releases of this project](https://github.com/Demonad112/Jarvis-2.0/releases) |

@@ -29,6 +29,7 @@ class ConsoleUi:
         ready: Callable[[], bool],
         *,
         assistant_name: str = "JARVIS",
+        chat: str = "",  # reopen this one instead of starting a new one
     ) -> None:
         self._out = out
         self._ready = ready
@@ -39,7 +40,8 @@ class ConsoleUi:
             legacy_chat_path=chat_file.with_name("ui_chat.json"),
             legacy_history_path=chat_file.with_name("ui_history.json"),
         )
-        self.active_chat_id = self._chats.start_new_chat()["id"]
+        reopened = chat and self._chats.set_active(chat)
+        self.active_chat_id = (reopened or self._chats.start_new_chat())["id"]
         self.current_file: str | None = None
         self.muted = False
         self.auth_locked = False

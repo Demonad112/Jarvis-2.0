@@ -1740,5 +1740,6 @@
     "Orbital (Classic)": "Орбита (классика)",
     "Choose the visual style for the JARVIS centrepiece orb.": "Выберите визуальный стиль центральной сферы JARVIS.",
     "Style": "Стиль"
-  }
+  },
+  "I had to start again. Whether {tools} finished is unknown; it was not done again.": "Мне пришлось перезапуститься. Неизвестно, завершилось ли: {tools}. Повторно это не выполнялось."
 }

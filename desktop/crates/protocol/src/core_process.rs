@@ -15,6 +15,14 @@ pub struct Launch {
     pub log: Option<File>,
 }
 
+/// Where the interface left off with a core that stopped, for the next one.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Resume {
+    pub chat: String,
+    pub muted: bool,
+    pub locked: bool,
+}
+
 pub struct CoreProcess {
     child: Child,
     // The core ends when this closes, also when the interface crashes.
@@ -25,6 +33,10 @@ pub struct CoreProcess {
 
 impl CoreProcess {
     pub fn start(launch: Launch) -> io::Result<CoreProcess> {
+        CoreProcess::start_resuming(launch, None)
+    }
+
+    pub fn start_resuming(launch: Launch, resume: Option<&Resume>) -> io::Result<CoreProcess> {
         let endpoint = format!("jarvis-{}", random_hex::<8>()?);
         let secret = random_hex::<32>()?;
         let (out, err) = match launch.log {
@@ -51,10 +63,18 @@ impl CoreProcess {
         // On stdin and not as an argument: arguments are visible to others.
         // The number lets the core recognise our window as its own.
         let pid = std::process::id();
-        writeln!(
-            stdin,
-            r#"{{"endpoint":"{endpoint}","secret":"{secret}","pid":{pid}}}"#
-        )?;
+        let mut invitation =
+            serde_json::json!({"endpoint": endpoint, "secret": secret, "pid": pid});
+        if let Some(Resume {
+            chat,
+            muted,
+            locked,
+        }) = resume
+        {
+            invitation["resume"] =
+                serde_json::json!({"chat": chat, "muted": muted, "locked": locked});
+        }
+        writeln!(stdin, "{invitation}")?;
         stdin.flush()?;
         Ok(CoreProcess {
             child,

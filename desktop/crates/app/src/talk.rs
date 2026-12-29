@@ -82,6 +82,17 @@ impl Talk {
     pub fn learn(&mut self, update: Update) {
         match update {
             Update::Starting => self.core = Core::Starting,
+            Update::Quiet(true) => {
+                self.body = Some(Body::Told(Word::NotAnswering, String::new()));
+            }
+            Update::Quiet(false) => {
+                if matches!(self.body, Some(Body::Told(Word::NotAnswering, _))) {
+                    self.body = None;
+                }
+            }
+            Update::StartedAgain => {
+                self.answered(Body::Told(Word::StartedAgain, String::new()));
+            }
             Update::Left => {}                        // the window closes
             Update::Version(_) | Update::Called => {} // see assistant.rs
             Update::Stopped(reason) => {
@@ -114,7 +125,12 @@ impl Talk {
                 configured,
                 ..
             } => {
-                if matches!(self.core, Core::Stopped(_)) {
+                if matches!(self.core, Core::Stopped(_))
+                    || matches!(
+                        self.body,
+                        Some(Body::Told(Word::NotAnswering | Word::Failed, _))
+                    )
+                {
                     self.body = None;
                 }
                 self.language = Language::from_code(&language);
@@ -153,7 +169,7 @@ impl Talk {
                 }
                 Role::Assistant => self.answered(Body::Answer(line.text)),
             },
-            Event::Said { .. } | Event::Level { .. } | Event::Closing {} => {}
+            Event::Said { .. } | Event::Level { .. } | Event::Closing {} | Event::Alive {} => {}
             Event::Notice { severity, text } => match severity {
                 Severity::Error => self.answered(Body::Problem(text)),
                 Severity::Warning => self.body = Some(Body::Problem(text)),
@@ -514,6 +530,25 @@ mod tests {
             Some(Body::Told(Word::AlreadyRunning, String::new()))
         );
         assert_eq!(talk.press().unwrap().0, Word::TryAgain);
+    }
+
+    #[test]
+    fn a_silent_core_is_told_and_so_is_the_new_start() {
+        let mut talk = running(State::Listening);
+        talk.learn(Update::Quiet(true));
+        assert_eq!(
+            talk.body,
+            Some(Body::Told(Word::NotAnswering, String::new()))
+        );
+        talk.learn(Update::Quiet(false));
+        assert_eq!(talk.body, None);
+        talk.learn(Update::Quiet(true));
+        talk.learn(Update::Starting);
+        talk.learn(Update::StartedAgain);
+        assert_eq!(
+            talk.body,
+            Some(Body::Told(Word::StartedAgain, String::new()))
+        );
     }
 
     #[test]

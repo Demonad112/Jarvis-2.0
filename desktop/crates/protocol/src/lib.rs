@@ -10,5 +10,5 @@ mod generated;
 mod transport;
 
 pub use client::{Client, Events, Received};
-pub use core_process::{CoreProcess, Launch};
+pub use core_process::{CoreProcess, Launch, Resume};
 pub use generated::*;
