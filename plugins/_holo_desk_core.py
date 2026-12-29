@@ -821,9 +821,9 @@ class WeatherPanel(Panel):
                     'Say which city: "show the weather in Paris on the holo desk"'
                 )
             }
-        from core import cloud
+        from core import weather_met
 
-        fc = cloud.forecast_days(city)
+        fc = weather_met.forecast_days(city)
         now_t = str(fc["now"].get("time") or "")
         hours = [h for h in fc["hourly"] if str(h.get("time") or "") >= now_t][:12]
         return {

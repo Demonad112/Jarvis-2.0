@@ -124,17 +124,6 @@ SHELF: dict[str, About] = {
         ("The printer and this computer have to be in the same network.",),
         ("ip",),
     ),
-    "cloud_agent": About(
-        "JARVIS on your server",
-        "Long work goes on there while this computer is off.",
-        "cloud",
-        "Do this in the cloud and tell me tomorrow",
-        CONNECTOR,
-        (
-            "You need a server of your own on which JARVIS runs. Put the pairing code it shows into the field below.",
-        ),
-        ("pair_code",),
-    ),
     # ── abilities ────────────────────────────────────────────────────────────
     "screen_agent": About(
         "Work on the screen",

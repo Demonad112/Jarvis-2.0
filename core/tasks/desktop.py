@@ -29,7 +29,7 @@ def _data_root() -> Path:
     so a shared folder would restart the user's real ones."""
     try:
         from core.runtime_paths import PATHS
-    except ImportError:  # the cloud body is deployed without profiles
+    except ImportError:
         return _BASE
     # An update replaces the folder of a packaged program.
     ours = PATHS.isolated or PATHS.mode != "source"
