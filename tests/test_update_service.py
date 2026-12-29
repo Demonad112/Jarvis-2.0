@@ -1,12 +1,15 @@
 """Tests for the stable release metadata and safe version comparisons."""
 
 import hashlib
+import re
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from core.update_service import (
+    GITHUB_REPOSITORY,
+    LATEST_RELEASE_API,
     ReleaseInfo,
     UpdateService,
     is_newer_version,
@@ -37,8 +40,23 @@ class UpdateServiceTests(unittest.TestCase):
         self.assertEqual(result.size_bytes, 100)
         self.assertEqual(result.notes, "Release notes")
         self.assertEqual(
-            result.url, "https://github.com/RustamovAkrom/JARVIS/releases/tag/v1.2.3"
+            result.url, "https://github.com/Demonad112/Jarvis-2.0/releases/tag/v1.2.3"
         )
+
+    def test_everything_looks_for_releases_in_the_same_repository(self):
+        """The window installs, the core asks and the build compares: one that
+        looks elsewhere offers people the program of somebody else."""
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual(
+            LATEST_RELEASE_API,
+            GITHUB_REPOSITORY.replace("github.com/", "api.github.com/repos/")
+            + "/releases/latest",
+        )
+        for path in ("desktop/crates/app/src/update.rs", "tools/build_release.py"):
+            with self.subTest(path=path):
+                text = (root / path).read_text("utf-8")
+                found = set(re.findall(r'"(https://github\.com/[^"]+)"', text))
+                self.assertEqual(found, {GITHUB_REPOSITORY})
 
     def test_rejects_prerelease_draft_and_non_semver(self):
         for payload in (

@@ -101,7 +101,7 @@ def keep_only_new(output: Path, channel: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=ROOT / "release")
-    parser.add_argument("--repo-url", default="https://github.com/RustamovAkrom/JARVIS")
+    parser.add_argument("--repo-url", default="https://github.com/Demonad112/Jarvis-2.0")
     parser.add_argument("--channel", default="stable")
     parser.add_argument("--version", help="instead of the one in pyproject.toml")
     parser.add_argument(

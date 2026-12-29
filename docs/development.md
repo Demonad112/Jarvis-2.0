@@ -9,8 +9,8 @@ Needs Python 3.12 or newer; 3.14 is recommended and used for the release.
 **Windows, PowerShell**
 
 ```powershell
-git clone https://github.com/RustamovAkrom/JARVIS.git
-cd JARVIS
+git clone https://github.com/Demonad112/Jarvis-2.0.git
+cd Jarvis-2.0
 py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe setup.py
 ```
@@ -18,8 +18,8 @@ py -3.14 -m venv .venv
 **macOS and Linux**
 
 ```bash
-git clone https://github.com/RustamovAkrom/JARVIS.git
-cd JARVIS
+git clone https://github.com/Demonad112/Jarvis-2.0.git
+cd Jarvis-2.0
 python3.14 -m venv .venv
 .venv/bin/python setup.py
 ```
