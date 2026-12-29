@@ -539,11 +539,26 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
     return True, "Reminder cancelled."
 
 
+def _keep_item(item_id: str, alarm: str, target_dt: datetime, message: str) -> None:
+    """The alarm belongs to an open item, which stays until the person acts."""
+    try:
+        from core import open_items
+
+        if item_id:
+            open_items.change(item_id, alarm=alarm)
+        else:
+            due = f"{target_dt:%Y-%m-%dT%H:%M}"
+            open_items.add(message, due, source="reminder", alarm=alarm)
+    except Exception as exc:
+        print(f"[Reminder] not kept as an open item: {type(exc).__name__}: {exc}")
+
+
 def reminder(
     parameters: dict,
     response=None,
     player=None,
     session_memory=None,
+    item_id: str = "",
 ) -> str:
 
     date_str = parameters.get("date", "").strip()
@@ -615,6 +630,8 @@ def reminder(
         tmp.replace(index)
     except Exception:
         pass
+
+    _keep_item(item_id, task_name, target_dt, safe_msg)
 
     if player:
         player.write_log(f"[Reminder] ✅ {date_str} {time_str} — {safe_msg[:40]}")

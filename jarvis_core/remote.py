@@ -168,9 +168,10 @@ class RemoteUi(ConsoleUi):
         return self._new
 
     def core_started(self) -> None:
-        from core import situation, trust
+        from core import cards, situation, trust
 
         trust.listen(lambda labels, _: self._gateway.emit(m.Trusted(labels=labels)))
+        cards.board().listen(lambda: self._gateway.emit(self._cards()))
         situation.watch_stage(self._show_stage)
         self._started = True
         if self._new:  # what the window was told is from before the setup
@@ -267,6 +268,16 @@ class RemoteUi(ConsoleUi):
                     message.page, message.id, message.act, message.text, message.when
                 )
 
+            case m.PressCard(id=card, button=button):
+                self._not_locked()
+                # A button may start a program, so not on this thread.
+                self._changes.submit(self._press_card, card, button)
+            case m.CloseCard(id=card):
+                from core import cards
+
+                self._not_locked()
+                cards.board().dismiss(card)
+
             case m.WorkOnCopied(act=act, text=text):
                 self._not_locked()
                 if not self._copied.work(act, text):
@@ -275,6 +286,35 @@ class RemoteUi(ConsoleUi):
             case m.GiveFiles(paths=paths, text=text):
                 self._not_locked()
                 self._take_files(paths, text)
+
+    def _press_card(self, card: str, button: int) -> None:
+        from core import cards
+
+        try:
+            if not self.auth_locked:
+                cards.board().press(card, button)
+        except Exception as exc:
+            print(f"[Cards] the button failed: {type(exc).__name__}: {exc}")
+
+    def _cards(self) -> m.CardsShown:
+        from core import cards
+        from memory.config_manager import get_ui_language
+
+        shown, count = (None, 0) if self.auth_locked else cards.board().view()
+        found = []
+        if shown:
+            id, card = shown
+            found.append(
+                m.CardInfo(
+                    id=id,
+                    title=card.title[:1000],
+                    lines=[line[:2000] for line in card.lines],
+                    buttons=[b.label[:200] for b in card.buttons[: cards.BUTTONS]],
+                    reason=card.reason[:1000],
+                    urgent=card.urgent,
+                )
+            )
+        return m.CardsShown(language=get_ui_language(), card=found, count=count)
 
     def _take_files(self, paths: list[str], text: str) -> None:
         """From now on "the file" is the first of these. The model is told where
@@ -592,7 +632,7 @@ class RemoteUi(ConsoleUi):
         )
 
     def greeting(self) -> list[m.Message]:
-        return [self._updates()]
+        return [self._updates(), self._cards()]
 
     @staticmethod
     def _updates(now: bool = False) -> m.UpdatesWanted:

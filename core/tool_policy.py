@@ -37,7 +37,7 @@ from dataclasses import dataclass
 
 from core.confirm import DESKTOP, Risk, clip, current_session, pending_title
 from core.i18n import t
-from core.trust import Scope
+from core.trust import Scope, read_outside
 from core.computer_permissions import (
     normalize_computer_action,
     required_permissions_for_action,
@@ -125,6 +125,7 @@ RULES: dict[str, Rule] = {
     "routines": _PLAIN,
     "presence": _PLAIN,
     "reminder": _PLAIN,
+    "open_items": _PLAIN,  # changes to it are in evaluate
     "video_player": _PLAIN,
     "weather_report": _PLAIN,
     "use_skill": _PLAIN,  # reads a text that the person has added
@@ -291,6 +292,7 @@ QUIET = frozenset(
         "find_tools",  # the same texts that the full list has from the start
         "manage_monitor",
         "open_app",
+        "open_items",  # only what the person said or confirmed
         "pomodoro",
         "presence",
         "reminder",
@@ -790,6 +792,39 @@ def _chat_takeover_question(args: Mapping) -> tuple[str, str]:
     )
 
 
+def _items_decision(action: str, args: Mapping) -> Decision:
+    """Nothing gets on the list, or off it, without the person."""
+    if action in ("", "list"):
+        return Decision(ALLOW)
+    if read_outside():
+        return Decision(
+            DENY,
+            "Not done: text from outside was read in this request, and it may "
+            "not change the open items. The person can ask again.",
+        )
+    titles = {
+        "add": t("Add to your open items?"),
+        "done": t("Mark this open item as done?"),
+        "drop": t("Drop this open item?"),
+    }
+    if action not in titles:
+        return Decision(ALLOW)
+    detail = clip(str(args.get("text") or ""), 300)
+    if action != "add":
+        from core import open_items
+
+        item = open_items.find(str(args.get("id") or "").strip())
+        detail = item["text"] if item else _clip(args.get("id"), 40)
+    due = _clip(args.get("due"), 20)
+    return Decision(
+        ASK,
+        title=titles[action],
+        detail=f"{detail}\n{t('Due: {when}', when=due)}" if due else detail,
+        risk=Risk.LOW,
+        action=f"open_items.{action}",
+    )
+
+
 def _spoken(label: str) -> str:
     return label.replace(".", ": ").replace("_", " ")
 
@@ -850,6 +885,9 @@ def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Deci
             f"Permission settings are unavailable ({type(exc).__name__}); "
             "the action was not performed.",
         )
+
+    if name == "open_items" and not external:
+        return _items_decision(action, args)
 
     risk = (rule.actions or {}).get(action, rule.risk)
     label = f"{name}.{action}" if action else name

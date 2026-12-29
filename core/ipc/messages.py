@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 15
+MINOR = 16
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -47,7 +47,7 @@ Playing = Literal["preparing", "playing", "paused", "finished"]
 LessonAct = Literal[
     "previous", "next", "pause", "resume", "repeat", "simpler", "deeper", "close"
 ]
-RecordPage = Literal["chats", "tasks", "reminders", "activity"]
+RecordPage = Literal["chats", "tasks", "items", "reminders", "activity"]
 WindowsAct = Literal["arrange", "close", "show", "tour"]
 CopiedAct = Literal["fix", "shorten", "translate", "explain", "reply"]
 GroupMark = Literal["none", "on", "off", "problem"]
@@ -246,6 +246,21 @@ class ActOnRecord(Message):
     act: Short
     text: Annotated[str, StringConstraints(max_length=20_000)]
     when: Short
+
+
+class PressCard(Message):
+    """A button of the card on the screen."""
+
+    type = "card.press"
+    id: Short
+    button: int
+
+
+class CloseCard(Message):
+    """The person closed the card without using it."""
+
+    type = "card.close"
+    id: Short
 
 
 class WorkOnCopied(Message):
@@ -760,6 +775,28 @@ class SetupKept(Message):
     text: Text
 
 
+class CardInfo(BaseModel):
+    """A card beside the drop. `buttons` are their names; a press sends back
+    only the card's id and the button's number."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    id: Short
+    title: Text
+    lines: list[Text]
+    buttons: list[Text]
+    reason: Text
+    urgent: bool
+
+
+class CardsShown(Message):
+    """The card to show, none to close it, and how many wait."""
+
+    type = "cards"
+    language: Short
+    card: list[CardInfo]  # one or none
+    count: int
+
+
 class Closing(Message):
     type = "closing"
 
@@ -786,6 +823,8 @@ COMMANDS: tuple[type[Message], ...] = (
     ActOnRecord,
     WorkOnCopied,
     GiveFiles,
+    PressCard,
+    CloseCard,
     OpenSetup,
     CheckModel,
     FinishSetup,
@@ -821,6 +860,7 @@ EVENTS: tuple[type[Message], ...] = (
     SetupShown,
     SetupChecked,
     SetupKept,
+    CardsShown,
     Closing,
 )
 

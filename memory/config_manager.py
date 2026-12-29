@@ -1150,6 +1150,14 @@ def save_brief_enabled(enabled: bool) -> None:
     _patch_config(morning_brief_enabled=bool(enabled))
 
 
+def get_cards_enabled() -> bool:
+    return load_api_keys().get("cards_enabled", True)
+
+
+def save_cards_enabled(enabled: bool) -> None:
+    _patch_config(cards_enabled=bool(enabled))
+
+
 # ── Audio devices ────────────────────────────────────────────────────────────
 # Stored as device NAMES, not sounddevice indices. Indices shift every time a
 # USB device is plugged in or removed, so a saved index silently starts pointing

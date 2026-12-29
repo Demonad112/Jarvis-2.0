@@ -163,7 +163,7 @@ from memory.memory_manager import (
 # Only tools that are tied to live-session state stay inline in this file
 # (screen_process, close_camera, save_memory, manage_monitor, shutdown_jarvis,
 # system_status).
-from core import outcome
+from core import cards, outcome
 from core.engine_choice import EngineChoice
 from core.live_session import LiveSession, Shutdown, find
 from core.lessons.voice import LiveVoice
@@ -609,14 +609,15 @@ TOOL_DECLARATIONS = [
             "wants to see or change a setting of the assistant itself, in any "
             "language. It changes nothing. Not for the system settings. With "
             "`page` it shows a list instead: earlier chats, background tasks, "
-            "reminders, or activity, which is what JARVIS did."
+            "reminders, items (the open promises), or activity, which is what "
+            "JARVIS did."
         ),
         "parameters": {
             "type": "OBJECT",
             "properties": {
                 "page": {
                     "type": "STRING",
-                    "enum": ["settings", "chats", "tasks", "reminders", "activity"],
+                    "enum": ["settings", "chats", "tasks", "items", "reminders", "activity"],
                 }
             },
         },
@@ -883,6 +884,7 @@ class JarvisLive:
         set_engine(self._routine_engine)
         self._tools = self._make_tool_gateway()
         self._supervisor = Supervisor(lambda line: self.ui.write_log(line))
+        cards.board().run_tool = self._run_card_tool
         self._monitors = Monitors(
             self,
             presence=self._presence,
@@ -2163,6 +2165,24 @@ class JarvisLive:
             )
         return ""
 
+    def _run_card_tool(self, name: str, args: dict) -> None:
+        """A button on a card that calls a tool: a request of the person."""
+        self._stopped = False
+
+        def run() -> None:
+            try:
+                told = cards.through_gate(
+                    self._tools,
+                    name,
+                    args,
+                    approved=lambda result: self._tell_approved_result(name, result),
+                )
+                self.ui.write_log(f"SYS: {name} · {told[:180]}")
+            except Exception as exc:
+                self.ui.write_log(f"ERR: {name} — {str(exc)[:120]}")
+
+        threading.Thread(target=run, daemon=True, name="card").start()
+
     def _tool_caller(self) -> Caller:
         session = confirm_gate.current_session()
         remote = session != confirm_gate.DESKTOP
@@ -2270,7 +2290,7 @@ class JarvisLive:
 
     def _tool_show_settings(self, args: dict) -> str:
         page = str(args.get("page") or "")
-        if page in ("chats", "tasks", "reminders", "activity"):
+        if page in ("chats", "tasks", "items", "reminders", "activity"):
             self.ui.show_records(page)
             return f"The window with the {page} is opening. The user acts there."
         self.ui.show_settings()

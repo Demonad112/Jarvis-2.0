@@ -255,6 +255,13 @@ class Settings:
                         "Enable the scheduled daily brief.",
                     ),
                     _toggle(
+                        "cards",
+                        "Cards",
+                        c.get_cards_enabled(),
+                        c.save_cards_enabled,
+                        "Small silent cards beside the orb when you pause.",
+                    ),
+                    _toggle(
                         "presence",
                         "Notice when you are away",
                         presence["enabled"],
