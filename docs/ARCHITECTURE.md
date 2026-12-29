@@ -73,6 +73,8 @@ The code that asks sets the risk. What is not stated counts as destructive.
 | Destructive | Deleting, overwriting, clearing the history | No | Yes |
 | Privileged | Shutting down, Wi-Fi, traffic capture | No | Yes |
 
+Tidying a folder (`actions/_tidy.py`) is asked every time, in the window, with the complete list of moves; it is the one change whose undo is kept on disk, as a journal written before each move.
+
 An approval covers one run. It is tied to the action, its arguments and the session that asked, and it expires after 90 seconds. Trust "until I lock or quit" can be given to one chat, plugin or connected tool for an hour at most, and never covers destructive or privileged actions. Web pages, files and other foreign text cannot give rights.
 
 ## Three kinds of extensions
