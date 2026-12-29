@@ -1779,9 +1779,12 @@
     "Reconnects": "Переподключения",
     "Spoke without being asked": "Заговорил без просьбы",
     "Time saved": "Сэкономленное время",
-    "On average {average} {unit}, at most {most} {unit}": "В среднем {average} {unit}, не больше {most} {unit}"
-  },
-    "Style": "Стиль"
+    "On average {average} {unit}, at most {most} {unit}": "В среднем {average} {unit}, не больше {most} {unit}",
+    "Read answers aloud": "Зачитывать ответы вслух",
+    "When I speak": "Когда я говорю",
+    "Always": "Всегда",
+    "Never": "Никогда",
+    "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken.": "Ответы на написанное звучат только при «Всегда». Уроки и напоминания всегда озвучиваются."
   },
   "I had to start again. Whether {tools} finished is unknown; it was not done again.": "Мне пришлось перезапуститься. Неизвестно, завершилось ли: {tools}. Повторно это не выполнялось."
 }

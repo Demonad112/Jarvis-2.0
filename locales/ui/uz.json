@@ -1779,9 +1779,12 @@
     "Reconnects": "Qayta ulanishlar",
     "Spoke without being asked": "Soʻralmasdan gapirdi",
     "Time saved": "Tejalgan vaqt",
-    "On average {average} {unit}, at most {most} {unit}": "Oʻrtacha {average} {unit}, koʻpi bilan {most} {unit}"
-  },
-    "Style": "Uslub"
+    "On average {average} {unit}, at most {most} {unit}": "Oʻrtacha {average} {unit}, koʻpi bilan {most} {unit}",
+    "Read answers aloud": "Javoblarni ovoz chiqarib oʻqish",
+    "When I speak": "Men gapirganda",
+    "Always": "Har doim",
+    "Never": "Hech qachon",
+    "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken.": "Yozilgan xabarlarga javob faqat «Har doim» tanlansa ovozli boʻladi. Darslar va eslatmalar doim ovoz chiqarib aytiladi."
   },
   "I had to start again. Whether {tools} finished is unknown; it was not done again.": "Qayta ishga tushishimga toʻgʻri keldi. {tools} tugagan-tugamagani nomaʼlum; u qayta bajarilmadi."
 }

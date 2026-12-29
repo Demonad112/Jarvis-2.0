@@ -755,6 +755,18 @@ class Settings:
                         translated=False,
                     ),
                     self._camera(),
+                    _choice(
+                        "read_answers",
+                        "Read answers aloud",
+                        c.get_read_answers(),
+                        (
+                            ("spoken", "When I speak"),
+                            ("always", "Always"),
+                            ("never", "Never"),
+                        ),
+                        c.save_read_answers,
+                        "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken.",
+                    ),
                 ),
             ),
             Group(

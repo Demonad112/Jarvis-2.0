@@ -342,6 +342,17 @@ class Said(Message):
     line: Line
 
 
+class Writing(Message):
+    """The answer so far, while it is being written. `said` replaces it; with
+    `done` there is no more of this turn, and nothing of it stays by itself."""
+
+    type = "answer.writing"
+    chat_id: Short
+    turn: int
+    text: Text
+    done: bool
+
+
 class ChatOpened(Message):
     type = "chat"
     chat_id: Short
@@ -803,6 +814,7 @@ EVENTS: tuple[type[Message], ...] = (
     Level,
     MutedChanged,
     Said,
+    Writing,
     ChatOpened,
     Notice,
     Content,

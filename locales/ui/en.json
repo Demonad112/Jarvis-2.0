@@ -1779,6 +1779,11 @@
     "Reconnects": "Reconnects",
     "Spoke without being asked": "Spoke without being asked",
     "Time saved": "Time saved",
-    "On average {average} {unit}, at most {most} {unit}": "On average {average} {unit}, at most {most} {unit}"
+    "On average {average} {unit}, at most {most} {unit}": "On average {average} {unit}, at most {most} {unit}",
+    "Read answers aloud": "Read answers aloud",
+    "When I speak": "When I speak",
+    "Always": "Always",
+    "Never": "Never",
+    "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken.": "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken."
   }
 }

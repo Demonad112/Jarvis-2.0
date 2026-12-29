@@ -21,7 +21,7 @@ import traceback
 from contextvars import ContextVar
 from typing import Any
 
-from core import secret_filter, tool_policy, tool_search, trust
+from core import answer, secret_filter, tool_policy, tool_search, trust
 
 HAND_OVER_AFTER = 8.0  # s a call may run before the model is told that it does
 # Speech recognition may report the end of a request after the call it led to.
@@ -50,6 +50,7 @@ class Job:
         self.fc, self.name, self.chat, self.after = fc, name, chat, after
         self.input = name in tool_policy.INPUT_TOOLS
         self.task: asyncio.Task
+        self.aloud = True  # whether the answer to its request is heard
         self.released = asyncio.Event()  # the next one in the lane may start
         self.started = self.handed_over = self.cancelled = False
         self.dropped = ""  # why nothing of it may be said or done any more
@@ -111,6 +112,7 @@ class ToolRunner:
             lane = name in tool_policy.INPUT_TOOLS
             job = Job(fc, name, self._host._live.open_chat_id, self._last.get(lane))
             self._last[lane] = job
+            job.aloud = self._host.answer_aloud()
             job.task = self._spawn(self._run(job))
             # Also when it is cancelled before it ever ran.
             job.task.add_done_callback(lambda _t, job=job: job.released.set())
@@ -229,7 +231,8 @@ class ToolRunner:
         for job in late:
             self._spawn(self._deliver(job))
         if sent:
-            await self._host._flush_pending_vision()
+            with answer.sending(batch.jobs[0].aloud if batch.jobs else True):
+                await self._host._flush_pending_vision()
 
     async def _send(self, batch: _Batch, responses: list) -> bool:
         session = batch.session
@@ -280,7 +283,8 @@ class ToolRunner:
                 talking = host._answering or host._live.awaiting_answer
                 if not talking or time.monotonic() >= patience:
                     try:
-                        await self._say(job, session, text)
+                        with answer.sending(job.aloud):
+                            await self._say(job, session, text)
                         return
                     except Exception as exc:
                         print(f"[JARVIS] Late result not sent: {type(exc).__name__}")

@@ -230,6 +230,15 @@
       }
     },
     {
+      "type": "answer.writing",
+      "payload": {
+        "chat_id": "Привет, o‘zbek",
+        "turn": 1,
+        "text": "Привет, o‘zbek",
+        "done": true
+      }
+    },
+    {
       "type": "chat",
       "payload": {
         "chat_id": "Привет, o‘zbek",

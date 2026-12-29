@@ -593,7 +593,10 @@ impl Assistant {
             self.asked = None;
         }
         if (&self.talk.body, &self.talk.question) != (&shown.0, &shown.1) {
-            self.scroll.set_offset(point(px(0.0), px(0.0)));
+            // Not while the same answer grows: it may be read from anywhere.
+            if !matches!(shown.0, Some(Body::Writing(_))) {
+                self.scroll.set_offset(point(px(0.0), px(0.0)));
+            }
             // An answer, a question or a failure must be seen.
             if self.talk.body.is_some() || self.talk.question.is_some() {
                 self.folded = false;
@@ -1259,12 +1262,15 @@ impl Assistant {
                 .text_color(colors.soft)
         };
         let mut read = Vec::new();
+        // Still growing: plain, and announced only when it is finished.
+        let writing = matches!(self.talk.body, Some(Body::Writing(_)));
         let content = match &self.talk.body {
             None => vec![],
             Some(Body::Answer(answer)) => {
                 read.push(answer.clone());
                 vec![div().w_full().stays_put().child(prose("prose", answer))]
             }
+            Some(Body::Writing(so_far)) => vec![text(so_far.clone())],
             Some(Body::Problem(problem)) => {
                 read.push(problem.clone());
                 vec![text(problem.clone()).text_color(colors.bad)]
@@ -1314,8 +1320,9 @@ impl Assistant {
                 body.child(
                     div()
                         .id("answer")
-                        .role(Role::Status)
-                        .aria_label(read.join("\n"))
+                        .when(!writing, |all| {
+                            all.role(Role::Status).aria_label(read.join("\n"))
+                        })
                         .flex()
                         .flex_col()
                         .gap_2()

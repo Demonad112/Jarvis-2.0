@@ -48,6 +48,8 @@ Its face shows what it is doing.
 
 Speak or type. Under **Settings → Voice & Audio** you can switch on a wake word (“Hey JARVIS”) or a key for push to talk. With **Send only speech** (on by default) silence and keyboard noise stay on your computer. Under **Settings → General** JARVIS can also open with a double clap, even while it is closed; [more about the clap](CLI.md#double-clap-listener-lifecycle).
 
+What you type is answered in writing only, and what you say is answered aloud; change this with **Settings → Voice & Audio → Read answers aloud**.
+
 ### Panels
 
 Ask to see something, and a window with live figures, a map or a text comes out of the drop. Move it, stretch it, pin it above the others. Say “arrange the windows” or “close all windows” when there are too many.

@@ -723,6 +723,15 @@ pub enum Event {
         chat_id: String,
         line: Line,
     },
+    /// The answer so far, while it is being written. `said` replaces it; with
+    /// `done` there is no more of this turn, and nothing of it stays by itself.
+    #[serde(rename = "answer.writing")]
+    Writing {
+        chat_id: String,
+        turn: i64,
+        text: String,
+        done: bool,
+    },
     #[serde(rename = "chat")]
     ChatOpened {
         chat_id: String,
