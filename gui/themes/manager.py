@@ -16,7 +16,7 @@ from typing import Callable, Iterable
 
 from PyQt6.QtCore import QEvent, QObject
 from PyQt6.QtGui import QColor, QPalette
-from PyQt6.QtWidgets import QApplication, QWidget
+from PyQt6.QtWidgets import QApplication, QToolTip, QWidget
 
 from gui.themes.tokens import (
     C,
@@ -220,6 +220,7 @@ class ThemeManager(QObject):
         for role, value in roles.items():
             palette.setColor(role, QColor(value))
         self._app.setPalette(palette)
+        QToolTip.setPalette(palette)  # does not follow the application's
 
     def apply(
         self,

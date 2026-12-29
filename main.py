@@ -968,6 +968,7 @@ class JarvisLive:
                 print(f"[JARVIS] ⚠ Push-to-talk unavailable: {e}")
         # UI control surface for the Wake Word settings section.
         self.ui.wake_get_state = self._wake_state  # () -> dict
+        self.ui.is_connected = lambda: self._live.current is not None
         self.ui.on_wake_toggle = self._ui_wake_toggle  # (enable: bool) -> str
         self.ui.on_wake_threshold_changed = self._set_wake_threshold
         self.ui.on_presence_settings_changed = self._apply_presence_settings

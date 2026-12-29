@@ -1,0 +1,176 @@
+"""Faults seen in the running Qt window, kept from coming back."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PyQt6.QtCore import QCoreApplication, Qt
+
+QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
+
+from PyQt6.QtGui import QPalette
+from PyQt6.QtWidgets import QApplication, QLabel, QToolTip
+
+import ui
+from gui.app import main_window as implementation
+from gui.panels.system_monitor.widgets import (
+    MetricGauge,
+    MetricTrendChart,
+    level_colour,
+)
+from gui.themes.manager import ThemeManager
+from gui.themes.tokens import C, _DARK_ACCENT_BASE, _DARK_SURFACES
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def window(app):
+    with (
+        patch.object(implementation, "_read_full_config", return_value={}),
+        patch("memory.config_manager.get_ui_language", return_value="en"),
+        patch.object(
+            implementation.MainWindow, "_detect_ui_language", return_value="en"
+        ),
+        patch.object(implementation, "HAVE_VIDEO", False),
+        patch.object(implementation, "_apply_windows_system_cursor"),
+        patch.object(implementation, "_restore_windows_system_cursors"),
+        patch.object(implementation.MainWindow, "_check_config", return_value=True),
+        patch.object(implementation.MainWindow, "_show_setup"),
+    ):
+        made = ui.MainWindow("")
+        yield made
+        made.close()
+        app.processEvents()
+
+
+def test_tinted_icons_fill_their_button_on_a_scaled_display():
+    # The scale is fixed when Qt starts, so this needs a process of its own.
+    code = """
+from PyQt6.QtCore import QCoreApplication, QSize, Qt
+QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
+from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import QApplication
+app = QApplication([])
+from gui.app.main_window import _tint_icon
+def reach(icon):
+    image = icon.pixmap(QSize(16, 16)).toImage()
+    return max(x for x in range(image.width()) for y in range(image.height())
+               if image.pixelColor(x, y).alpha() > 40)
+plain = QIcon("assets/icons/settings.svg")
+print("REACH", reach(plain), reach(_tint_icon(plain, "#00d4ff")))
+"""
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=ROOT,
+        env={**os.environ, "QT_SCALE_FACTOR": "2", "QT_QPA_PLATFORM": "offscreen"},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    line = next(
+        (row for row in done.stdout.splitlines() if row.startswith("REACH")), ""
+    )
+    assert line, done.stderr[-2000:]
+    plain, tinted = map(int, line.split()[1:])
+    assert plain > 16, "the display is scaled"
+    assert abs(plain - tinted) <= 1
+
+
+def test_the_update_panel_waits_for_settings(window):
+    assert window._update_panel.isHidden()
+    page = window._build_updates_settings_page()
+    assert not window._update_panel.isHidden()
+    page.deleteLater()
+
+
+def test_the_message_box_shares_its_row_with_nothing_wide(window):
+    assert window._access_status_button.parent() is not window._chat_composer
+
+
+def test_connection_label_follows_the_core():
+    label = QLabel()
+    window = SimpleNamespace(
+        is_connected=None,
+        _connection_shown=None,
+        _connection_lbl=label,
+        _tr=lambda text: text,
+    )
+    refresh = implementation.MainWindow._refresh_connection
+    refresh(window)
+    assert "Offline" in label.text() and C.ACC2 in label.styleSheet()
+    window.is_connected = lambda: True
+    refresh(window)
+    assert "Online" in label.text() and C.GREEN in label.styleSheet()
+    window.is_connected = lambda: False
+    refresh(window)
+    assert "Offline" in label.text()
+
+
+def _colours(widget) -> set[str]:
+    image = widget.grab().toImage()
+    return {
+        image.pixelColor(x, y).name()
+        for x in range(image.width())
+        for y in range(image.height())
+    }
+
+
+def test_a_missing_reading_is_not_drawn_as_a_warning(app):
+    gauge = MetricGauge("TMP", C.MUTED_C, "THERMAL", theme_token="MUTED_C")
+    gauge.set_value(40, "40°C")
+    gauge.set_unavailable()
+    assert gauge._text == "N/A" and gauge._display_value == 0
+    assert C.MUTED_C not in _colours(gauge)
+    gauge.set_value(40, "40°C")
+    assert C.MUTED_C in _colours(gauge)
+
+
+def test_gauge_and_chart_agree_on_what_is_high(app):
+    assert level_colour(90, C.ACC2) == C.RED
+    assert level_colour(70, C.ACC2) == C.ACC
+    assert level_colour(20, C.ACC2) == C.ACC2
+    chart = MetricTrendChart("LOAD HISTORY", "COLLECTING", "MEM")
+    chart.resize(260, 200)
+    chart.set_values(10, 50)
+    chart.set_values(10, 50)
+    assert C.ACC2 in _colours(chart)
+    chart.set_values(10, 95)
+    seen = _colours(chart)
+    assert C.RED in seen and C.ACC2 not in seen
+
+
+def test_tooltips_use_the_theme(app):
+    ThemeManager.for_app(app)._apply_native_palette()
+    palette = QToolTip.palette()
+    assert palette.color(QPalette.ColorRole.ToolTipBase).name() == C.PANEL
+    assert palette.color(QPalette.ColorRole.ToolTipText).name() == C.TEXT.lower()
+
+
+def test_dim_text_can_be_read_on_every_panel():
+    def light(colour: str) -> float:
+        parts = [int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        red, green, blue = (
+            v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in parts
+        )
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    for name in ("BG", "PANEL", "PANEL2", "PANEL3"):
+        ratio = (light(_DARK_ACCENT_BASE["TEXT_DIM"]) + 0.05) / (
+            light(_DARK_SURFACES[name]) + 0.05
+        )
+        assert ratio >= 4.5, (name, round(ratio, 2))
