@@ -6,17 +6,18 @@ Plan: [assistant-plan.md](assistant-plan.md) · Updated 2026-12-29 · **Being bu
 
 | State | Items |
 |---|---|
-| Built | 1.1 to 1.8, 3.1, 3.2, 3.3, 3.5, 4.1, 5.1, 5.3, 6.3 |
-| Partly | 2.1: the clipboard is still looked at 4 times a second; a test and pictures are missing |
-| Not started | 2.2, 2.3, 3.4, 4.2, 4.3, 5.2, 5.4, 6.1, 6.2 |
+| Built | 1.1 to 1.8, 2.1, 2.2, 3.1 to 3.5, 4.1, 4.3, 5.1, 5.2, 5.3, 6.3 |
+| Not started | 2.3, 4.2, 5.4, 6.1, 6.2 |
 | Left out | 6.4, until the day meter shows a need |
+
+"Built" means that code and tests are in. Where the plan's "Done when" needs the laptop, a real account or a person's eye, it is only met after the live test: for 2.1, 2.2, 3.4, 4.3 and 5.2 see points 13 to 17 below.
 
 6.3 found 70 % with a topic word and 20 % with the question as asked, below the 90 % set. A plan for a better local search comes next (ADR-013).
 
 ## How it runs
 
-- The Duet channel coordinates, and each item is built in a task of its own. Next: `claude/ap-batch-3`, from `claude/ap-batch-2`.
-- Items are collected in batch branches, each built on the one before: `claude/ap-batch-1` (PR 13), `claude/ap-batch-2` (PR 15), and so on. The last one holds everything.
+- The Duet channel coordinates, and each item is built in a task of its own. Next: `claude/ap-batch-4`, from `claude/ap-batch-3`.
+- Items are collected in batch branches, each built on the one before: `claude/ap-batch-1` (PR 13), `claude/ap-batch-2` (PR 15), `claude/ap-batch-3` (PR 16), and so on. The last one holds everything.
 - The user merges: the last batch into `claude/awesome-mendel-pkt2mw`, then PR 14 from there to `main`, which publishes one release.
 - Failing GitHub checks are fixed in a chat of their own.
 - How the run works, for whoever goes on: `docs/plans/run/`.
@@ -41,3 +42,8 @@ Plan: [assistant-plan.md](assistant-plan.md) · Updated 2026-12-29 · **Being bu
 10. **Google sign-in:** `docs/google.md`. Then read a thread and make a draft in it.
 11. **Tidy a folder** with test files, restart, undo.
 12. **The twenty tasks:** `docs/plans/task-set.md`.
+13. **Low-resource mode (2.1):** folded and at rest, the window uses 0.5% of one core or less on the laptop. Copy text in another program and the quick actions appear. Look at `docs/plans/run/pictures`; the state sign touches the right eye of the folded ball.
+14. **Start (2.2):** the median of 5 starts to "ready" on the laptop, against "Load all plugins at the start" switched on. The plan asks for 30 % less.
+15. **Plan and evening (3.4):** with a real Google calendar, the morning card shows within 10 s and matches the calendar and the open items on 10 days, also without a model. The evening card at 18:00 moves, reminds and drops.
+16. **Meeting card (4.3):** ten minutes before, with the right people and last mail, for 10 events; none for a cancelled one.
+17. **Work list (5.2):** a request with three or more steps, one of them failing; close JARVIS in the middle and continue. Then the twenty tasks: 18 done and 0 claimed but not done.

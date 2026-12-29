@@ -13,27 +13,32 @@ Written 2026-12-29 for the Duet channel, which coordinates from here on. The ses
 
 ## Branches
 
-`claude/ap-batch-1` (PR 13) is in `claude/ap-batch-2` (PR 15), which holds all that is built. Batch 3 starts from `claude/ap-batch-2`, batch 4 from batch 3, and so on, so the last one holds everything. PR 14 goes from the collection branch to `main`: the user's last step, which publishes the release. Other `claude/ap-*` branches are finished parts; `claude/ap-gF` is empty.
+`claude/ap-batch-1` (PR 13) is in `claude/ap-batch-2` (PR 15), and that is in `claude/ap-batch-3` (PR 16), which holds all that is built. Batch 4 starts from batch 3, and so on, so the last one holds everything. PR 14 goes from the collection branch to `main`: the user's last step, which publishes the release. Other `claude/ap-*` branches are finished parts; `claude/ap-gF` is empty.
 
 ## Batches
 
-| Batch | Tasks in parallel | Needs |
+| Batch | Tasks in parallel | Needs | State |
+|---|---|---|---|
+| 3 | A: 3.4 and 4.3 · B: 5.2 · C: 2.2 · D: rest of 2.1 | - | Built, PR 16; "done when" is a live test |
+| 4 | A: 4.2 · B: 5.4 · C: 2.3 | 5.4 needs 5.2; 2.3 needs 2.1 | Next |
+| 5 | A: 6.1 · B: 6.2 | - | Not started |
+
+What only the user can show for batch 3 (points 13 to 17 in `docs/plans/assistant-plan-state.md`):
+
+| Item | Shown by tests or measured here | Live test |
 |---|---|---|
-| 3 | A: 3.4 and 4.3 · B: 5.2 · C: 2.2 · D: rest of 2.1 | - |
-| 4 | A: 4.2 · B: 5.4 · C: 2.3 | 5.4 needs 5.2; 2.3 needs 2.1 |
-| 5 | A: 6.1 · B: 6.2 | - |
+| 2.1 | Quick actions still appear; pictures of all states | Idle load on the laptop, the look, the clipboard on real Windows |
+| 2.2 | Same tool list; start about 31 % shorter in the cloud (median of 20: 1.09 s to 0.75 s) | 30 % on the laptop |
+| 3.4 | The card appears without a model and names a source that fails | 10 of 10 days match real sources, within 10 s; the look |
+| 4.3 | On time and never for a cancelled event, with a made-up calendar | 10 of 10 real events, a real mailbox |
+| 5.2 | A step counts only with its tool's own `status=done` | 18 of 20 of the task set, 0 claimed but not done |
 
 The coordinator starts the tasks, reads every diff, merges the task branches into the batch branch, runs the full Python suite and, if Rust changed, clippy and `cargo test` once, pushes, opens the pull request and starts the next batch.
 
 ## Notes for the items left
 
-- **Rest of 2.1:** `desktop/crates/app/src/copied.rs` looks at the clipboard every 250 ms. On Windows let the system report changes (`platform.rs`); keep looking elsewhere. Also missing: a test that quick actions still appear, and pictures of the states.
-- **3.4:** goes where `_send_startup_briefing` in `main.py` is. 1.8 added `get_brief_options` / `save_brief_options` (news, extra) and `routines` changes them by words: keep both working. Use `core.cards.add`, `core.open_items.listing`, `core.stopped_at.stopped_at`. A source that fails is named. It must appear without a model.
-- **4.3:** a card from the event, one mail search and open items; same new file `core/day_brief.py`.
-- **5.2:** the list gives no permission: every step goes through `core/tool_gateway.py`. A step is done only by `status=done` of a tool result that ran for it, never by what the model says; no status means unverified. One retry. After a restart it is offered, not run; a step that was running is unknown (`core/running.py`). Stop ends it.
-- **2.2:** `isolated_plugin_declaration` reads a description without running the plugin. Same tool list name by name, same switches, isolation and approval. Loading must be safe from several threads, because tools run beside the conversation (`core/tool_lanes.py`). Measure before and after.
 - **4.2:** the reader may only use the reading tools named in `core/tool_policy.py` (`_GOOGLE_READS`). No web, no sending, deleting or running. Ten hostile mails as tests. Off by default. `core.day_meter.over_limit()` pauses it.
-- **5.4:** text, not a program; no secrets saved; risky steps ask each time.
+- **5.4:** text, not a program; no secrets saved; risky steps ask each time. `core.work_list.lists().last_done()` holds the arguments of the calls, in memory only, and they may contain secrets.
 - **2.3:** the look of the cards (`quiet_card` in `assistant.rs`) has not been seen by anybody yet.
 - **6.1:** off by default. The trial on real speakers is the user's; without it the item is "built, not proven".
 - **6.2:** runs on GitHub, started by hand, with a made-up model. Never on the user's laptop.
@@ -45,4 +50,9 @@ The coordinator starts the tasks, reads every diff, merges the task branches int
 - 1.2: no test through the whole receive loop. A local pipeline still makes the voice for silent answers.
 - 1.4: counts at paid prices also with a free key. 1.6: its sentence test is skipped where espeak-ng is missing, as on GitHub.
 - PR 15 on Windows: `in_low_resource_mode_nothing_is_scheduled` fails (`assistant.rs`, last assertion). Probable cause, not proven: the runner has animations turned off, so the pointer is not followed there either. For the fixing chat.
+- 2.1: the clipboard listener has not run on real Windows. The pictures lack the fonts and the glass of Windows, and the test that draws them runs only by hand, because it needs a graphics driver.
+- 2.2: "From start to ready" in JARVIS can be up to a second off on Linux; Windows was not checked.
+- 3.4, 4.3: the field names come from Google's reference only. The filter for secrets works by patterns. The previous window has no cards for meetings or the evening.
+- 5.2: a tool that reports no status always reads "not confirmed". The previous window shows the steps only as log lines.
+- `tests/test_stop.py::test_the_screen_tools_can_be_stopped` failed once when the test files ran in another order (`ImportError: module plugins.screen_agent not in sys.modules`), on the state of batch 2. In the normal order it passes. The cause is not known.
 - The message format stays at `MINOR = 16` until the release; `main` has 15.
