@@ -267,6 +267,14 @@ PRESSES: dict[str, tuple[str, ...]] = {
     "youtube_controller": ("type",),
     "whatsapp_call": ("click", "type"),
 }
+# Whatever moves the mouse, types or looks at the screen: never two at once
+# (core/tool_lanes, core/tool_gateway).
+INPUT_TOOLS = (
+    COMPUTER_TOOLS
+    | AUTONOMOUS.keys()
+    | PRESSES.keys()
+    | {"desktop_control", "screen_process"}
+)
 # Tools that use another tool on the way (core/tool_gateway.nested), with the
 # most that they do with it. What the other tool needs, these need as well, and
 # a question about them covers it.

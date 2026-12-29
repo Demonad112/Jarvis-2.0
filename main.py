@@ -204,7 +204,7 @@ from jarvis_core.own import OWN as OWN_SETTINGS
 from core import undo as undo_stack
 from core import confirm as confirm_gate
 from core import lessons, secret_filter, stop, tool_gateway, tool_policy, trust
-from core import tool_search
+from core import tool_search, tool_lanes
 from core.tool_gateway import Caller, Tool, ToolGateway
 from core import audio_devices
 from core import system
@@ -1361,10 +1361,13 @@ class JarvisLive:
 
         self._session_log.append(f"User: {user_text}")
         asyncio.run_coroutine_threadsafe(
-            self.session.send_client_content(
-                turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True
-            ),
-            self._live.loop,
+            self._send_typed(self.session, text), self._live.loop
+        )
+
+    async def _send_typed(self, session, text: str) -> None:
+        await self._tool_runner.hand_over()
+        await session.send_client_content(
+            turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True
         )
 
     def _tail_active(self) -> bool:
@@ -1475,9 +1478,14 @@ class JarvisLive:
     def stop_everything(self, *, answering: bool = False) -> str:
         """The one stop that covers all of it (core/stop). Any thread."""
         answering = (
-            answering or self._answering or self._live.awaiting_answer or self.speaking
+            answering
+            or self._answering
+            or self._live.awaiting_answer
+            or self.speaking
+            or self._tool_runner.unanswered()
         )
         self._stopped = answering
+        self._tool_runner.drop(tool_lanes.STOPPED)
         failed = stop.everything()
         # Idle, it would swallow the next answer instead of this one.
         if answering or self._live.pipeline is not None:
@@ -1489,6 +1497,17 @@ class JarvisLive:
             told = "Stopped everything."
             self.ui.write_log(f"SYS: {told}")
         return told
+
+    _runner: tool_lanes.ToolRunner | None = None
+
+    @property
+    def _tool_runner(self) -> tool_lanes.ToolRunner:
+        if self._runner is None:
+            self._runner = tool_lanes.ToolRunner(self)
+        return self._runner
+
+    def tools_busy(self) -> bool:
+        return self._tool_runner.unanswered()
 
     def _register_stoppers(self) -> None:
         def tasks() -> None:
@@ -1561,8 +1580,9 @@ class JarvisLive:
         with self._speaking_lock:
             was_speaking = self._is_speaking
         self._discard_response_until_turn_complete = bool(
-            self._live.awaiting_answer or was_speaking
+            self._live.awaiting_answer or was_speaking or self._tool_runner.unanswered()
         )
+        self._tool_runner.drop(tool_lanes.LOCKED)
         if self._live.pipeline is not None:
             try:
                 self._live.pipeline.interrupt()
@@ -1586,6 +1606,9 @@ class JarvisLive:
         self._play_cursor = 0.0
 
     def speak(self, text: str):
+        job = tool_lanes.current()
+        if job is not None and job.dropped:
+            return None
         if self.ui.auth_locked or not self._live.loop or not self.session:
             return None
         trust.note_outside()  # often a result or a message from someone
@@ -2331,6 +2354,11 @@ class JarvisLive:
                 return {**args, "file_path": str(latest_lecture)}
         return args
 
+    def _function_response(self, fc, **response) -> types.FunctionResponse:
+        return types.FunctionResponse(
+            id=fc.id, name=fc.name, response=secret_filter.for_model(response)
+        )
+
     async def _execute_tool(self, fc) -> types.FunctionResponse:
         name = str(fc.name or "")
         args = fc.args or {}
@@ -2349,9 +2377,7 @@ class JarvisLive:
         def respond(**response) -> types.FunctionResponse:
             if not self.ui.muted:
                 self.ui.set_state("LISTENING")
-            return types.FunctionResponse(
-                id=fc.id, name=fc.name, response=secret_filter.for_model(response)
-            )
+            return self._function_response(fc, **response)
 
         if problem:
             return respond(error=self._tool_blocked(name, False) or problem)
@@ -2366,13 +2392,20 @@ class JarvisLive:
                 "shown. Tell the user, or change only the parts around it."
             )
 
+        # Who asked is settled now, not when the lane is free.
+        caller = self._tool_caller()
+        job = tool_lanes.current()
+        if job is not None and (refusal := await job.turn()):
+            return respond(error=refusal)
         permit = await asyncio.to_thread(
             self._tools.authorise,
             name,
             args,
-            self._tool_caller(),
+            caller,
             approved=lambda result: self._tell_approved_result(name, result),
         )
+        if job is not None and job.dropped:
+            return respond(error=job.dropped)
         if isinstance(permit, tool_gateway.Answer):
             if permit.status == tool_gateway.PENDING:
                 self.ui.write_log(f"[TOOL AWAITING USER] {name}")
@@ -2408,7 +2441,14 @@ class JarvisLive:
                 return respond(error=f"{what}{e}")
             result = f"Tool '{name}' failed: {e}"
             traceback.print_exc()
-            self.speak_error(name, e)
+            if job is not None and job.handed_over:  # the result says it
+                self.ui.write_log(f"ERR: {name} — {str(e)[:120]}")
+            else:
+                self.speak_error(name, e)
+
+        if job is not None and job.dropped:
+            self.ui.write_log(f"[TOOL RESULT DROPPED] {name}")
+            return respond(error=job.dropped)
 
         if name == "save_memory" and result == "ok":
             elapsed = time.perf_counter() - tool_started_at
@@ -2740,6 +2780,14 @@ class JarvisLive:
             if text:
                 self.ui.write_log(f"SYS: {i18n.t(text)}")
 
+    def _discard_vision(self) -> None:
+        """A look that was stopped: its picture is not sent."""
+        self._pending_vision = None
+        self._vision_busy = False
+        if self._vision_cam_active:
+            self._vision_cam_active = False
+            self.ui.stop_camera_stream()
+
     async def _flush_pending_vision(self) -> bool:
         """Send a captured frame immediately after its tool response.
 
@@ -2892,6 +2940,7 @@ class JarvisLive:
                                         trust.note_outside()
                                 in_buf.append(txt)
                                 self._heard = " ".join(in_buf)
+                                self._tool_runner.heard()
                                 if not self._stopped and stop.asked_for(
                                     " ".join(in_buf)
                                 ):
@@ -3027,7 +3076,10 @@ class JarvisLive:
 
                                 asyncio.create_task(_cam_close())
 
-                            if self._live.shutdown_requested:
+                            if (
+                                self._live.shutdown_requested
+                                and not self._tool_runner.unanswered()
+                            ):
                                 # Let the goodbye finish playing through the
                                 # output device before unwinding the session.
                                 while (
@@ -3036,19 +3088,19 @@ class JarvisLive:
                                     await asyncio.sleep(0.05)
                                 raise Shutdown
 
+                    if withdrawn := getattr(response, "tool_call_cancellation", None):
+                        self._tool_runner.withdraw(list(withdrawn.ids or []))
+
                     if response.tool_call:
                         names = [fc.name for fc in response.tool_call.function_calls]
                         turn_tool_names.extend(names)
                         print("[LiveDiag][TOOL_CALL] " + ", ".join(names))
-                        fn_responses = []
-                        for fc in response.tool_call.function_calls:
-                            print(f"[JARVIS] 📞 {fc.name}")
-                            fr = await self._execute_tool(fc)
-                            fn_responses.append(fr)
-                        await self.session.send_tool_response(
-                            function_responses=fn_responses
+                        for name in names:
+                            print(f"[JARVIS] 📞 {name}")
+                        # Beside this loop, which goes on listening.
+                        self._tool_runner.submit(
+                            list(response.tool_call.function_calls)
                         )
-                        await self._flush_pending_vision()
         except Exception as e:
             # Shutdown is an intentional control-flow signal: the supervisor
             # consumes it after the goodbye has finished. Do not report it as a
@@ -3625,6 +3677,7 @@ class JarvisLive:
                         self.wake(reason="remote command")
                     # A phone's words: nothing allowed at the desk covers them.
                     trust.note_outside()
+                    await self._tool_runner.hand_over()
                     await self.session.send_client_content(
                         turns={"role": "user", "parts": [{"text": text}]},
                         turn_complete=True,

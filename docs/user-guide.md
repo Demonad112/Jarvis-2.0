@@ -109,6 +109,8 @@ Whatever you choose:
 
 **Stop everything** ends all that JARVIS is doing: `Ctrl+Alt+F9` on Windows, the octagon button, or the words “stop everything”.
 
+You can type or talk while a tool is running. A tool that takes longer than a few seconds goes on in the background, and JARVIS tells you the result when it is there. Stopping throws that result away; a step that is already under way may still finish.
+
 ### What it has done
 
 Ask “what did you just do?”, “did that work?” or “what went wrong in the last hour?”. JARVIS answers from its record of tool calls, `logs/tool_calls.jsonl`. The record holds the time, the tool and the outcome, never contents, recipients or files, so it can say that a mail was sent and not what was in it.

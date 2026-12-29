@@ -35,7 +35,7 @@ import re
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
@@ -122,6 +122,17 @@ def _digest(name: str, args: Any) -> str:
     return confirm.digest(name, args, "")
 
 
+# A call approved on screen runs on a thread of its own; this keeps it from
+# using the mouse and keyboard while another tool does.
+_hands = threading.RLock()
+
+
+def _turn(name: str) -> AbstractContextManager:
+    from core import tool_policy
+
+    return _hands if name in tool_policy.INPUT_TOOLS else nullcontext()
+
+
 # ── the gateway ──────────────────────────────────────────────────────────────
 
 
@@ -182,6 +193,10 @@ class ToolGateway:
             return Answer(DENIED, decision.message)
 
         def run() -> Any:
+            with _turn(name):
+                return run_in_turn()
+
+        def run_in_turn() -> Any:
             # The approval answers the question that was asked. It does not
             # outlive a mode, a permission or a tool that changed meanwhile.
             reason = self._blocked(name, True)
@@ -277,7 +292,8 @@ class ToolGateway:
         token = _current.set(permit)
         event, extra = "ran", {}
         try:
-            result = tool.run(args)
+            with _turn(tool.name):
+                result = tool.run(args)
             extra["status"] = _status(result)
             return result
         except SystemExit as error:

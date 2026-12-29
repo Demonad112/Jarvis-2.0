@@ -61,6 +61,8 @@ Models differ in what they can do: tools, pictures, sound. JARVIS offers a model
 5. The permissions are looked at again, the tool runs, and the result goes to the conversation.
 6. On its way to the model, keys, passwords, card numbers and login codes are replaced (`core/secret_filter.py`). A call whose arguments hold the replacement is refused, so that it never lands in a file. What happened is noted in `tool_calls.jsonl`, which `actions/action_history.py` reads.
 
+A tool runs beside the conversation (`core/tool_lanes.py`). JARVIS keeps listening; tools that use the mouse, keyboard or screen go one at a time, the others in order. After 8 seconds, or when you type or say something new, the model is told that the call is still running, and the result follows as a message. After Stop everything or a lock the result is thrown away; the program that the tool started cannot always be ended.
+
 ### Who may say yes
 
 The code that asks sets the risk. What is not stated counts as destructive.

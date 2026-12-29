@@ -89,6 +89,9 @@ class Host(Protocol):
     def sound_waiting(self) -> bool:
         """An answer is being read aloud, or waits for the speakers."""
 
+    def tools_busy(self) -> bool:
+        """A tool call is unanswered: the model is waiting, not we."""
+
     def session_opening(self) -> None:
         """Before the first message: reset what belongs to one session."""
 
@@ -250,6 +253,7 @@ class LiveSession:
 
     async def watch_answers(self) -> None:
         """Rebuild the session when a message goes unanswered for too long."""
+        paused = False
         while True:
             await asyncio.sleep(_CHECK_EVERY)
             if self.shutdown_requested:
@@ -260,6 +264,13 @@ class LiveSession:
                 continue
             if self.engine.caps is not None:
                 self._answer_due = None
+            # The clock stands while a tool runs, and starts over in full.
+            busy = self._host.tools_busy()
+            if (busy or paused) and self._answer_due is not None:
+                self._answer_due = time.monotonic() + STALL_LIMIT
+            paused = busy
+            if busy:
+                continue
             if self._answer_due is None or time.monotonic() < self._answer_due:
                 continue
             self._answer_due = None

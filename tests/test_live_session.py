@@ -451,3 +451,23 @@ def test_a_handle_received_during_a_fresh_session_is_not_blamed(world, core):
     run(core, lambda: len(world.sessions) == 2 and core.session)
 
     assert [c.handle for c in world.connects] == [None, "new-handle"]
+
+
+def test_the_answer_clock_stands_while_a_tool_runs(world, core, monkeypatch):
+    monkeypatch.setattr(live_session, "STALL_LIMIT", 0.2)
+    busy = [True]
+    core.tools_busy = lambda: busy[0]
+    seen = []
+
+    async def waits(session):
+        core._live.message_sent()
+        await asyncio.sleep(0.5)
+        seen.append(len(world.connects))
+        busy[0] = False
+        await asyncio.sleep(0.1)
+        seen.append(len(world.connects))  # a full limit again
+        await forever()
+
+    world.script = [waits]
+    run(core, lambda: len(world.sessions) == 2 and core.session)
+    assert seen == [1, 1]
