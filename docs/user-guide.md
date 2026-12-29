@@ -127,6 +127,8 @@ Whatever you choose:
 
 **Requests with several steps.** Ask for three or more things in one go, and JARVIS makes a list of them. You see it under **Tasks**, with how each step is checked. A step counts as done only when its tool has checked that it is; JARVIS tells you which steps failed or are not confirmed, and tries a failed one once more at most. Steps that need your yes still ask. If JARVIS ends in the middle, it offers the rest the next time and does nothing until you press **Continue** or say so. The switch is **Work list for several steps** in the settings.
 
+**Do that again.** When such a list has worked, say “keep that for next time” and what changes, for example the month. JARVIS shows the whole text before it saves it as a skill of yours; later say “do the monthly report again, for April”. Passwords, and everything that was typed into a program, are not saved; JARVIS asks for them each time. Steps that need your yes ask every time, whatever you have allowed before. When something is not as it was, such as another program in front, it stops and tells you. A list with clicks at a fixed place on the screen cannot be saved, and after a restart a chore has to be started anew. You can change or remove it under **Settings → Plugins → Skills**.
+
 **Stop everything** ends all that JARVIS is doing: `Ctrl+Alt+F9` on Windows, the octagon button, or the words “stop everything”.
 
 **Call JARVIS up** from any program with `Ctrl+Alt+J` (Windows): the input line opens, ready to type. Another key is used when that one is taken; change it or switch it off under Settings, General. The last chat of the same day is continued at the next start (setting **Start with a new chat**), and "Where was I?" is answered from a short note kept on your computer.

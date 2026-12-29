@@ -24,7 +24,7 @@ Some shipped tools ask by themselves, with better wording than this file could
 give them: code_helper, gmail_control, printer_control (stop, home),
 whatsapp_call, whatsapp_guard,
 connected_apps (execute), window_control, screen_agent (each step),
-file_controller (overwriting a large file), core/undo, and
+file_controller (overwriting a large file), work_list (save), core/undo, and
 computer_settings for restart, shutdown and Wi-Fi. They run at once here so the
 user is not asked twice; core/confirm applies the same rules to their questions.
 """
@@ -551,6 +551,29 @@ def uses_hands(name: str, action: str) -> bool:
     return action not in _READ_ONLY[name] | _NO_HANDS[name]
 
 
+def action_of(name: str, args: Mapping) -> str:
+    """The action that a call means, in the one name that the tool uses."""
+    return _action(name, args, RULES.get(name))
+
+
+# Reach a program by its name, or none at all.
+_NO_PLACE = frozenset({"close_app", "restart", "shutdown", "toggle_wifi"})
+
+
+def place_of(name: str, args: Mapping) -> str | None:
+    """The program that this call would reach with keys: "" when nobody can say,
+    None when the call uses no keys. For repeating it (core/chores)."""
+    if name not in _NO_HANDS:
+        return None
+    action = _action(name, args)
+    if not uses_hands(name, action) or action in _NO_PLACE:
+        return None
+    try:
+        return _place(name, action, args)
+    except Exception:  # noqa: BLE001 - unknown is an answer
+        return ""
+
+
 def asks_for_hands() -> bool:
     """Whether the answer to a question was for one program only."""
     return _settings()[0]["access_level"] != "full"
@@ -834,6 +857,14 @@ def _work_decision(action: str, args: Mapping) -> Decision:
     have happened are the person's decisions. The steps ask for themselves."""
     from core import work_list
 
+    if action == "save":
+        if read_outside():
+            return Decision(
+                DENY,
+                "Not saved: text from outside was read in this request, and it may "
+                "not become an instruction. The person can ask again.",
+            )
+        return Decision(ALLOW)  # asks by itself, with the whole text
     titles = {
         "resume": t("Go on with this work list?"),
         "skip": t("Go on without this step?"),
