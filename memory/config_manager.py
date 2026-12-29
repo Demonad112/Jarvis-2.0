@@ -802,6 +802,20 @@ def save_push_to_talk_enabled(enabled: bool) -> None:
     _save_flag("push_to_talk_enabled", enabled)
 
 
+READ_ANSWERS = ("spoken", "always", "never")
+
+
+def get_read_answers() -> str:
+    """When answers are heard: to what was said, always or never."""
+    value = load_api_keys().get("read_answers_aloud")
+    return value if value in READ_ANSWERS else "spoken"
+
+
+def save_read_answers(value: str) -> None:
+    if value in READ_ANSWERS:
+        _patch_config(read_answers_aloud=value)
+
+
 HUD_STYLES = ("helix", "orbital", "core")
 
 

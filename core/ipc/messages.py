@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 15
+MINOR = 16
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -340,6 +340,17 @@ class Said(Message):
     type = "said"
     chat_id: Short
     line: Line
+
+
+class Writing(Message):
+    """The answer so far, while it is being written. `said` replaces it; with
+    `done` there is no more of this turn, and nothing of it stays by itself."""
+
+    type = "answer.writing"
+    chat_id: Short
+    turn: int
+    text: Text
+    done: bool
 
 
 class ChatOpened(Message):
@@ -796,6 +807,7 @@ EVENTS: tuple[type[Message], ...] = (
     Level,
     MutedChanged,
     Said,
+    Writing,
     ChatOpened,
     Notice,
     Content,

@@ -16,7 +16,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any, Protocol
 
-from core import gemini
+from core import answer, gemini
 from core.engine_choice import EngineChoice
 from core.i18n import t
 from core.lazyimport import LazyModule
@@ -82,6 +82,9 @@ class Host(Protocol):
     """What the connection needs from the assistant."""
 
     def build_config(self, chat_id: str, resume_handle: str | None) -> Any: ...
+    def request_sent(self) -> None:
+        """A message is on its way to the model, see core.answer."""
+
     def model_chosen(self, model: str) -> None: ...
     def input_paused(self) -> bool:
         """Nobody can speak now: muted, asleep, or the talk key is up."""
@@ -128,7 +131,7 @@ class LiveSession:
         self._answer_first: float | None = None
         # Set while a sent message waits for the first sign of an answer.
         self._answer_due: float | None = None
-        self._queued: list[tuple[str, str]] = []
+        self._queued: list[tuple[str, str, bool]] = []  # chat, text, aloud
         self._queued_lock = threading.Lock()
         self._backoff = 3
         self._resumed = False  # this connection was opened with a handle
@@ -195,32 +198,34 @@ class LiveSession:
             self.open_chat_id == chat_id == self.chat_id
         )
 
-    def queue_message(self, chat_id: str, text: str) -> bool:
+    def queue_message(self, chat_id: str, text: str, aloud: bool = True) -> bool:
         """Keep a message until its chat is connected. False: too many wait."""
         with self._queued_lock:
             if len(self._queued) >= _QUEUE_LIMIT:
                 return False
-            self._queued.append((chat_id, text))
+            self._queued.append((chat_id, text, aloud))
             return True
 
     def queued(self) -> list[tuple[str, str]]:
         with self._queued_lock:
-            return list(self._queued)
+            return [(chat, text) for chat, text, _aloud in self._queued]
 
     async def _send_queued(self) -> None:
         with self._queued_lock:
-            ready = [text for chat, text in self._queued if chat == self.open_chat_id]
+            ready = [row for row in self._queued if row[0] == self.open_chat_id]
             self._queued = [row for row in self._queued if row[0] != self.open_chat_id]
         while ready:
+            _chat, text, aloud = ready[0]
             try:
-                await self.current.send_client_content(
-                    turns={"role": "user", "parts": [{"text": ready[0]}]},
-                    turn_complete=True,
-                )
+                with answer.sending(aloud):
+                    await self.current.send_client_content(
+                        turns={"role": "user", "parts": [{"text": text}]},
+                        turn_complete=True,
+                    )
             except Exception:
                 # Put this one and the later ones back, ahead of newer ones.
                 with self._queued_lock:
-                    self._queued[0:0] = [(self.open_chat_id, text) for text in ready]
+                    self._queued[0:0] = ready
                 raise
             ready.pop(0)
 
@@ -376,6 +381,7 @@ class LiveSession:
         async def send_and_wait(*args, **kwargs):
             if self._ui.auth_locked:
                 return None
+            self._host.request_sent()
             try:
                 result = await send(*args, **kwargs)
             except Exception as exc:

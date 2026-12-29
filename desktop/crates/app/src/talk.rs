@@ -17,6 +17,8 @@ enum Core {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Body {
     Answer(String),
+    /// The answer so far; the finished line takes its place.
+    Writing(String),
     Problem(String),
     /// Fixed text, and what it is about.
     Told(Word, String),
@@ -55,6 +57,8 @@ pub struct Talk {
     waiting: bool,
     /// Something was approved; how it went is told in a remark.
     approved: bool,
+    /// The turn whose words are being shown.
+    turn: i64,
     core: Core,
     chat: String,
     /// There is no model yet; the core waits for the setup.
@@ -73,6 +77,7 @@ impl Talk {
             trusted: vec![],
             waiting: false,
             approved: false,
+            turn: 0,
             core: Core::Starting,
             chat: String::new(),
             new: false,
@@ -127,6 +132,10 @@ impl Talk {
                     self.body = None;
                 }
                 self.new = !configured;
+                // What was being written may have ended unseen.
+                if matches!(self.body, Some(Body::Writing(_))) {
+                    self.body = None;
+                }
                 // The core withdrew what an earlier connection was asked and given.
                 self.question = None;
                 self.trusted.clear();
@@ -153,7 +162,16 @@ impl Talk {
                 }
                 Role::Assistant => self.answered(Body::Answer(line.text)),
             },
-            Event::Said { .. } | Event::Level { .. } | Event::Closing {} => {}
+            Event::Writing {
+                chat_id,
+                turn,
+                text,
+                done,
+            } if chat_id == self.chat => self.writing(turn, text, done),
+            Event::Writing { .. }
+            | Event::Said { .. }
+            | Event::Level { .. }
+            | Event::Closing {} => {}
             Event::Notice { severity, text } => match severity {
                 Severity::Error => self.answered(Body::Problem(text)),
                 Severity::Warning => self.body = Some(Body::Problem(text)),
@@ -215,6 +233,20 @@ impl Talk {
             Event::SetupShown { .. } | Event::SetupChecked { .. } | Event::SetupKept { .. } => {}
             Event::SetupNeeded {} => {
                 self.answered(Body::Told(Word::KeyNeeded, String::new()));
+            }
+        }
+    }
+
+    fn writing(&mut self, turn: i64, text: String, done: bool) {
+        match &self.body {
+            // What was refused stays; the finished answer joins it.
+            Some(Body::Told(Word::NeedsApproval, _)) => {}
+            Some(Body::Writing(_)) if done && turn == self.turn => self.body = None,
+            _ if done => {}
+            _ => {
+                self.turn = turn;
+                self.body = Some(Body::Writing(text));
+                self.note.clear();
             }
         }
     }
@@ -400,6 +432,36 @@ mod tests {
         assert_eq!(talk.body, Some(Body::Answer("полдень".into())));
         assert_eq!(talk.status(), Word::Listening);
         said(&mut talk, "a", Role::You, "спасибо");
+        assert_eq!(talk.body, None);
+    }
+
+    fn writing(talk: &mut Talk, chat: &str, turn: i64, text: &str, done: bool) {
+        talk.learn(Update::Event(Event::Writing {
+            chat_id: chat.into(),
+            turn,
+            text: text.into(),
+            done,
+        }));
+    }
+
+    #[test]
+    fn words_appear_as_they_are_written_and_the_line_replaces_them() {
+        let mut talk = running(State::Listening);
+        said(&mut talk, "a", Role::You, "hi");
+        writing(&mut talk, "a", 1, "Hel", false);
+        writing(&mut talk, "b", 7, "from elsewhere", false);
+        writing(&mut talk, "a", 1, "Hello", false);
+        assert_eq!(talk.body, Some(Body::Writing("Hello".into())));
+        said(&mut talk, "a", Role::Assistant, "Hello there");
+        writing(&mut talk, "a", 1, "", true);
+        assert_eq!(talk.body, Some(Body::Answer("Hello there".into())));
+    }
+
+    #[test]
+    fn an_answer_that_was_cut_off_leaves_nothing() {
+        let mut talk = running(State::Listening);
+        writing(&mut talk, "a", 1, "Hel", false);
+        writing(&mut talk, "a", 1, "", true);
         assert_eq!(talk.body, None);
     }
 

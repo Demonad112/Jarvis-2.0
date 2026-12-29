@@ -1739,6 +1739,11 @@
     "Helix Core": "Helix yadrosi",
     "Orbital (Classic)": "Orbital (klassik)",
     "Choose the visual style for the JARVIS centrepiece orb.": "JARVIS markaziy sferasining vizual uslubini tanlang.",
-    "Style": "Uslub"
+    "Style": "Uslub",
+    "Read answers aloud": "Javoblarni ovoz chiqarib oʻqish",
+    "When I speak": "Men gapirganda",
+    "Always": "Har doim",
+    "Never": "Hech qachon",
+    "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken.": "Yozilgan xabarlarga javob faqat «Har doim» tanlansa ovozli boʻladi. Darslar va eslatmalar doim ovoz chiqarib aytiladi."
   }
 }

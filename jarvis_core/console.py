@@ -103,6 +103,11 @@ class ConsoleUi:
     def write_log(self, text: str) -> None:
         self._print(str(text or ""))
 
+    def show_partial(
+        self, text: str, chat_id: str, turn: int, done: bool = False
+    ) -> None:
+        pass  # the finished line is printed
+
     def write_chat_log(self, text: str, chat_id: str | None = None) -> None:
         # Saved first: an answer already on screen may be replied to at once.
         self._record(str(text or ""), chat_id or self.active_chat_id)

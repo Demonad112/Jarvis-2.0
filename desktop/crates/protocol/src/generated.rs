@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 15;
+pub const MINOR: i64 = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -720,6 +720,15 @@ pub enum Event {
     Said {
         chat_id: String,
         line: Line,
+    },
+    /// The answer so far, while it is being written. `said` replaces it; with
+    /// `done` there is no more of this turn, and nothing of it stays by itself.
+    #[serde(rename = "answer.writing")]
+    Writing {
+        chat_id: String,
+        turn: i64,
+        text: String,
+        done: bool,
     },
     #[serde(rename = "chat")]
     ChatOpened {

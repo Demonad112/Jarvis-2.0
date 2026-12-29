@@ -1739,6 +1739,11 @@
     "Helix Core": "Helix Core",
     "Orbital (Classic)": "Orbital (Classic)",
     "Choose the visual style for the JARVIS centrepiece orb.": "Choose the visual style for the JARVIS centrepiece orb.",
-    "Style": "Style"
+    "Style": "Style",
+    "Read answers aloud": "Read answers aloud",
+    "When I speak": "When I speak",
+    "Always": "Always",
+    "Never": "Never",
+    "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken.": "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken."
   }
 }

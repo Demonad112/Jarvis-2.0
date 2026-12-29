@@ -678,6 +678,16 @@ class RemoteUi(ConsoleUi):
                 )
             )
 
+    def show_partial(
+        self, text: str, chat_id: str, turn: int, done: bool = False
+    ) -> None:
+        if done or not self.auth_locked:
+            self._gateway.emit(
+                m.Writing(
+                    chat_id=chat_id, turn=turn, text=text[:100_000], done=done
+                )
+            )
+
     def show_content(self, title: str, text: str, key: str = "") -> None:
         self._gateway.emit(
             m.Content(
@@ -746,7 +756,10 @@ class RemoteUi(ConsoleUi):
     def _quiz_done(self, report: str) -> None:
         if self.on_text_command is not None:
             threading.Thread(
-                target=self.on_text_command, args=(report,), daemon=True
+                target=self.on_text_command,
+                args=(report,),
+                kwargs={"typed": False},
+                daemon=True,
             ).start()
 
     def _on_stage(self, job: Callable[[Any], Any]) -> None:
