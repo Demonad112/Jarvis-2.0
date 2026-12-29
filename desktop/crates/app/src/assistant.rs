@@ -15,15 +15,15 @@ use crate::copied::{Copied, System};
 use crate::desk::{Asked, Desk};
 use crate::intro;
 use crate::link::{Link, Update};
-use crate::look::{self, Colors, dp};
+use crate::look::{self, Colors, dp, round, space, text};
 use crate::orb::{self, Orb};
 use crate::places::{ASSISTANT, Spot};
 use crate::platform::{self, Hold};
 use crate::prose::prose;
 use crate::sound::{self, Sound};
 use crate::style::{
-    MoveWindow, Placement, SharedPlaces, bare_margin, card, follow_theme, margin, screen, tool,
-    width_on,
+    MoveWindow, Placement, SharedPlaces, bare_margin, card, follow_theme, margin, screen,
+    solid_card, tool, width_on,
 };
 use crate::talk::{Answer, Body, Talk};
 use crate::tray::{self, Choice, Light, Order, Shown, Tray};
@@ -161,6 +161,11 @@ fn in_window<R>(
     act: impl FnOnce(&mut Assistant, &mut Window, &mut Context<Assistant>) -> R,
 ) -> Result<R> {
     cx.update(|window, cx| this.update(cx, |this, cx| act(this, window, cx)))?
+}
+
+/// The buttons under a text: the main one first, all of them in sight.
+fn actions() -> Div {
+    div().flex().flex_wrap().gap(dp(space::THINGS))
 }
 
 impl Assistant {
@@ -699,12 +704,12 @@ impl Assistant {
         let mut buttons = Vec::new();
         match news {
             News::Found(_) => {
-                buttons.push(close(Word::VersionLater));
                 buttons.push(install(Word::VersionInstall));
+                buttons.push(close(Word::VersionLater));
             }
             News::Ready(_) => {
-                buttons.push(close(Word::VersionLater));
                 buttons.push(install(Word::VersionRestart));
+                buttons.push(close(Word::VersionLater));
             }
             News::Done(version) => {
                 let page = format!("{}/releases/tag/v{version}", update::PROJECT);
@@ -726,16 +731,14 @@ impl Assistant {
                 .id("version")
                 .role(Role::Status)
                 .aria_label(told.clone())
-                .mx(dp(12.0))
-                .mb(dp(12.0))
-                .px(dp(12.0))
-                .py(dp(9.0))
-                .rounded(dp(12.0))
+                .mx(dp(space::EDGE))
+                .mb(dp(space::EDGE))
+                .p(dp(space::PARTS))
+                .rounded(dp(round::BOX))
                 .bg(colors.live.opacity(0.10))
                 .flex()
                 .flex_col()
-                .gap(dp(8.0))
-                .text_size(dp(13.0))
+                .gap(dp(space::THINGS))
                 .child(told)
                 .children(share.map(|share| {
                     let track = div().h(dp(4.0)).w_full().rounded_full().bg(colors.rule);
@@ -748,7 +751,7 @@ impl Assistant {
                     )
                 }))
                 .when(!buttons.is_empty(), |line| {
-                    line.child(div().flex().justify_end().gap_2().children(buttons))
+                    line.child(actions().children(buttons))
                 }),
         )
     }
@@ -944,8 +947,15 @@ impl Assistant {
         cx.notify();
     }
 
+    /// A card needs its whole width beside the ball too, or its lines would be
+    /// a few words long and its buttons cut off.
     fn width(&self, screen: Size<Pixels>) -> Pixels {
-        width_on(screen, if self.folded { FOLDED_WIDTH } else { WIDTH })
+        let ball = self.folded && !self.shows_card();
+        width_on(screen, if ball { FOLDED_WIDTH } else { WIDTH })
+    }
+
+    fn shows_card(&self) -> bool {
+        self.talk.card.is_some() && self.talk.question.is_none()
     }
 
     fn orb_view(
@@ -1068,7 +1078,7 @@ impl Assistant {
             .id("status")
             .role(Role::Status)
             .aria_label(self.talk.status().say(language))
-            .text_size(dp(11.5))
+            .text_size(dp(text::SMALL))
             .text_color(if self.talk.busy() {
                 colors.live
             } else {
@@ -1235,14 +1245,12 @@ impl Assistant {
                 )
                 .child(
                     div()
-                        .text_size(dp(13.0))
+                        .text_size(dp(text::NOTE))
                         .text_color(colors.soft)
                         .child(covers),
                 )
         });
-        let answers = div()
-            .flex()
-            .gap_2()
+        let answers = actions()
             .child(
                 Button::new("deny")
                     .label(Word::Deny.say(language))
@@ -1259,11 +1267,11 @@ impl Assistant {
             );
         Some(
             div()
-                .px(dp(14.0))
-                .pb(dp(12.0))
+                .px(dp(space::EDGE))
+                .pb(dp(space::EDGE))
                 .flex()
                 .flex_col()
-                .gap(dp(10.0))
+                .gap(dp(space::PARTS))
                 .child(
                     div()
                         .id("question")
@@ -1288,7 +1296,7 @@ impl Assistant {
                 .children(warning.map(|text| {
                     div()
                         .w_full()
-                        .text_size(dp(13.0))
+                        .text_size(dp(text::NOTE))
                         .text_color(colors.bad)
                         .child(text)
                 }))
@@ -1305,20 +1313,19 @@ impl Assistant {
         longest: Pixels,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        if self.talk.question.is_some() {
-            return None;
-        }
-        let card = self.talk.card.clone()?;
+        let card = self.talk.card.clone().filter(|_| self.shows_card())?;
         let read = std::iter::once(&card.title)
             .chain(&card.lines)
             .chain(Some(&card.reason).filter(|reason| !reason.is_empty()))
             .map(String::as_str)
             .collect::<Vec<_>>()
             .join("\n");
+        // Alone it only closes the card, and that needs no colour.
+        let main = card.buttons.len() > 1;
         let buttons = card.buttons.iter().enumerate().map(|(number, label)| {
             let id = card.id.clone();
             let button = Button::new(("card button", number)).label(label.clone());
-            let button = if number == 0 {
+            let button = if main && number == 0 {
                 button.primary()
             } else {
                 button
@@ -1338,6 +1345,7 @@ impl Assistant {
             "icons/close.svg",
             Word::CloseCard.say(self.talk.language),
         )
+        .small()
         .on_click(cx.listener(move |this, _, _, cx| {
             this.command(Command::CloseCard { id: id.clone() });
             this.talk.card = None;
@@ -1345,16 +1353,17 @@ impl Assistant {
         }));
         Some(
             div()
-                .px(dp(14.0))
-                .py(dp(10.0))
+                .px(dp(space::EDGE))
+                .when(self.folded, |all| all.pt(dp(space::PARTS)))
+                .pb(dp(space::EDGE))
                 .flex()
                 .flex_col()
-                .gap_2()
+                .gap(dp(space::PARTS))
                 .child(
                     div()
                         .flex()
                         .items_start()
-                        .gap_2()
+                        .gap(dp(space::THINGS))
                         .child(
                             div()
                                 .flex_1()
@@ -1371,7 +1380,7 @@ impl Assistant {
                         .aria_label(read)
                         .flex()
                         .flex_col()
-                        .gap_1()
+                        .gap(dp(space::LINES))
                         .max_h(longest)
                         .overflow_y_scroll()
                         .children(
@@ -1383,13 +1392,13 @@ impl Assistant {
                             all.child(
                                 div()
                                     .w_full()
-                                    .text_size(dp(12.0))
+                                    .text_size(dp(text::SMALL))
                                     .text_color(colors.soft)
                                     .child(card.reason),
                             )
                         }),
                 )
-                .child(div().flex().flex_wrap().gap_2().children(buttons)),
+                .child(actions().children(buttons)),
         )
     }
 
@@ -1398,7 +1407,7 @@ impl Assistant {
         let text = |text: String| div().w_full().child(text);
         let small = |words: &str| {
             text(words.to_owned())
-                .text_size(dp(13.0))
+                .text_size(dp(text::NOTE))
                 .text_color(colors.soft)
         };
         let mut read = Vec::new();
@@ -1448,11 +1457,11 @@ impl Assistant {
                 }))
         });
         div()
-            .px(dp(14.0))
-            .pb(dp(12.0))
+            .px(dp(space::EDGE))
+            .pb(dp(space::EDGE))
             .flex()
             .flex_col()
-            .gap(dp(10.0))
+            .gap(dp(space::PARTS))
             .when(!self.talk.heard.is_empty(), |body| {
                 body.child(small(&self.talk.heard).line_clamp(2))
             })
@@ -1476,7 +1485,7 @@ impl Assistant {
                 body.child(small(&self.talk.note))
             })
             .when(again.is_some() || hide.is_some(), |body| {
-                let buttons = div().flex().gap_2();
+                let buttons = actions();
                 body.child(buttons.children(set_up).children(again).children(hide))
             })
     }
@@ -1512,9 +1521,12 @@ impl Render for Assistant {
                 .flex_col()
                 .items_center()
                 .gap(dp(3.0))
-                .children(
-                    quiet.map(|quiet| card(&colors).w(self.width(screen)).mb(dp(6.0)).child(quiet)),
-                )
+                .children(quiet.map(|quiet| {
+                    solid_card(&colors)
+                        .w(self.width(screen))
+                        .mb(dp(space::THINGS))
+                        .child(quiet)
+                }))
                 .child(
                     div()
                         .rounded_full()
@@ -1528,7 +1540,7 @@ impl Render for Assistant {
                         .bg(colors.surface)
                         .border_1()
                         .border_color(colors.rule)
-                        .text_size(dp(11.0))
+                        .text_size(dp(text::SMALL))
                         .whitespace_nowrap()
                         .flex()
                         .gap(dp(5.0))
@@ -1561,7 +1573,7 @@ impl Render for Assistant {
             .justify_end()
             .items_center()
             .pb(self.around())
-            .text_size(dp(14.0))
+            .text_size(dp(text::CARD))
             .text_color(colors.ink)
             .on_children_prepainted(move |cards, window, cx| {
                 if let Some(&card) = cards.first() {
@@ -1597,7 +1609,11 @@ mod tests {
     use std::rc::Rc;
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
+    mod look;
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     mod pictures;
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    mod windows;
 
     struct Bench<'a, S> {
         view: Entity<Assistant>,

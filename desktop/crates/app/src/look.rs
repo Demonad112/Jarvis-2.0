@@ -40,12 +40,19 @@ impl Look {
 
     /// Of a card. The system cuts the corners of glass and knows three sizes.
     pub fn corner(&self) -> Pixels {
-        match (self.glass(), self.corners) {
-            (_, Corners::Square) => px(0.0),
-            (true, Corners::Round) => px(8.0),
-            (true, Corners::Soft) => px(4.0),
-            (false, Corners::Round) => dp(18.0),
-            (false, Corners::Soft) => dp(9.0),
+        match self.corners {
+            Corners::Round if self.glass() => px(8.0),
+            Corners::Soft if self.glass() => px(4.0),
+            _ => self.solid_corner(),
+        }
+    }
+
+    /// Of a card that is never glass.
+    pub fn solid_corner(&self) -> Pixels {
+        match self.corners {
+            Corners::Square => px(0.0),
+            Corners::Round => dp(18.0),
+            Corners::Soft => dp(9.0),
         }
     }
 
@@ -95,6 +102,46 @@ const ACCENTS: [(&str, Accent, u32, u32); 6] = [
     ("orange", Accent::Orange, 0xffab5e, 0x9a4f00),
     ("pink", Accent::Pink, 0xff96bd, 0xad2a62),
 ];
+
+/// The sizes of text in the windows, for `dp`. Other sizes are not used; the
+/// rules and the reasons are in design/LOOK.md.
+pub mod text {
+    /// Signs of a state, sources, reasons.
+    pub const SMALL: f32 = 12.0;
+    /// What explains the line above it.
+    pub const NOTE: f32 = 13.0;
+    /// The line with the drop, and every card beside it.
+    pub const CARD: f32 = 14.0;
+    /// Windows that are read or worked in.
+    pub const BODY: f32 = 15.0;
+    /// The heading of a part.
+    pub const LEAD: f32 = 18.0;
+    /// The heading of a window.
+    pub const TITLE: f32 = 22.0;
+}
+
+/// Corners inside a window, for `dp`. Those of the window itself are the
+/// person's choice: `Look::corner`.
+pub mod round {
+    /// In something that is round itself.
+    pub const INNER: f32 = 6.0;
+    /// Buttons, fields, lines that can be pressed.
+    pub const PART: f32 = 8.0;
+    /// A box with something in it.
+    pub const BOX: f32 = 12.0;
+}
+
+/// Room between things, for `dp`.
+pub mod space {
+    /// Lines that belong together.
+    pub const LINES: f32 = 4.0;
+    /// Things of one kind, such as buttons.
+    pub const THINGS: f32 = 8.0;
+    /// Parts of a card.
+    pub const PARTS: f32 = 12.0;
+    /// From the edge of a card to what is in it.
+    pub const EDGE: f32 = 16.0;
+}
 
 thread_local! {
     static LOOK: Cell<Look> = const { Cell::new(FIRST) };

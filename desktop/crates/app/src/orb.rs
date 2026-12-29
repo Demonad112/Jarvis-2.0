@@ -423,10 +423,11 @@ fn strokes(look: Look) -> &'static [Stroke] {
     }
 }
 
-/// A light sign on a dark disc in the lower right corner. Shapes, not colours.
+/// A light sign on a dark disc in the lower right corner, clear of the eyes.
+/// Shapes, not colours.
 fn sign(canvas: &mut Canvas, look: Look) {
     let side = canvas.width as f32;
-    let (middle, radius) = (side * 0.76, side * 0.21);
+    let (middle, radius) = (side * 0.8, side * 0.17);
     let from = (middle - radius - 1.0).max(0.0) as usize;
     let to = ((middle + radius + 1.0) as usize).min(canvas.width);
     for row in from..to {

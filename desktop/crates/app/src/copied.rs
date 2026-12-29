@@ -15,7 +15,7 @@ use gpui_kit::{
 use jarvis_protocol::{Command, CopiedAct, Event, State};
 
 use crate::link::{Link, Update};
-use crate::look::{Colors, dp};
+use crate::look::{Colors, dp, text};
 use crate::places::Spot;
 use crate::platform;
 use crate::style::{Placement, SharedPlaces, card, floating, follow_theme, margin, tool};
@@ -407,7 +407,7 @@ impl Offer {
             .justify_between()
             .gap_2()
             .pl(dp(12.0))
-            .text_size(dp(12.0))
+            .text_size(dp(text::SMALL))
             .text_color(colors.soft)
             .child(
                 div()
@@ -456,7 +456,7 @@ impl Render for Offer {
                 )
                 .child(
                     div()
-                        .text_size(dp(13.0))
+                        .text_size(dp(text::NOTE))
                         .text_color(colors.soft)
                         .child(Word::OfferAgain.say(language)),
                 );
@@ -470,7 +470,7 @@ impl Render for Offer {
             .items_start()
             .pt(margin())
             .pl(margin())
-            .text_size(dp(14.0))
+            .text_size(dp(text::CARD))
             .text_color(colors.ink)
             .on_children_prepainted(move |cards, window, cx| {
                 if let Some(&card) = cards.first() {
