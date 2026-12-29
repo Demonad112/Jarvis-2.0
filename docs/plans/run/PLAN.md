@@ -13,17 +13,17 @@ Written 2026-12-29 for the Duet channel, which coordinates from here on. The ses
 
 ## Branches
 
-`claude/ap-batch-1` (PR 13) is in `claude/ap-batch-2` (PR 15), and that is in `claude/ap-batch-3` (PR 16), which holds all that is built. Batch 4 starts from batch 3, and so on, so the last one holds everything. PR 14 goes from the collection branch to `main`: the user's last step, which publishes the release. Other `claude/ap-*` branches are finished parts; `claude/ap-gF` is empty.
+`claude/ap-batch-1` (PR 13) is in `claude/ap-batch-2` (PR 15), that is in `claude/ap-batch-3` (PR 16), and that in `claude/ap-batch-4` (PR 17), which holds all that is built. Batch 5 starts from batch 4, so the last one holds everything. PR 14 goes from the collection branch to `main`: the user's last step, which publishes the release. Other `claude/ap-*` branches are finished parts; `claude/ap-gF` is empty.
 
 ## Batches
 
 | Batch | Tasks in parallel | Needs | State |
 |---|---|---|---|
 | 3 | A: 3.4 and 4.3 · B: 5.2 · C: 2.2 · D: rest of 2.1 | - | Built, PR 16; "done when" is a live test |
-| 4 | A: 4.2 · B: 5.4 · C: 2.3 | 5.4 needs 5.2; 2.3 needs 2.1 | Next |
-| 5 | A: 6.1 · B: 6.2 | - | Not started |
+| 4 | A: 4.2 · B: 5.4 · C: 2.3 | 5.4 needs 5.2; 2.3 needs 2.1 | Built, PR 17; "done when" is a live test, the look is approved |
+| 5 | A: 6.1 · B: 6.2 | - | Not started, waits for the user's word |
 
-What only the user can show for batch 3 (points 13 to 17 in `docs/plans/assistant-plan-state.md`):
+What only the user can show for batch 3 (points 13 to 17; batch 4: points 18 to 20) in `docs/plans/assistant-plan-state.md`:
 
 | Item | Shown by tests or measured here | Live test |
 |---|---|---|
@@ -37,9 +37,6 @@ The coordinator starts the tasks, reads every diff, merges the task branches int
 
 ## Notes for the items left
 
-- **4.2:** the reader may only use the reading tools named in `core/tool_policy.py` (`_GOOGLE_READS`). No web, no sending, deleting or running. Ten hostile mails as tests. Off by default. `core.day_meter.over_limit()` pauses it.
-- **5.4:** text, not a program; no secrets saved; risky steps ask each time. `core.work_list.lists().last_done()` holds the arguments of the calls, in memory only, and they may contain secrets.
-- **2.3:** the look of the cards (`quiet_card` in `assistant.rs`) has not been seen by anybody yet.
 - **6.1:** off by default. The trial on real speakers is the user's; without it the item is "built, not proven".
 - **6.2:** runs on GitHub, started by hand, with a made-up model. Never on the user's laptop.
 
@@ -55,4 +52,9 @@ The coordinator starts the tasks, reads every diff, merges the task branches int
 - 3.4, 4.3: the field names come from Google's reference only. The filter for secrets works by patterns. The previous window has no cards for meetings or the evening.
 - 5.2: a tool that reports no status always reads "not confirmed". The previous window shows the steps only as log lines.
 - `tests/test_stop.py::test_the_screen_tools_can_be_stopped` failed once when the test files ran in another order (`ImportError: module plugins.screen_agent not in sys.modules`), on the state of batch 2. In the normal order it passes. The cause is not known.
+- 4.2: no `agents/mail.md`, the calendar is not read, only Google's own Gmail connection works. A stranger's mail could get another stranger's mail sorted as ignorable; the card names only the first six of these.
+- 5.4: only the program in front is compared, not the document in it. A password that is an ordinary word cannot be recognised, so the question shows the whole text. Clicks at fixed screen positions cannot be saved.
+- 2.3: the previous window keeps its old look and English boards; the network and electricity boards are still English. Drawn on Linux only.
+- The file tool can write anywhere in the home folder, so also a skill file, without the question that saving a chore asks. Older than batch 4.
+- Also only in another order of the test files: `test_reminders_that_are_not_the_alarm_of_an_item` in `tests/test_day_brief.py` after `test_live_session.py` or `test_mail_ahead.py` (`module 'actions' has no attribute 'reminder'`), and 10 tests in `tests/test_monochrome_theme.py` in one split.
 - The message format stays at `MINOR = 16` until the release; `main` has 15.
