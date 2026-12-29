@@ -14,6 +14,7 @@ from typing import Any, Callable, TextIO
 
 from core.chat_store import ChatStore
 from core.ui_port import UiEvents, members
+from memory.config_manager import get_new_chat_on_start
 
 HELP = (
     "Type a message and press Enter. "
@@ -39,7 +40,12 @@ class ConsoleUi:
             legacy_chat_path=chat_file.with_name("ui_chat.json"),
             legacy_history_path=chat_file.with_name("ui_history.json"),
         )
-        self.active_chat_id = self._chats.start_new_chat()["id"]
+        first = (
+            self._chats.start_new_chat
+            if get_new_chat_on_start()
+            else self._chats.resume_or_start
+        )
+        self.active_chat_id = first()["id"]
         self.current_file: str | None = None
         self.muted = False
         self.auth_locked = False

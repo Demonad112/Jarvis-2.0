@@ -1739,6 +1739,12 @@
     "Helix Core": "Ядро Helix",
     "Orbital (Classic)": "Орбита (классика)",
     "Choose the visual style for the JARVIS centrepiece orb.": "Выберите визуальный стиль центральной сферы JARVIS.",
-    "Style": "Стиль"
+    "Style": "Стиль",
+    "{key} is taken by another program. Choose another one in the settings.": "Сочетание {key} занято другой программой. Выберите другое в настройках.",
+    "{key} brings the input line from any program. You can change it in the settings.": "Сочетание {key} открывает строку ввода из любой программы. Изменить его можно в настройках.",
+    "Key that brings the input line": "Клавиши для вызова строки ввода",
+    "Works while another program is in front.": "Работает, когда впереди другая программа.",
+    "Start with a new chat": "Начинать с нового чата",
+    "Off: the last chat of the same day is continued.": "Если выключено, продолжается последний чат того же дня."
   }
 }

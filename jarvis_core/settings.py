@@ -16,6 +16,7 @@ import time
 from dataclasses import replace
 from typing import Any
 
+from jarvis_core.callup import KEYS
 from jarvis_core.setting import (
     OFF,
     Group,
@@ -233,6 +234,22 @@ class Settings:
             Group(
                 _t("Everyday"),
                 (
+                    _choice(
+                        "call_up_key",
+                        "Key that brings the input line",
+                        c.get_call_up_key() or "off",
+                        (("off", _t("No")), *((k, k) for k in KEYS)),
+                        lambda keys: self._tell("set_call_up_key", keys),
+                        "Works while another program is in front.",
+                        translated=False,
+                    ),
+                    _toggle(
+                        "new_chat_on_start",
+                        "Start with a new chat",
+                        c.get_new_chat_on_start(),
+                        c.save_new_chat_on_start,
+                        "Off: the last chat of the same day is continued.",
+                    ),
                     _toggle(
                         "offers",
                         "Quick actions for copied text",

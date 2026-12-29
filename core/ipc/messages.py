@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 15
+MINOR = 16
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -632,6 +632,12 @@ class RecordTold(Message):
     text: Text
 
 
+class CalledUp(Message):
+    """The person pressed the key for the input line: show it, ready to type."""
+
+    type = "called"
+
+
 class PanelHidden(Message):
     """A panel is closed, also after the person closed it."""
 
@@ -800,6 +806,7 @@ EVENTS: tuple[type[Message], ...] = (
     Notice,
     Content,
     PanelShown,
+    CalledUp,
     PanelHidden,
     LessonShown,
     LookChanged,

@@ -299,6 +299,10 @@
       }
     },
     {
+      "type": "called",
+      "payload": {}
+    },
+    {
       "type": "panel.closed",
       "payload": {
         "key": "Привет, o‘zbek"

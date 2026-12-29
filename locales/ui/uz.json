@@ -1739,6 +1739,12 @@
     "Helix Core": "Helix yadrosi",
     "Orbital (Classic)": "Orbital (klassik)",
     "Choose the visual style for the JARVIS centrepiece orb.": "JARVIS markaziy sferasining vizual uslubini tanlang.",
-    "Style": "Uslub"
+    "Style": "Uslub",
+    "{key} is taken by another program. Choose another one in the settings.": "{key} tugmalari boshqa dasturda band. Sozlamalardan boshqasini tanlang.",
+    "{key} brings the input line from any program. You can change it in the settings.": "{key} tugmalari istalgan dasturdan yozish qatorini ochadi. Uni sozlamalarda o‘zgartirish mumkin.",
+    "Key that brings the input line": "Yozish qatorini chaqiradigan tugmalar",
+    "Works while another program is in front.": "Boshqa dastur oldinda turganda ham ishlaydi.",
+    "Start with a new chat": "Yangi suhbatdan boshlash",
+    "Off: the last chat of the same day is continued.": "O‘chiq bo‘lsa, shu kungi oxirgi suhbat davom ettiriladi."
   }
 }

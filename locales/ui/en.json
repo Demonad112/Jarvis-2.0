@@ -1739,6 +1739,12 @@
     "Helix Core": "Helix Core",
     "Orbital (Classic)": "Orbital (Classic)",
     "Choose the visual style for the JARVIS centrepiece orb.": "Choose the visual style for the JARVIS centrepiece orb.",
-    "Style": "Style"
+    "Style": "Style",
+    "{key} is taken by another program. Choose another one in the settings.": "{key} is taken by another program. Choose another one in the settings.",
+    "{key} brings the input line from any program. You can change it in the settings.": "{key} brings the input line from any program. You can change it in the settings.",
+    "Key that brings the input line": "Key that brings the input line",
+    "Works while another program is in front.": "Works while another program is in front.",
+    "Start with a new chat": "Start with a new chat",
+    "Off: the last chat of the same day is continued.": "Off: the last chat of the same day is continued."
   }
 }

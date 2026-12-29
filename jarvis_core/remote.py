@@ -22,6 +22,7 @@ from core.ipc.gateway import CommandError, Gateway
 from core.lessons.model import Picture, View
 from core.panels import Panel
 from jarvis_core import own
+from jarvis_core.callup import CallUp
 from jarvis_core.console import ConsoleUi
 from jarvis_core.copied import Copied
 from jarvis_core.display import Door
@@ -138,6 +139,7 @@ class RemoteUi(ConsoleUi):
         self._approver: Any = None  # proof of being the window (core/confirm)
         self._asked: m.Question | None = None  # the question on the screen
         self._names = {assistant_name.casefold(), "jarvis", "j.a.r.v.i.s"}
+        self._call_up: CallUp | None = None
         self._settings = Settings(self)
         # In the order they were made, and never in the way of Stop.
         self._changes = ThreadPoolExecutor(1, "settings")
@@ -166,6 +168,19 @@ class RemoteUi(ConsoleUi):
     def first_meeting(self) -> bool:
         """The setup was done just now, and the window shows what JARVIS can do."""
         return self._new
+
+    def listen_for_call_up(self, window_pid: int) -> None:
+        """After the Stop key is taken, which keeps the first claim."""
+        self._call_up = CallUp(
+            lambda: self._gateway.emit(m.CalledUp()),
+            lambda text: self.write_log(f"SYS: {text}"),
+            window_pid,
+        )
+        self._call_up.start()
+
+    def set_call_up_key(self, keys: str) -> None:
+        if self._call_up is not None:
+            self._call_up.change(keys)
 
     def core_started(self) -> None:
         from core import situation, trust

@@ -1142,6 +1142,23 @@ def save_computer_safety_settings(values: dict) -> None:
     _patch_config(computer_safety=current)
 
 
+def get_call_up_key() -> str:
+    """"" until one was offered, "off" when the person wants none."""
+    return str(load_api_keys().get("call_up_key", "") or "")
+
+
+def save_call_up_key(keys: str) -> None:
+    _patch_config(call_up_key=str(keys))
+
+
+def get_new_chat_on_start() -> bool:
+    return load_api_keys().get("new_chat_on_start", False) is True
+
+
+def save_new_chat_on_start(enabled: bool) -> None:
+    _patch_config(new_chat_on_start=bool(enabled))
+
+
 def get_brief_enabled() -> bool:
     return load_api_keys().get("morning_brief_enabled", True)
 

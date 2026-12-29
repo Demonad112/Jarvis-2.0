@@ -153,7 +153,10 @@ impl Talk {
                 }
                 Role::Assistant => self.answered(Body::Answer(line.text)),
             },
-            Event::Said { .. } | Event::Level { .. } | Event::Closing {} => {}
+            Event::Said { .. }
+            | Event::Level { .. }
+            | Event::Closing {}
+            | Event::Called {} => {}
             Event::Notice { severity, text } => match severity {
                 Severity::Error => self.answered(Body::Problem(text)),
                 Severity::Warning => self.body = Some(Body::Problem(text)),
