@@ -54,7 +54,7 @@ Defects found and fixed in Phase 2:
 | B25 | A window title chosen by the model could run any PowerShell command | `test_computer_setting.py` |
 | B26 | The screen agent could not do a single step: every request to the model failed before it was sent | `test_screen_agent_requests.py` |
 | B27 | The weather panel opened, but the model got no numbers to say ("the facts could not be written") | `test_panels.py` |
-| B28 | Open: about 200 Russian texts of the Qt window are only question marks (`locales/ui/ru.json`, since `da77e38`). Two that the new settings show are repaired | `test_settings_list.py` for the texts of the new settings |
+| B28 | Repaired since (checked 2026-12-29: none left): about 200 Russian texts of the Qt window were only question marks (`locales/ui/ru.json`, since `da77e38`). Two that the new settings show are repaired | `test_settings_list.py` for the texts of the new settings |
 | B29 | The chosen camera and the PIN of the input lock were never saved: both used a function that did not exist | `test_camera_settings.py` |
 | B30 | The orb and the panels could not be moved on Windows: the toolkit has no such call there and says nothing | By hand on a hidden desktop: Windows reports the start of the move |
 | B31 | With the new window Holo Desk, the boards of plugins, video, pictures and the quiz did not appear; the video was even reported as playing | `test_stage.py`, `test_ipc_gateway.py` |
@@ -120,6 +120,15 @@ Defects found and fixed in Phase 2:
 | B91 | A setting of the type "boolean" of Network Intelligence was a text field | A switch; `settings.py` `_form` |
 | B92 | The 3D model of Holo Desk was always the same sphere of lines, whatever was asked for | JARVIS builds models of simple shapes and changes them; `_shapes.py`, `test_shapes.py`. Drawn and timed with made-up models (3 to 11 ms a picture); not yet built by a real model |
 | B93 | The new window lay over Holo Desk, beside the orb that is on it | It goes into that orb and comes back out of it (IPC 1.15 `stage`); tried with the real window |
+| B94 | No app that speaks MCP could connect after a normal setup or installation: `mcp` stood only in `pyproject.toml`, and its tests were skipped for the same reason | In `requirements.txt`; `test_requirements.py` compares the two lists |
+| B95 | Tokens and passwords of plugins were plain text in the settings file | Sealed like the keys of the models (`core/config_secrets.py`), existing ones at the next start; `test_config_secrets.py` |
+| B96 | 71 Uzbek texts had question marks in place of letters | Repaired; `tools.i18n_coverage --strict` now finds such texts |
+| B97 | With computer control Off, YouTube control and WhatsApp calls still pressed keys | Refused by `core/tool_policy.py` (`PRESSES`); YouTube keys also wait while a question is on screen |
+| B98 | A library that calls `sys.exit()` closed JARVIS (pyautogui on Linux without tkinter) | Only the tool fails; `core/tool_gateway.py`, `core/lazyimport.py` |
+| B99 | Outside Windows JARVIS did not notice that the keyboard was in his own window: `foreground_pid` was defined twice | One definition; `test_names_exist.py` finds repeated ones |
+| B100 | A list of objects in a model's answer was not read; Excel files and the second way to read a chat asked without a time limit | `core/gemini.py` `as_json`; both ask through `core.gemini`; `test_model_requests.py` |
+| B101 | Every description of a tool was sent twice in part, about 2,600 tokens in every session | The prompt names the tools only (`main.py` `_describe_tools`). Not yet tried in a real conversation |
+| B102 | In the first minute after the computer started, a goodbye heard in the room (a television) shut JARVIS down without a question; the build guide took its strong model for broken for ten minutes | "Never" was stored as 0, which the clock of the computer had just passed; `test_stop.py`, `test_model_requests.py` |
 
 **Which profiles take over older data**
 
@@ -182,7 +191,7 @@ Bugs found and fixed on the way: screen-agent approvals and sending Gmail crashe
 
 ## Rollback
 
-There is no database schema change. Before returning to an older version, restore the plaintext key, because older code cannot read the protected one. Close JARVIS, then in the project folder run:
+There is no database schema change. Before returning to an older version, restore the plaintext keys and plugin tokens, because older code cannot read the protected ones. Close JARVIS, then in the project folder run:
 
 ```powershell
 .venv\Scripts\python -c "from memory.config_manager import unprotect_stored_secrets as u; print(u())"
@@ -207,13 +216,12 @@ Not run: live voice session, a real phone, real UAC prompt, a real screen-agent 
 
 ## Known issues left open
 
-- `core/cloud.py deploy` stops because its file list names three files that are not in the repository, and omits two that `config_manager` imports. The original branch has the same fault.
 - `fix_network_access` has no caller, so JARVIS reports a Windows Firewall block but does not repair it.
-- Credentials in plugin settings are still plaintext; those of the models are protected since B67.
 - Outside Windows, the key that protects credentials is kept in a readable file, and without a key the credential is stored unprotected (Phase 2, step 6).
 - Approval rules bind the code shipped with JARVIS. A plugin you install runs in the same process and could go around them; isolation is Phase 2 work.
 - Expired reminders on a Windows that is not in English: fixed in 837809b.
-- YouTube, WhatsApp and game-launcher plugins press keys without the Computer Permissions switches.
+- The game updater presses buttons of the launchers also when computer control is Off, after its own question. The WhatsApp guard acts by the rules the person set.
+- Pillow 13.0.0 has one known hole without a corrected version yet (CVE-2026-137940). Macs with Intel stay on cryptography 49 or older, because newer ones have no package for them.
 
 ## Migration risks
 

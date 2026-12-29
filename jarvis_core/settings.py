@@ -864,6 +864,18 @@ class Settings:
             Group("", shown_now),
             self._safeguards(),
             Group(
+                _t("Privacy"),
+                (
+                    _toggle(
+                        "hide_secrets",
+                        "Hide secrets from the AI model",
+                        c.get_hide_secrets_enabled(),
+                        c.save_hide_secrets_enabled,
+                        "Keys, passwords, card numbers and login codes in results of tools are replaced before the model gets them. JARVIS then cannot read them to you.",
+                    ),
+                ),
+            ),
+            Group(
                 _t("Phone"),
                 (
                     Setting(
@@ -1196,6 +1208,13 @@ class Settings:
                         and c.get_plugins_subsystem_enabled(),
                         system,
                         "Applies after a restart.",
+                    ),
+                    _toggle(
+                        "tool_search",
+                        "Short list of tools (trial)",
+                        c.get_tool_search_enabled(),
+                        c.save_tool_search_enabled,
+                        "The model gets only the everyday tools at first and looks for the others when it needs them. This uses fewer tokens, but the model may miss a tool. Applies after a restart.",
                     ),
                 ),
             ),

@@ -609,9 +609,35 @@ class SettingsCenter(QDialog):
 
         QTimer.singleShot(0, fit)
 
-    @staticmethod
-    def _focus_entry(page: QWidget, entry: SettingEntry, focus: bool = True):
-        target = page.findChild(QWidget, entry.id)
+    _ENTRY_WIDGET_ALIASES: dict[str, tuple[str, ...]] = {
+        "theme": ("AppearanceBlackPreset", "AppearanceDefaultPreset"),
+        "thinking": ("thinking_enabled",),
+        "turn_tuning": ("turn_tuning_enabled",),
+        "panel_visibility": ("workspace_panel_left", "panel_visibility"),
+        "cursor_actions": ("cursor_quick_actions_enabled",),
+        "providers": ("provider_runtime_mode", "providers"),
+        "plugin_system": ("plugins_system_enabled",),
+        "plugin_config": ("plugins",),
+        "conversation_memory": ("conversation_memory_enabled",),
+        "presence": ("presence_enabled",),
+        "routines": ("automation_routine_list",),
+        "presence_away_threshold": ("presence_away_minutes",),
+        "presence_greeting": ("presence_greet",),
+        "quiet_hours": ("automation_quiet_hours",),
+        "updates": ("UpdatePanel",),
+    }
+
+    @classmethod
+    def _find_entry_widget(cls, page: QWidget, entry: SettingEntry) -> QWidget | None:
+        for name in (entry.id, *cls._ENTRY_WIDGET_ALIASES.get(entry.id, ())):
+            target = page.findChild(QWidget, name)
+            if target is not None:
+                return target
+        return None
+
+    @classmethod
+    def _focus_entry(cls, page: QWidget, entry: SettingEntry, focus: bool = True):
+        target = cls._find_entry_widget(page, entry)
         if target is None:
             return
         if focus:
@@ -623,8 +649,9 @@ class SettingsCenter(QDialog):
         value = item.data(Qt.ItemDataRole.UserRole)
         if value and value[0] == "result":
             entry = self._search_entries[value[1]]
+            self._show_category_page(entry.category_id)
             page = self._category_pages[entry.category_id]
-            target = page.findChild(QWidget, entry.id)
+            target = self._find_entry_widget(page, entry)
             if target is not None:
                 self._focus_entry(page, entry)
             else:

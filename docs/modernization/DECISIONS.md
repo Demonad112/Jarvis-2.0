@@ -335,3 +335,19 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **Skills.** Text only. A copied folder may hold programs; they are never started.
 **Removed.** Nine plugins; `docs/plugins.md` names what replaces each. Three things have no replacement: counting push-ups, counting drunk water, and the posture check by camera. Their stored data is left in the profile.
 **Limits.** The sign-in of the nine apps in the browser was not tried with real accounts.
+
+## ADR-042: A short list of tools; the others are found. Built, off by default
+
+**Question.** The declarations of all tools take about 25,700 tokens of every session, two thirds of them for plugins. The target is under 8,000 (Phase 2, step 8).
+**Decision.** `core/tool_search.py` declares 25 everyday tools in full, those that let the model talk on while they work, and two more: `find_tools` answers with the full declarations of what fits, `use_tool` calls one of them. The prompt names all others; of connected apps it names only the app.
+**Safety.** `use_tool` is turned into the call of the real tool before the gateway sees it. Rules, questions, trust, plan mode and the record are the same as for a direct call. Only what the session was offered can be called. A guessed argument that the tool does not have, or a missing one, runs nothing and answers with the declaration.
+**The search** compares words, without a model: it costs no request and no time. The model is told to look in English, because the declarations are.
+**Checked without a model.** `tools/tool_requests.py` has 64 requests in English, Russian and Uzbek. For all 49 that need a search the right tool is in the answer, for 48 it is the first. The words to look for were written by hand, not by a model.
+**Limits.** Whether the real model looks at all, and looks for the right words, is not known. `python -m tools.tool_choice_check` compares both lists with a real key; it asks a text model, not the Live one. Until then the switch in Settings → Plugins stays off, and only the new window shows it.
+
+## ADR-043: JARVIS runs on this computer only; the server half is removed. Accepted by the owner, 2026-12-29
+
+**Question.** `python -m core.cloud deploy` was to put a second JARVIS on the user's own server. It never could from this repository: files were missing, and with them added the server stopped at once, because `core/routines/engine.py` does not have what it called.
+**Decision.** `core/cloud.py` and the Cloud Agent plugin, which only paired with that server, are removed. Repairing them meant a second engine for schedules and a server to keep safe, for one person on one computer (ADR-001).
+**Kept.** The weather of the live panels and the Holo Desk, which went through that file, is in `core/weather_met.py`. Its cache stays in `cloud_state/`.
+**Left behind.** Settings of the plugin stay in the settings file, unused. `core/phonegate.py` has nobody left who starts it, but five plugins still ask it.

@@ -320,6 +320,7 @@ class SettingsComponentTests(unittest.TestCase):
             "application_rule_mode",
             "application_rules",
             "dashboard_https",
+            "hide_secrets",
         ):
             self.assertIsNotNone(page.findChild(QWidget, name), name)
         self.assertNotIn(
@@ -1289,6 +1290,90 @@ class SettingsComponentTests(unittest.TestCase):
             )
         finally:
             panel.close()
+
+
+    def test_settings_registry_and_action_routes_cover_all_categories(self):
+        by_id = {entry.id: entry for entry in ENTRIES}
+        self.assertEqual(by_id["fullscreen"].action_id, "general")
+        self.assertEqual(by_id["morning_brief"].action_id, "general")
+        self.assertEqual(by_id["assistant_personality"].action_id, "identity")
+        self.assertEqual(by_id["assistant_response_style"].action_id, "identity")
+        self.assertEqual(by_id["assistant_custom_instructions"].action_id, "identity")
+
+        opened_categories = []
+
+        class FakeSettingsCenter:
+            def show_category(self, category_id):
+                opened_categories.append(category_id)
+                return True
+
+            def raise_(self):
+                pass
+
+            def activateWindow(self):
+                pass
+
+        owner = type(
+            "Owner",
+            (),
+            {
+                "_settings_center": FakeSettingsCenter(),
+                "_open_settings_center": lambda self: None,
+                "_log": type("Log", (), {"append_log": lambda self, _m: None})(),
+            },
+        )()
+        for action_id, expected_category in (
+            ("general", "general"),
+            ("identity", "identity"),
+            ("security", "permissions"),
+            ("conversations", "conversations"),
+            ("automation", "automation"),
+            ("connected_apps", "connected_apps"),
+        ):
+            opened_categories.clear()
+            MainWindow._handle_settings_action(owner, action_id)
+            self.assertEqual(opened_categories, [expected_category], action_id)
+
+    def test_settings_search_click_through_resolves_identity_and_appearance_widgets(self):
+        identity_page = AssistantIdentityPage(
+            assistant_name="JARVIS",
+            user_name="Addy",
+            voice="Puck",
+            voices=("Puck",),
+            apply_changes=lambda *_args: True,
+        )
+        appearance_page = CustomizeOverlay(embedded=True, appearance_only=True)
+        center = SettingsCenter(
+            page_builders={
+                "identity": lambda: identity_page,
+                "appearance": lambda: appearance_page,
+            }
+        )
+        try:
+            for query, entry_id in (
+                ("personality", "assistant_personality"),
+                ("response detail", "assistant_response_style"),
+                ("custom assistant instructions", "assistant_custom_instructions"),
+                ("interface opacity", "opacity"),
+                ("accent color", "theme"),
+            ):
+                center.search.setText(query)
+                self.assertGreater(center.navigation.count(), 0, query)
+                item = center.navigation.item(0)
+                center._activate_item(item)
+                entry = next(e for e in ENTRIES if e.id == entry_id)
+                page = center._category_pages[entry.category_id]
+                target = center._find_entry_widget(page, entry)
+                self.assertIsNotNone(target, entry_id)
+        finally:
+            center.close()
+
+    def test_dashboard_server_has_no_duplicate_upload_route(self):
+        from pathlib import Path
+
+        src = Path("dashboard/server.py").read_text(encoding="utf-8")
+        self.assertEqual(src.count('@app.post("/api/upload")'), 0)
+        self.assertEqual(src.count('app.add_api_route("/api/upload"'), 1)
 
 
 if __name__ == "__main__":

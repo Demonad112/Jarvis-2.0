@@ -26,7 +26,7 @@ INSTALL
     else changes: no key, no account. Uses psutil and PyQt6, which the assistant already
     has; the weather comes from MET Norway (keyless, open data - CC BY 4.0, allowed
     in a paid product with its credit), the place from OpenStreetMap, through
-    core/cloud: the same numbers the weather tool says. NVIDIA GPU load is read
+    core/weather_met: the same numbers the weather tool says. NVIDIA GPU load is read
     through NVML when the driver is there, and the GPU ring is left out otherwise.
 
 NOTHING HERE KNOWS A LANGUAGE

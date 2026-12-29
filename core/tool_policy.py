@@ -22,7 +22,7 @@ A tool this file does not know (a plugin the user installed) is HIGH.
 
 Some shipped tools ask by themselves, with better wording than this file could
 give them: code_helper, gmail_control, printer_control (stop, home),
-whatsapp_call, whatsapp_guard, cloud_agent (delete),
+whatsapp_call, whatsapp_guard,
 connected_apps (execute), window_control, screen_agent (each step), and
 computer_settings for restart, shutdown and Wi-Fi. They run at once here so the
 user is not asked twice; core/confirm applies the same rules to their questions.
@@ -116,7 +116,9 @@ RULES: dict[str, Rule] = {
     "show_jarvis_settings": _PLAIN,
     "arrange_my_windows": _PLAIN,
     "change_my_settings": _PLAIN,  # a closed list, see jarvis_core/own.py
+    "find_tools": _PLAIN,  # reads declarations (core/tool_search)
     # -- actions/ (the computer tools are in _computer_decision) --------------
+    "action_history": _PLAIN,  # names and outcomes from JARVIS's own record
     "background_tasks": _PLAIN,
     "task_engine": _PLAIN,
     "routines": _PLAIN,
@@ -156,7 +158,6 @@ RULES: dict[str, Rule] = {
         detail="JARVIS will add events to your calendar.",
     ),
     "chat_takeover": Rule(risk=Risk.HIGH, default="start"),
-    "cloud_agent": _PLAIN,
     "code_helper": _PLAIN,
     "connected_apps": Rule(
         actions={
@@ -259,19 +260,26 @@ AUTONOMOUS: dict[str, tuple[str, ...]] = {
     ),
     "chat_takeover": ("observe_screen", "type", "clipboard"),
 }
+# Tools that press a few keys or buttons in one program and are done. They need no
+# question of their own, but Off means that JARVIS changes nothing here.
+PRESSES: dict[str, tuple[str, ...]] = {
+    "youtube_controller": ("type",),
+    "whatsapp_call": ("click", "type"),
+}
 # Tools that use another tool on the way (core/tool_gateway.nested), with the
 # most that they do with it. What the other tool needs, these need as well, and
 # a question about them covers it.
 USES: dict[str, dict[str, dict]] = {
     "flight_finder": {"browser_control": {"action": "go_to"}},
-    "cloud_agent": {"reminder": {}},
 }
 # Tools whose answer holds nothing that someone else may have written. After any
 # other tool, what the person allowed for the session asks again (core/trust).
 QUIET = frozenset(
     {
+        "action_history",
         "cancel_pending_action",
         "close_camera",
+        "find_tools",  # the same texts that the full list has from the start
         "manage_monitor",
         "open_app",
         "pomodoro",
@@ -704,7 +712,8 @@ def _computer_decision(name: str, args: Mapping) -> Decision:
 
 def _capability_denial(name: str, action: str, args: Mapping) -> str:
     """Why the computer settings forbid this tool; "" when they do not."""
-    if name not in AUTONOMOUS and name not in _OBSERVERS:
+    needed = AUTONOMOUS.get(name) or PRESSES.get(name)
+    if needed is None and name not in _OBSERVERS:
         return ""
     if action in _HARMLESS.get(name, ()):
         return ""
@@ -722,7 +731,7 @@ def _capability_denial(name: str, action: str, args: Mapping) -> str:
         return (
             f"'{name}' controls the computer, and computer control is Off. {_TURN_ON}"
         )
-    missing = _missing(AUTONOMOUS[name], grants)
+    missing = _missing(needed, grants)
     if missing:
         return (
             f"Permission denied: '{name}' requires {', '.join(missing)} "

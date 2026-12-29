@@ -147,12 +147,12 @@ def test_default_accent_keeps_light_surfaces_white_and_neutral():
         assert C.BG == "#000000"
         assert C.PRI == "#ffffff"
         assert manager.apply(accent=DEFAULT_UI_COLOR)
-        assert C.BG == "#05090d"
-        assert C.PANEL == "#081018"
-        assert C.PANEL2 == "#0c1a28"
-        assert C.PANEL3 == "#102235"
+        assert C.BG == "#02060c"
+        assert C.PANEL == "#050d18"
+        assert C.PANEL2 == "#0a1729"
+        assert C.PANEL3 == "#11233d"
         assert C.PRI == DEFAULT_UI_COLOR
-        assert C.TEXT == "#8ffcff"
+        assert C.TEXT == "#edf7ff"
 
         # Reproduce the UI sequence: White preset -> DEFAULT.
         assert manager.apply(mode="light", accent="#000000")

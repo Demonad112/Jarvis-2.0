@@ -55,10 +55,11 @@ Models differ in what they can do: tools, pictures, sound. JARVIS offers a model
 ## How a tool is run
 
 1. At the start JARVIS collects its own tools, the actions, the plugins that are switched on, and the tools of connected apps. Names, descriptions and handlers are checked.
-2. The model asks for a tool with arguments. It has no other way to the computer.
+2. The model asks for a tool with arguments. It has no other way to the computer. With the short list of tools (off by default) it gets the everyday ones and looks up the others; `core/tool_search.py` turns that into a call of the real tool before the next step.
 3. The gate (`core/tool_gateway.py`, `core/tool_policy.py`) looks up the risk, the setting for computer control and the rules for single programs.
 4. When it needs a yes, a question with the exact arguments appears in the window (`core/confirm.py`).
 5. The permissions are looked at again, the tool runs, and the result goes to the conversation.
+6. On its way to the model, keys, passwords, card numbers and login codes are replaced (`core/secret_filter.py`). A call whose arguments hold the replacement is refused, so that it never lands in a file. What happened is noted in `tool_calls.jsonl`, which `actions/action_history.py` reads.
 
 ### Who may say yes
 

@@ -1,5 +1,6 @@
 """A name that nobody defined fails only when its line runs, perhaps for a user."""
 
+import ast
 import builtins
 import dis
 from pathlib import Path
@@ -51,4 +52,45 @@ def test_every_name_is_defined():
             continue
         if missing := _unknown(source, str(file)):
             wrong[str(file.relative_to(ROOT))] = sorted(missing)
+    assert not wrong
+
+
+def _twice(source: str) -> list[str]:
+    """Functions and classes that a second one of the same name replaces.
+
+    Only within one body, so two branches of an `if` may each have their own.
+    """
+    found = []
+    for scope in ast.walk(ast.parse(source)):
+        body = getattr(scope, "body", None)
+        seen = set()
+        for node in body if isinstance(body, list) else ():
+            if not isinstance(
+                node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+            ):
+                continue
+            if node.decorator_list:  # a setter or an overload repeats the name
+                continue
+            if node.name in seen:
+                found.append(f"{node.name}:{node.lineno}")
+            seen.add(node.name)
+    return found
+
+
+def test_a_repeated_function_is_found():
+    assert _twice("def f():\n    return 1\n\ndef f():\n    return 2\n") == ["f:4"]
+
+
+def test_nothing_is_defined_twice():
+    """`foreground_pid` was, and the second one answered 0 outside Windows, so
+    JARVIS did not notice that the keyboard was in his own window."""
+    folders = ("actions", "core", "gui", "jarvis_core", "memory", "plugins")
+    folders += ("dashboard", "providers", "tests", "tools")
+    files = [ROOT / "main.py", ROOT / "setup.py"]
+    for folder in folders:
+        files.extend(sorted((ROOT / folder).rglob("*.py")))
+    wrong = {}
+    for file in files:
+        if twice := _twice(file.read_text(encoding="utf-8-sig")):
+            wrong[str(file.relative_to(ROOT))] = twice
     assert not wrong

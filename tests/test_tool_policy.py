@@ -2,6 +2,7 @@
 
 import ast
 import asyncio
+import sys
 import threading
 from pathlib import Path
 from types import SimpleNamespace
@@ -320,6 +321,50 @@ def test_dispatcher_waits_for_a_person_before_running_a_plugin(jarvis, gate):
     assert len(jarvis.ran) == 1, "an approval covers one run"
 
 
+SECRET = "sk-" + "abcDEF0123456789" * 3
+
+
+def tool_says(jarvis, monkeypatch, answer):
+    def run(name, args, *_a, **_k):
+        tool_gateway.claim(name, args)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    for registry in (jarvis.live._action_registry, jarvis.live._plugin_registry):
+        monkeypatch.setattr(registry, "run", run)
+
+
+def test_the_model_gets_no_secret_and_the_screen_shows_it(jarvis, monkeypatch):
+    shown = []
+    jarvis.ui.show_content = lambda _title, text: shown.append(text)
+    tool_says(jarvis, monkeypatch, f"found {SECRET} there")
+    assert jarvis.call("web_search", query="x") == {
+        "result": "found [hidden by JARVIS] there"
+    }
+    assert SECRET in shown[0]
+
+
+def test_an_error_does_not_carry_a_secret_to_the_model(jarvis, monkeypatch):
+    tool_says(jarvis, monkeypatch, RuntimeError(f"refused {SECRET}"))
+    reply = jarvis.call("pomodoro", action="start")
+    assert "refused" in reply["result"] and SECRET not in reply["result"]
+    assert "refused" in jarvis.spoken[0] and SECRET[:20] not in jarvis.spoken[0]
+
+
+def test_a_secret_is_not_cut_in_half_after_an_approval(jarvis, gate, monkeypatch):
+    tool_says(jarvis, monkeypatch, "x" * 3980 + " " + SECRET)
+    jarvis.call("my_tool", text="hello")
+    gate.press(True)
+    assert "sk-" not in jarvis.spoken[0]
+
+
+def test_a_hidden_value_is_never_written_back(jarvis, gate):
+    reply = jarvis.call("my_tool", text="key = [hidden by JARVIS]")
+    assert "Nothing was done" in reply["error"]
+    assert jarvis.ran == [] and gate.shown == []
+
+
 def test_dispatcher_denies_without_running(jarvis, settings):
     settings.grants["click"] = False
     assert "click" in jarvis.call("computer_control", action="click")["error"]
@@ -432,3 +477,34 @@ def test_overwriting_a_file_that_cannot_be_restored_asks(gate, tmp_path, monkeyp
     assert target.read_text(encoding="utf-8") == "old contents"
     gate.press(True)
     assert target.read_text(encoding="utf-8") == "new"
+
+
+@pytest.mark.parametrize(
+    "name, args",
+    [
+        ("youtube_controller", {"action": "pause"}),
+        ("whatsapp_call", {"contact": "Mum"}),
+    ],
+)
+def test_off_also_stops_the_tools_that_press_a_few_keys(settings, name, args):
+    """Off says "It changes nothing on the computer"; these two went on."""
+    assert evaluate(name, args).outcome == ALLOW
+    settings.access["mode"] = "chat"
+    assert evaluate(name, args).outcome == DENY
+
+
+def test_youtube_keys_wait_while_a_question_is_on_screen(settings, monkeypatch):
+    from core import computer_permissions
+    from plugins import youtube_control
+
+    monkeypatch.setitem(sys.modules, "pyautogui", SimpleNamespace())
+    monkeypatch.setattr(confirm, "pending_title", lambda: "Delete the file?")
+    said = youtube_control.run({"action": "skip_ad"})
+    assert said == computer_permissions.QUESTION_WAITING
+
+
+def test_the_prompt_names_every_tool_once_and_leaves_the_text_to_the_tool():
+    import main
+
+    tools = [{"name": "a", "description": "Does A."}, {"name": "b"}, {}]
+    assert main._describe_tools(tools) == "a, b"

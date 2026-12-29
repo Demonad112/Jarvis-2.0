@@ -32,7 +32,7 @@ CATEGORIES = (
         "identity",
         "Assistant Identity",
         "Names, voice, and assistant personalization.",
-        (("Customize assistant", "customize"),),
+        (("Customize assistant", "identity"),),
     ),
     SettingsCategory(
         "audio",
@@ -165,7 +165,7 @@ ENTRIES = (
         "Fullscreen",
         "Toggle the main window fullscreen mode.",
         ("display", "window"),
-        "controls",
+        "general",
     ),
     SettingEntry(
         "background_mode",
@@ -189,7 +189,7 @@ ENTRIES = (
         "Morning brief",
         "Enable or disable the daily brief.",
         ("daily", "brief"),
-        "controls",
+        "general",
     ),
     SettingEntry(
         "remote_control",
@@ -213,7 +213,7 @@ ENTRIES = (
         "Assistant name",
         "Change the name displayed for the assistant.",
         ("jarvis", "display name"),
-        "customize",
+        "identity",
     ),
     SettingEntry(
         "user_name",
@@ -221,7 +221,7 @@ ENTRIES = (
         "Your name",
         "Set the name used when addressing you.",
         ("profile", "identity"),
-        "customize",
+        "identity",
     ),
     SettingEntry(
         "voice",
@@ -229,7 +229,7 @@ ENTRIES = (
         "Assistant voice",
         "Choose the voice used for spoken responses.",
         ("speech", "tts"),
-        "customize",
+        "identity",
     ),
     SettingEntry(
         "assistant_personality",
@@ -237,7 +237,7 @@ ENTRIES = (
         "Assistant personality",
         "Choose a professional, friendly, technical, or minimal communication style.",
         ("behavior", "tone", "persona"),
-        "customize",
+        "identity",
     ),
     SettingEntry(
         "assistant_response_style",
@@ -245,7 +245,7 @@ ENTRIES = (
         "Response detail",
         "Set the default answer depth: concise, balanced, or detailed.",
         ("verbosity", "length", "detail"),
-        "customize",
+        "identity",
     ),
     SettingEntry(
         "assistant_custom_instructions",
@@ -253,7 +253,7 @@ ENTRIES = (
         "Custom assistant instructions",
         "Add personal preferences for tone, formatting, and workflow.",
         ("custom prompt", "personalization", "preferences"),
-        "customize",
+        "identity",
     ),
     SettingEntry(
         "microphone",
@@ -342,6 +342,14 @@ ENTRIES = (
         "Off, Ask or On: whether JARVIS may use your mouse, keyboard and programs.",
         ("computer permissions", "computer use", "chat mode", "agent mode", "approve")
         + ("full access", "permissions", "screen capture"),
+        "security_info",
+    ),
+    SettingEntry(
+        "hide_secrets",
+        "permissions",
+        "Hide secrets from the AI model",
+        "Replace keys, passwords, card numbers and login codes in results of tools.",
+        ("api key", "password", "bank card", "one-time code", "mask"),
         "security_info",
     ),
     SettingEntry(

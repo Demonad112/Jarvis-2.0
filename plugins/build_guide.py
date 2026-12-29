@@ -108,7 +108,7 @@ _MAX_UPLOAD_W = 1600
 _SCAN_MAX_SECONDS = 15  # the HUD scan stops here even if the model has not answered
 _HEDGE_SECONDS = 4.0  # a fast model starts beside the strong one after this
 _STRUGGLING_SECONDS = 600  # ...or at once, when a strong model failed this recently
-_last_strong_failure = 0.0
+_last_strong_failure = float("-inf")  # never; 0 is the start of the computer
 _PHOTO_TTL = 45 * 60  # a follow-up older than this does not reuse the photo
 
 _busy = threading.Lock()
