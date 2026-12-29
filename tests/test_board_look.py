@@ -9,7 +9,7 @@ import pytest
 pytest.importorskip("PyQt6.QtWidgets")
 
 from core.qt.QtCore import QRectF
-from core.qt.QtGui import QFontMetricsF
+from core.qt.QtGui import QFontDatabase, QFontMetricsF
 from core.qt.QtWidgets import QApplication
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "design"))
@@ -24,6 +24,7 @@ LEAST = 12  # px on the screen, when the window has its first size
 @pytest.fixture
 def show(monkeypatch):
     app = QApplication.instance() or QApplication([])
+    assert QFontDatabase.families(), "without fonts every letter is a box: QT_QPA_FONTDIR"
     shown = []
 
     def show(kind, theme="dark", language="en", scale=100, low=False):

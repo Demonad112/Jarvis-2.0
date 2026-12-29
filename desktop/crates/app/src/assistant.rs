@@ -41,6 +41,8 @@ const BALL: f32 = 72.0;
 const FIRST_HEIGHT: f32 = 56.0;
 /// So long a click on the ball waits for a second one.
 const SECOND_CLICK: Duration = Duration::from_millis(260);
+/// A second click after this is a click of its own.
+const SECOND_CLICK_AT_MOST: Duration = Duration::from_secs(1);
 const LONGEST_BODY: f32 = 360.0;
 /// The line to type in, the buttons under a text and the margins.
 const AROUND_BODY: f32 = 220.0;
@@ -850,7 +852,7 @@ impl Assistant {
             // The system lets a second click come later than we wait for it.
             if let Some((since, command)) = self.undo.take()
                 && !event.is_keyboard()
-                && since.elapsed() < Duration::from_secs(1)
+                && cx.background_executor().now() - since < SECOND_CLICK_AT_MOST
             {
                 self.link.send(command);
             }
@@ -868,7 +870,7 @@ impl Assistant {
                 };
                 if let Command::SetMuted { muted } = command {
                     let back = Command::SetMuted { muted: !muted };
-                    this.undo = Some((Instant::now(), back));
+                    this.undo = Some((cx.background_executor().now(), back));
                 }
                 this.link.send(command);
                 if !this.still() {
@@ -1652,6 +1654,8 @@ mod tests {
             wishes: wished.unwrap(),
             cx,
         };
+        // The computer of the test may have animations off, as GitHub's does.
+        bench.view.update(bench.cx, |view, _| view.still = false);
         bench.tell(Event::Snapshot {
             name: "JARVIS".into(),
             language: "en".into(),
@@ -1849,6 +1853,13 @@ mod tests {
         wait(&mut bench);
         assert_eq!((bench.sent)(), []);
         assert!(!folded(&mut bench));
+        // Much later it takes nothing back.
+        click(&mut bench, 1);
+        wait(&mut bench);
+        (bench.sent)();
+        bench.cx.executor().advance_clock(SECOND_CLICK_AT_MOST);
+        click(&mut bench, 2);
+        assert_eq!((bench.sent)(), []);
     }
 
     #[gpui_kit::test]
