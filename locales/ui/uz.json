@@ -776,6 +776,8 @@
     "Forget this for good?": "Bu butunlay unutilsinmi?",
     "Days to keep conversations": "Suhbatlar necha kun saqlansin",
     "Nothing is saved yet.": "Hozircha hech narsa saqlanmagan.",
+    "Load all plugins at the start": "Barcha plaginlarni ishga tushishda yuklash",
+    "JARVIS then takes longer to start. Switched off, a plugin is loaded when it is first needed, and the others a minute after the start. Applies after a restart.": "Bunda JARVIS uzoqroq ishga tushadi. Oʻchirilgan boʻlsa, plagin birinchi marta kerak boʻlganda, qolganlari esa ishga tushgandan bir daqiqa keyin yuklanadi. Qayta ishga tushirilgandan keyin amal qiladi.",
     "Short list of tools (trial)": "Vositalarning qisqa roʻyxati (sinov)",
     "The model gets only the everyday tools at first and looks for the others when it needs them. This uses fewer tokens, but the model may miss a tool. Applies after a restart.": "Model avval faqat kundalik vositalarni oladi, qolganlarini kerak boʻlganda qidiradi. Bu kamroq token sarflaydi, lekin model kerakli vositani topa olmasligi mumkin. Qayta ishga tushirilgandan keyin amal qiladi.",
     "Use plugins": "Plaginlardan foydalanish",

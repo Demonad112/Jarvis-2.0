@@ -110,6 +110,16 @@ independent and remain available when the plugin subsystem is disabled or fails.
   `core.plugin_runtime.safe_discover_plugins`; JARVIS continues with built-in
   tools and actions.
 - Startup-hook failures are logged and do not abort the Live session.
+- A bundled plugin runs when it is first used, not at the start. What it declares
+  is kept in `cache/plugin_descriptions.json` of the profile
+  (`core/plugin_descriptions.py`) and renewed when its file, a shared `_*.py` file,
+  the program or the installed packages change. A minute after the start the
+  plugins that are switched on and not used yet are loaded one by one, so a broken
+  one is reported without being used. A plugin that works from the start on, with
+  `on_app_start` or anything it begins while its file runs, loads at once; without
+  `on_app_start` it has to say so with `PLUGIN["load_at_start"] = True`.
+  **Settings → Plugins → Load all plugins at the start** (`plugins_load_at_start`)
+  brings the old way back.
 - A failure in one plugin module continues to be isolated by the plugin loader.
 - User plugins are parsed for static literal metadata without executing module
   code during discovery, then run in a bounded child process. Trusted bundled
