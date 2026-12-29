@@ -93,6 +93,8 @@ words! {
     Tasks: "Tasks", "Задачи", "Vazifalar";
     Reminders: "Reminders", "Напоминания", "Eslatmalar";
     Activity: "Activity", "Журнал", "Jurnal";
+    Meter: "How I am doing", "Как я справляюсь", "Ishlarim qanday";
+    NoMeter: "Nothing has been measured yet.", "Пока ничего не измерено.", "Hozircha hech narsa oʻlchanmagan.";
     NoChats: "No chats yet.", "Чатов пока нет.", "Hozircha suhbatlar yoʻq.";
     NoTasks: "No tasks yet. Give JARVIS something longer to do and carry on with your work.",
         "Задач пока нет. Поручите JARVIS что-нибудь долгое и занимайтесь своим делом.",

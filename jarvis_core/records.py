@@ -21,7 +21,7 @@ from typing import Any, Literal, get_args
 
 from jarvis_core.setting import Refused, _t
 
-Page = Literal["chats", "tasks", "reminders", "activity"]
+Page = Literal["chats", "tasks", "reminders", "activity", "meter"]
 Mark = Literal["none", "running", "waiting", "done", "warning", "failed"]
 PAGES: tuple[Page, ...] = get_args(Page)
 # How often an open page is looked at again, in seconds.
@@ -30,6 +30,7 @@ _AGAIN: dict[Page, float] = {
     "tasks": 1.5,
     "reminders": 15.0,
     "activity": 1.0,
+    "meter": 15.0,
 }
 _MOST = 200
 _KEPT_ACTIVITY = 500
@@ -364,6 +365,69 @@ class Records:
             found.append(Record(str(number), _short(title), note, mark))
         clear = (Button("clear", _t("Empty the list")),)
         return tuple(found), clear if rows else ()
+
+    def _meter_list(self) -> tuple[tuple[Record, ...], tuple[Button, ...]]:
+        from core import day_meter
+        from memory import config_manager as c
+
+        month = day_meter.METER.month()
+
+        def seconds(kind: str) -> str:
+            kept = sorted(month.get(kind) or [])
+            if not kept:
+                return _t("Nothing measured yet")
+            return _t(
+                "Half within {median} s, 95 of 100 within {most} s",
+                median=f"{kept[(len(kept) - 1) // 2]:.1f}",
+                most=f"{kept[math.ceil(len(kept) * 0.95) - 1]:.1f}",
+            )
+
+        usd, unknown = day_meter.spending(month)
+        money = _t("unknown") if usd is None else f"${usd:.2f}"
+        if limit := c.get_month_limit():
+            money = _t("{spent} of ${limit}", spent=money, limit=limit)
+        if unknown:
+            money = _joined(
+                money, _t("requests of unknown cost: {count}", count=unknown)
+            )
+        tools = month.get("tools", {}).values()
+        handovers, minutes = month.get("handovers", 0), c.get_saved_minutes()
+        saved = (
+            _t(
+                "{minutes} minutes (an estimate)",
+                minutes=handovers * minutes,
+            )
+            if minutes
+            else _t("Set the minutes per task in the settings")
+        )
+        rows = [
+            ("word", _t("First words of a reply"), seconds("first_word")),
+            ("sound", _t("First sound of a reply"), seconds("first_sound")),
+            ("start", _t("From start to ready"), seconds("start")),
+            ("money", _t("Spent this month"), money),
+            (
+                "tools",
+                _t("Tools used and failed"),
+                f"{sum(row['n'] for row in tools)} / {sum(row['failed'] for row in tools)}",
+            ),
+            ("reconnects", _t("Reconnects"), str(month.get("reconnects", 0))),
+            ("unasked", _t("Spoke without being asked"), str(month.get("unasked", 0))),
+            ("saved", _t("Time saved"), saved),
+        ]
+        for key, title, unit in (
+            ("cpu", _t("Processor"), "%"),
+            ("memory", _t("Memory"), "MB"),
+        ):
+            if month.get(key):
+                n, total, most = month[key]
+                note = _t(
+                    "On average {average} {unit}, at most {most} {unit}",
+                    average=f"{total / n:.0f}",
+                    most=f"{most:.0f}",
+                    unit=unit,
+                )
+                rows.append((key, title, note))
+        return tuple(Record(*row) for row in rows), ()
 
     # ── what the buttons do ──────────────────────────────────────────────────
 

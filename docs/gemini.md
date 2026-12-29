@@ -17,6 +17,8 @@ If a key is exposed, revoke it with Google and create a new one. Never embed a k
 
 The model list and retry order are defined by the current code in `core/gemini.py`, `core/live_session.py` and `main.py`; they may change with the API. Check current IDs and availability in Google's official catalogue for your project. Gemini Live and the regular REST API have different interfaces and capabilities: a REST model cannot simply replace a Live model.
 
+The conversation uses `gemini-live-1` and falls back to `gemini-3.1-flash-live-preview`. Helper requests of a free key go to the voice model first; with **Settings → My Gemini key is a paid one** they go to the text models first.
+
 Before changing source model lists, verify Google's documentation, required capabilities, tool calls, and fallback behaviour. Do not assume a preview model is available to every project.
 
 ## Where AI is used

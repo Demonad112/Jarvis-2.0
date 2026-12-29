@@ -203,7 +203,16 @@ from memory.translations import translate
 from jarvis_core.own import OWN as OWN_SETTINGS
 from core import undo as undo_stack
 from core import confirm as confirm_gate
-from core import lessons, secret_filter, stop, tool_gateway, tool_policy, trust
+from core import (
+    day_meter,
+    gemini,
+    lessons,
+    secret_filter,
+    stop,
+    tool_gateway,
+    tool_policy,
+    trust,
+)
 from core import tool_search, tool_lanes
 from core.tool_gateway import Caller, Tool, ToolGateway
 from core import audio_devices
@@ -239,7 +248,7 @@ PROMPT_PATH = BASE_DIR / "core" / "promt.txt"
 #
 # It is reassigned on every connect, so a model that runs out of quota is
 # stepped over and the assistant keeps talking instead of failing to start.
-LIVE_MODEL = "models/gemini-3.1-flash-live-preview"
+LIVE_MODEL = "models/gemini-live-1"
 CHANNELS = 1
 SEND_SAMPLE_RATE = 16000
 
@@ -932,6 +941,11 @@ class JarvisLive:
                 "[Plugins] Plugin subsystem disabled; built-in actions remain available."
             )
         self.ui.get_plugins = self._plugin_registry.list_for_ui
+        day_meter.know_tools(
+            _core_names
+            | {p["name"] for p in self.ui.get_plugins() if not p["external"]}
+        )
+        day_meter.warn_to(self.ui.write_log)
         self.ui.get_plugin_settings = (
             self._plugin_registry.settings_schemas
         )  # ⚙ settings tab
@@ -1366,6 +1380,7 @@ class JarvisLive:
 
     async def _send_typed(self, session, text: str) -> None:
         await self._tool_runner.hand_over()
+        day_meter.asked()
         await session.send_client_content(
             turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True
         )
@@ -2007,7 +2022,9 @@ class JarvisLive:
             #  support it, and it never reliably detected tone in practice.
             #  To restore it on a 2.5 native-audio model, add back:
             #  cfg["enable_affective_dialog"] = True )
-            if get_proactive_audio_enabled():
+            if get_proactive_audio_enabled() and gemini.takes_proactive_audio(
+                LIVE_MODEL
+            ):
                 cfg["proactivity"] = types.ProactivityConfig(proactive_audio=True)
 
         if self._live.tuned:
@@ -2073,7 +2090,12 @@ class JarvisLive:
         # way for a future release to behave differently. Set "thinking_enabled"
         # in config/api_keys.json to true to let it reason instead.
         if get_thinking_enabled():
-            out["thinking_config"] = types.ThinkingConfig(thinking_budget=-1)
+            # gemini-live-1 takes a level, the older models a budget.
+            out["thinking_config"] = (
+                types.ThinkingConfig(thinking_level="high")
+                if LIVE_MODEL.endswith("gemini-live-1")
+                else types.ThinkingConfig(thinking_budget=-1)
+            )
 
         return out
 
@@ -2434,6 +2456,7 @@ class JarvisLive:
         except Exception as e:
             elapsed = time.perf_counter() - tool_started_at
             if name == "save_memory" or permit.tool.source == "connected":
+                day_meter.tool(name, elapsed, "failed")
                 self.ui.write_log(
                     f"[TOOL FAILED] {name} · {elapsed:.2f}s · {str(e)[:180]}"
                 )
@@ -2452,6 +2475,7 @@ class JarvisLive:
 
         if name == "save_memory" and result == "ok":
             elapsed = time.perf_counter() - tool_started_at
+            day_meter.tool(name, elapsed, "done")
             self.ui.write_log(f"[TOOL COMPLETE] {name} · {elapsed:.2f}s")
             return respond(result="ok", silent=True)
         # web_search: mirror results to the on-screen content panel
@@ -2497,6 +2521,9 @@ class JarvisLive:
         if status in {"FAILED", "UNVERIFIED", "AWAITING USER"} and result_text:
             event += f" · {result_text[:180]}"
         self.ui.write_log(event)
+        day_meter.tool(
+            name, elapsed, canonical_status or ("failed" if status == "FAILED" else "done")
+        )
 
         if not self.ui.muted:
             self.ui.set_state("LISTENING")
@@ -2852,6 +2879,9 @@ class JarvisLive:
                     # the branches below — a tool call, a transcript or a bare
                     # keepalive all count.
                     self._live.server_spoke()
+                    day_meter.usage(
+                        LIVE_MODEL, getattr(response, "usage_metadata", None)
+                    )
                     if response.tool_call or response.data:
                         self._answering = True
                     ended = getattr(response, "server_content", None)
@@ -2890,6 +2920,7 @@ class JarvisLive:
                             self._live.handle_received(_sru.new_handle)
 
                     if response.data:
+                        day_meter.first_sound()
                         if self._interrupted:
                             pass  # discard: interrupted
                         else:
@@ -2915,6 +2946,7 @@ class JarvisLive:
 
                         if sc.output_transcription and sc.output_transcription.text:
                             txt = _clean_transcript(sc.output_transcription.text)
+                            day_meter.first_word()
                             # A turn that involves a tool call passes through
                             # several turn_completes, and the API re-sends the
                             # tail of the transcript across them. Comparing only
@@ -2939,6 +2971,7 @@ class JarvisLive:
                                     if self._phone_active:
                                         trust.note_outside()
                                 in_buf.append(txt)
+                                day_meter.asked()
                                 self._heard = " ".join(in_buf)
                                 self._tool_runner.heard()
                                 if not self._stopped and stop.asked_for(
@@ -2958,6 +2991,10 @@ class JarvisLive:
                             # socket. The warning below records the empty reply;
                             # cancel the timeout armed by its input transcript.
                             self._live.turn_ended()
+                            day_meter.turn_over(
+                                spoke=bool(turn_audio_bytes),
+                                more=bool(self._tool_runner.unanswered()),
+                            )
                             if self._turn_done_event:
                                 self._turn_done_event.set()
 
@@ -3741,6 +3778,7 @@ class JarvisLive:
         if status in {"done", "failed", "cancelled"}:
             result = str(text or task.get("error") or "").strip()
             if status == "done":
+                day_meter.handover()
                 message = f"Background task completed: {title}. The result is ready."
                 panel_text = result or "The task completed without a written result."
             elif status == "failed":
@@ -3959,6 +3997,7 @@ class JarvisLive:
         self._discard_response_until_turn_complete = False
 
     async def session_opened(self, tasks: asyncio.TaskGroup, resumed: bool) -> None:
+        day_meter.ready()
         if resumed:
             # Say it plainly: the difference between "it reconnected"
             # and "it reconnected and still knows what we were doing"

@@ -316,7 +316,11 @@ class LiveSession:
             # A new client every time: an old one keeps stale HTTP state.
             client = genai.Client(
                 api_key=self._api_key(),
-                http_options={"api_version": "v1alpha" if self.proactive else "v1beta"},
+                http_options={
+                    "api_version": "v1alpha"
+                    if self.proactive and gemini.takes_proactive_audio(model)
+                    else "v1beta"
+                },
             )
             async with client.aio.live.connect(model=model, config=config) as session:
                 yield session

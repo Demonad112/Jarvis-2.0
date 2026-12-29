@@ -199,3 +199,7 @@ Telegram Remote is a plugin that answers only to chats on your list. Protect the
 | Something else | `jarvis doctor` checks the parts. The logs are under **About JARVIS** |
 
 Report a problem in the [Issues](https://github.com/RustamovAkrom/JARVIS/issues). Everybody can read what is written there, so take out keys, codes and private things first.
+
+## How I am doing
+
+The lists window shows reply times, spending against your monthly limit, failures and time saved (an estimate). Only numbers are kept, on this computer.

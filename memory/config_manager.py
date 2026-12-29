@@ -1218,6 +1218,38 @@ def update_config(**fields) -> None:
     _patch_config(**fields)
 
 
+def get_day_meter_enabled() -> bool:
+    return bool(load_api_keys().get("day_meter", True))
+
+
+def save_day_meter_enabled(enabled: bool) -> None:
+    _save_flag("day_meter", enabled)
+
+
+def get_month_limit() -> int:
+    """USD a month; 0 means no limit."""
+    try:
+        return max(0, int(load_api_keys().get("month_limit_usd", 10)))
+    except (TypeError, ValueError):
+        return 10
+
+
+def get_saved_minutes() -> int:
+    """Minutes one handed-over piece of work saves, as the person judges."""
+    try:
+        return max(0, int(load_api_keys().get("saved_minutes", 0)))
+    except (TypeError, ValueError):
+        return 0
+
+
+def get_paid_key() -> bool:
+    return bool(load_api_keys().get("gemini_paid", False))
+
+
+def save_paid_key(paid: bool) -> None:
+    _save_flag("gemini_paid", paid)
+
+
 # ── Built-in clap listener ───────────────────────────────────────────────────
 CLAP_LISTENER_DEFAULTS = {
     "claps": 2,

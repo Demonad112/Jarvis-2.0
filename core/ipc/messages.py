@@ -47,7 +47,7 @@ Playing = Literal["preparing", "playing", "paused", "finished"]
 LessonAct = Literal[
     "previous", "next", "pause", "resume", "repeat", "simpler", "deeper", "close"
 ]
-RecordPage = Literal["chats", "tasks", "reminders", "activity"]
+RecordPage = Literal["chats", "tasks", "reminders", "activity", "meter"]
 WindowsAct = Literal["arrange", "close", "show", "tour"]
 CopiedAct = Literal["fix", "shorten", "translate", "explain", "reply"]
 GroupMark = Literal["none", "on", "off", "problem"]

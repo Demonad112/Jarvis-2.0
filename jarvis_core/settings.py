@@ -298,8 +298,51 @@ class Settings:
                     ),
                 ),
             ),
+            self._spending(),
             self._program(),
             self._clap(),
+        )
+
+    @staticmethod
+    def _spending() -> Group:
+        from memory import config_manager as c
+
+        return Group(
+            _t("Spending and measurements"),
+            (
+                _toggle(
+                    "day_meter",
+                    "Measure how JARVIS runs",
+                    c.get_day_meter_enabled(),
+                    c.save_day_meter_enabled,
+                    "Reply times, tools, tokens and cost. Numbers only, kept on this computer.",
+                ),
+                _number(
+                    "month_limit",
+                    "Monthly limit in US dollars",
+                    c.get_month_limit(),
+                    0,
+                    1000,
+                    lambda n: c.update_config(month_limit_usd=n),
+                    "Warnings at 50, 80 and 100 %. Then background work pauses. 0 means no limit.",
+                ),
+                _number(
+                    "saved_minutes",
+                    "Minutes one handed-over task saves you",
+                    c.get_saved_minutes(),
+                    0,
+                    240,
+                    lambda n: c.update_config(saved_minutes=n),
+                    "Used to estimate the time saved.",
+                ),
+                _toggle(
+                    "gemini_paid",
+                    "My Gemini key is a paid one",
+                    c.get_paid_key(),
+                    c.save_paid_key,
+                    "Helper requests then use the text models before the voice model.",
+                ),
+            ),
         )
 
     @staticmethod
