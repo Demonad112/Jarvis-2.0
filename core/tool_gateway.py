@@ -52,6 +52,11 @@ CHANNELS |= {"task": False, "cloud": False}
 # JARVIS itself, reading for a card (core/day_brief). Nobody has asked, so no
 # question may appear, and what it reads is only drawn, never given to a model.
 CHANNELS |= {"card": False}
+# JARVIS itself, reading mail that a model then sorts (core/mail_ahead).
+CHANNELS |= {"mail": False}
+# A channel named here reaches nothing but what only reads this kind of data,
+# whatever the registry holds and the policy says.
+ONLY_READS = {"mail": "gmail"}
 
 # Answers other than a permit
 UNKNOWN, INVALID, BLOCKED, DENIED, PENDING = (
@@ -86,6 +91,7 @@ class Tool:
     source: str = "built-in"  # built-in, action, plugin, connected, task, remote
     schema: Mapping | None = None
     external: bool = False  # installed by the user, not shipped with JARVIS
+    reads: str = ""  # it only reads this: "gmail" or "calendar" (core/tool_policy)
 
 
 @dataclass(frozen=True)
@@ -172,6 +178,9 @@ class ToolGateway:
         except ValueError as problem:
             _record("invalid", tool, caller)
             return Answer(INVALID, f"{name}: {problem}")
+        if reason := _out_of_reach(tool, caller):
+            _record("denied", tool, caller, args)
+            return Answer(DENIED, reason)
         reason = self._blocked(name, False)
         if reason:
             _record("blocked", tool, caller, args)
@@ -339,6 +348,13 @@ class Refused(PermissionError):
         self.answer = answer
 
 
+def _out_of_reach(tool: Tool, caller: Caller) -> str:
+    only = ONLY_READS.get(caller.channel)
+    if only is None or (tool.reads == only and not tool.external):
+        return ""
+    return f"'{tool.name}' may not be used while JARVIS reads {only} by itself"
+
+
 # ── where something finally runs ─────────────────────────────────────────────
 
 
@@ -376,7 +392,7 @@ def nested(name: str, args: Any) -> Any:
     if tool is None:
         raise Refused(Answer(UNKNOWN, f"Unknown tool: {name}"))
     args = normalise(args, tool.schema)
-    reason = gateway._blocked(name, True)
+    reason = _out_of_reach(tool, outer.caller) or gateway._blocked(name, True)
     decision = gateway._decision(tool, args)
     allowed = tool_policy.USES.get(outer.tool.name, {}).get(name)
     covered = (

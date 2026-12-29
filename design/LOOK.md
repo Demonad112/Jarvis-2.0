@@ -34,8 +34,8 @@ The globe, the building guide and the Holo Desk draw everything themselves and s
 
 ## Tests, and how to draw the sheet again
 
-- `cargo test tests::look` (in `desktop`): every letter of 46 windows, dark, light and high contrast, three languages, 100 and 150 %: none cut off, contrast 4.5 or more, only the sizes above. It reads what is really drawn and needs no graphics driver.
-- `pytest tests/test_board_look.py`: the same for the four boards, and that they stand still in low-resource mode.
+- `cargo test tests::look` (in `desktop`): every letter of 46 windows in three languages, dark at 100 % and light at 150 %: none cut off, contrast 4.5 or more; every accent colour also in high contrast; only the sizes above. It reads what is really drawn and needs no graphics driver.
+- `pytest tests/test_board_look.py`: the same for the four boards, in every theme and both sizes, and that they stand still in low-resource mode.
 - The sheet: the commands are at the top of `design/look_sheet.py`.
 
 # The previous window (Qt)

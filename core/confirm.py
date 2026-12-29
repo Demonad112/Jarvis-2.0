@@ -139,6 +139,7 @@ class _Pending:
     trust: Optional[trust.Scope] = None
     covers_request: bool = False  # and the question said so
     heard: Optional[Callable[[Any], None]] = None
+    every_time: bool = False  # what it asks on the way, it asks anew too
     wall: float = field(default_factory=time.time)
     misses: int = 0
     id: str = field(default_factory=lambda: secrets.token_hex(4).upper())
@@ -282,6 +283,8 @@ def request(
             if covers_request
             else "\n" + t("This allows only this one step.")
         )
+    if _trust.asks_every_time():
+        trust = None  # after the words above: the window offers nothing longer
     # For the log only: a caller's key may contain a path or an address.
     action = action or re.split(r"[:\s]", str(key))[0]
     p = _Pending(
@@ -301,6 +304,7 @@ def request(
         trust=trust,
         covers_request=covers_request,
         heard=hearing.get(),
+        every_time=_trust.asks_every_time(),
     )
     with _lock:
         if _pending is not None and not _pending.expired():
@@ -462,7 +466,8 @@ def approve(request_id: str, approver: object, *, lasting: bool = False) -> Answ
     def _worker():
         hearing.set(p.heard)  # this thread began with an empty context
         try:
-            result = p.run() or "Done."
+            with trust.every_time(p.every_time):
+                result = p.run() or "Done."
             _tell(p, result)
             _audit("finished", p)
             if p.report is not None:

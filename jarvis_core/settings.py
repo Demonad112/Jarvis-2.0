@@ -302,6 +302,13 @@ class Settings:
                         "Ten minutes before: who, about what, the last mail and what is open with them. Needs a connected calendar. Nothing goes to the model.",
                     ),
                     _toggle(
+                        "mail_ahead",
+                        "Sort my mail at 9 and 13",
+                        c.get_mail_ahead_enabled(),
+                        c.save_mail_ahead_enabled,
+                        "A card with what needs an answer. For this the text of new mail goes to the model, which can only sort it. A draft is written when you press the button for that mail. Needs Gmail through Google's connection.",
+                    ),
+                    _toggle(
                         "cards",
                         "Cards",
                         c.get_cards_enabled(),
