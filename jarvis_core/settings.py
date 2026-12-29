@@ -740,6 +740,13 @@ class Settings:
                         self._push_to_talk,
                         "The microphone listens only while the keys are held.",
                     ),
+                    _toggle(
+                        "speech_gate",
+                        "Send only speech",
+                        c.get_speech_gate_enabled(),
+                        saved(c.save_speech_gate_enabled),
+                        "Silence and keyboard noise stay on this computer. Turn this off if first words get lost.",
+                    ),
                 ),
             ),
             Group(

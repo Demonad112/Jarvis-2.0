@@ -182,6 +182,7 @@ from memory.config_manager import (
     get_media_resolution,
     get_proactive_audio_enabled,
     get_push_to_talk_enabled,
+    get_speech_gate_enabled,
     get_thinking_enabled,
     get_turn_tuning,
     get_voice,
@@ -213,6 +214,7 @@ from core import mic_check
 from core.action_loader import discover_actions
 from core.echo import EchoGuard
 from core.viseme import VisemeStream
+from core import speech_gate
 from core.wake_word import (
     WakeWordDetector,
     is_ready as wake_is_ready,
@@ -2540,6 +2542,9 @@ class JarvisLive:
             try:
                 if self.ui.auth_locked:
                     continue
+                if msg.get("audio_stream_end"):
+                    await self.session.send_realtime_input(audio_stream_end=True)
+                    continue
                 await self.session.send_realtime_input(
                     audio=types.Blob(
                         data=msg["data"],
@@ -2615,6 +2620,33 @@ class JarvisLive:
                     )
 
         mic_watch = mic_check.MicWatch(time.monotonic())
+
+        # Loading the model takes a moment, so not on this loop.
+        detector = await loop.run_in_executor(None, speech_gate.load_detector)
+        pause = get_turn_tuning().get("silence_ms", 0) / 1000 + 0.5
+        gate = speech_gate.SpeechGate(
+            detector, hang_seconds=max(speech_gate.HANG_SECONDS, pause)
+        )
+        gating = get_speech_gate_enabled()
+        gating_read = time.monotonic()
+
+        def _send_microphone(message, captured_at):
+            """Drop silence before it is queued. Runs on the loop, not in the
+            audio callback."""
+            nonlocal gating, gating_read
+            if captured_at - gating_read >= 2.0:
+                gating, gating_read = get_speech_gate_enabled(), captured_at
+            # Push to talk says itself what is meant, and a local pipeline finds
+            # the end of speech in the silence.
+            if not gating or self._ptt_enabled or self._live.pipeline is not None:
+                _enqueue_live_audio(message)
+                return
+            for data in gate.push(message["data"], captured_at):
+                _enqueue_live_audio(
+                    {"audio_stream_end": True, "data": b""}
+                    if data is speech_gate.END
+                    else {**message, "data": data}
+                )
 
         def callback(indata, frames, time_info, status):
             if self.ui.auth_locked or self._inputlock.is_held():
@@ -2705,11 +2737,12 @@ class JarvisLive:
             if not self.ui.muted and not self._phone_active:
                 data = indata.tobytes()
                 loop.call_soon_threadsafe(
-                    _enqueue_live_audio,
+                    _send_microphone,
                     {
                         "data": data,
                         "mime_type": f"audio/pcm;rate={SEND_SAMPLE_RATE}",
                     },
+                    time.monotonic(),
                 )
 
         try:

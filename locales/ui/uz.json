@@ -743,6 +743,8 @@
     "Higher values reduce false activations.": "Son qancha katta bo‘lsa, bekorga uyg‘onish shuncha kam.",
     "Push to talk": "Tugmani bosib gapirish",
     "The microphone listens only while the keys are held.": "Mikrofon faqat tugmalar bosib turilganda tinglaydi.",
+    "Send only speech": "Faqat nutqni yuborish",
+    "Silence and keyboard noise stay on this computer. Turn this off if first words get lost.": "Jimlik va klaviatura tovushi shu kompyuterda qoladi. Birinchi so‘zlar yo‘qolsa, o‘chiring.",
     "Model thinking": "Model javobdan oldin o‘ylaydi",
     "Better answers, but they start later.": "Javoblar yaxshiroq, lekin kechroq boshlanadi.",
     "Ignore speech not meant for JARVIS": "JARVISga qaratilmagan gapga javob bermaslik",

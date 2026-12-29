@@ -880,6 +880,15 @@ def save_turn_tuning(values: dict) -> None:
     _update_config(merge)
 
 
+def get_speech_gate_enabled() -> bool:
+    """Whether silence and noise stay on this computer (core/speech_gate.py)."""
+    return bool(load_api_keys().get("speech_gate", True))
+
+
+def save_speech_gate_enabled(enabled: bool) -> None:
+    _save_flag("speech_gate", enabled)
+
+
 def get_proactive_audio_enabled() -> bool:
     """Whether the model gets to decide an utterance was not aimed at it and
     stay quiet.

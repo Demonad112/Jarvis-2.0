@@ -743,6 +743,8 @@
     "Higher values reduce false activations.": "Higher values reduce false activations.",
     "Push to talk": "Push to talk",
     "The microphone listens only while the keys are held.": "The microphone listens only while the keys are held.",
+    "Send only speech": "Send only speech",
+    "Silence and keyboard noise stay on this computer. Turn this off if first words get lost.": "Silence and keyboard noise stay on this computer. Turn this off if first words get lost.",
     "Model thinking": "Model thinking",
     "Better answers, but they start later.": "Better answers, but they start later.",
     "Ignore speech not meant for JARVIS": "Ignore speech not meant for JARVIS",
