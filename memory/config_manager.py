@@ -880,6 +880,35 @@ def save_turn_tuning(values: dict) -> None:
     _update_config(merge)
 
 
+def get_remarks_enabled() -> bool:
+    """Whether JARVIS may start small talk of its own after a long silence."""
+    return bool(load_api_keys().get("remarks_of_its_own", False))
+
+
+def save_remarks_enabled(enabled: bool) -> None:
+    _save_flag("remarks_of_its_own", enabled)
+
+
+def get_brief_options() -> dict:
+    """What the person asked the opening brief to hold."""
+    data = load_api_keys()
+    return {
+        "news": bool(data.get("brief_news", True)),
+        "extra": str(data.get("brief_extra", "") or "").strip(),
+    }
+
+
+def save_brief_options(*, news=None, extra=None) -> dict:
+    fields = {}
+    if news is not None:
+        fields["brief_news"] = bool(news)
+    if extra is not None:
+        fields["brief_extra"] = " ".join(str(extra).split())[:1000]
+    if fields:
+        update_config(**fields)
+    return get_brief_options()
+
+
 def get_proactive_audio_enabled() -> bool:
     """Whether the model gets to decide an utterance was not aimed at it and
     stay quiet.

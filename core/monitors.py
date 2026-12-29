@@ -8,12 +8,14 @@ raises when it cannot do its work and never waits to try again.
 
 import asyncio
 import time
+from datetime import datetime
 from typing import Any, Protocol
 
+from core import moment
 from core.presence import Presence, build_return_prompt, os_idle_seconds, screen_locked
 from core.supervisor import Step
 from core.ui_port import UiPort
-from memory.config_manager import get_presence_settings
+from memory.config_manager import get_presence_settings, get_remarks_enabled
 from memory.memory_manager import load_memory
 
 
@@ -25,12 +27,21 @@ class Host(Protocol):
     awake: bool
     speaking: bool
     last_user_speech: float
+    last_typed: float
     recent_turns: list[str]
 
 
 class Monitors:
     def __init__(
-        self, host: Host, *, presence: Presence, system, topics, proactive, routines
+        self,
+        host: Host,
+        *,
+        presence: Presence,
+        system,
+        topics,
+        proactive,
+        routines,
+        clock=time.monotonic,
     ) -> None:
         self._host = host
         self._presence = presence
@@ -41,6 +52,8 @@ class Monitors:
         self._routines_started = False
         self._polls = 0
         self._locked: bool | None = None
+        self._clock = clock
+        self._held = moment.Held(clock)
 
     def jobs(self):
         """Name, step, seconds between steps, seconds before the first one."""
@@ -50,11 +63,44 @@ class Monitors:
             ("Computer monitoring", self.system, 10, 10),
             ("Watched topics", self.topics, 1800, 300),
             ("Proactive remarks", self.proactive, 60, 60),
+            ("Held messages", self.held, 10, 10),
         ]
 
     def _listening(self) -> bool:
         host = self._host
         return bool(host.session and host.awake and not host.ui.auth_locked)
+
+    def may_speak(self, urgent: bool = False) -> bool:
+        host = self._host
+        return moment.may_speak(
+            self._clock(),
+            speaking=host.speaking,
+            heard_at=host.last_user_speech,
+            typed_at=host.last_typed,
+            quiet_hours=self._routines.in_quiet_hours(datetime.now().astimezone()),
+            urgent=urgent,
+        )
+
+    async def tell(self, kind: str, message: str, urgent: bool = False) -> None:
+        """Say it now if this is a good moment, or else later."""
+        if self.may_speak(urgent):
+            await self._speak(message)
+        else:
+            self._held.put(kind, message, urgent)
+
+    async def held(self) -> Step | None:
+        """Say one of the messages that waited for a better moment."""
+        if not self._held or not self._listening() or self._presence.away:
+            return Step.IDLE
+        item = self._held.take(self.may_speak)
+        if item is None:
+            return Step.IDLE
+        try:
+            await self._speak(item[1])
+        except Exception as exc:
+            print(f"[Monitor] Message kept for later: {type(exc).__name__}: {exc}")
+            self._held.put(*item)
+        return None
 
     async def _speak(self, text: str) -> None:
         await self._host.session.send_client_content(
@@ -71,7 +117,7 @@ class Monitors:
         if self._presence.hold_if_away(kind, text):
             return
         try:
-            await self._speak(message)
+            await self.tell(kind, message)
         except Exception as exc:
             print(f"[Monitor] Alert kept for later: {type(exc).__name__}: {exc}")
             self._presence.hold(kind, text)
@@ -129,6 +175,8 @@ class Monitors:
         """Deliver held notifications as one bounded, non-tool summary."""
         if not self._host.session or self._host.ui.auth_locked:
             return
+        if not self.may_speak():
+            return  # the inbox is kept, and the next look tries again
         settings = await asyncio.to_thread(get_presence_settings)
         items = self._presence.take_inbox()
         if not returned and not items:
@@ -154,17 +202,12 @@ class Monitors:
         alert = await asyncio.to_thread(self._system.check)
         if not alert or not self._listening():
             return
-        # Don't interrupt an active conversation
-        quiet_for = time.monotonic() - self._host.last_user_speech
-        if self._host.speaking or quiet_for < 10:
-            return
         await self._alert("system_monitor", alert, alert)
 
     async def topics(self) -> Step | None:
         """Tell about new headlines. Each topic is looked up once a day."""
-        quiet_for = time.monotonic() - self._host.last_user_speech
-        if not self._listening() or self._host.speaking or quiet_for < 30:
-            return Step.IDLE
+        if not self._listening() or not self.may_speak():
+            return Step.IDLE  # not looked up, so nothing is lost
         # First what may fail: a headline that was looked up counts as told.
         memory = await asyncio.to_thread(load_memory)
         alerts = await asyncio.to_thread(self._topics.check_all)
@@ -190,9 +233,12 @@ class Monitors:
     async def proactive(self) -> Step | None:
         """After a long silence, give the model the time and what it knows, and
         let it decide what to say, if anything."""
-        if not self._listening() or self._host.speaking or self._presence.away:
+        if not get_remarks_enabled():
             return Step.IDLE
-        if not self._proactive.should_trigger(self._host.last_user_speech):
+        if not self._listening() or self._presence.away or not self.may_speak():
+            return Step.IDLE
+        active = max(self._host.last_user_speech, self._host.last_typed)
+        if not self._proactive.should_trigger(active):
             return Step.IDLE
         self._proactive.mark_triggered()
         prompt = self._proactive.build_prompt(

@@ -9,7 +9,7 @@ import threading
 import time
 import uuid
 from xml.sax.saxutils import escape
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from core.runtime_paths import PATHS
 from core.system.process import HIDDEN
@@ -550,13 +550,28 @@ def reminder(
     time_str = parameters.get("time", "").strip()
     message = parameters.get("message", "Reminder").strip()
 
-    if not date_str or not time_str:
-        return "I need both a date and a time to set a reminder."
-
-    try:
-        target_dt = datetime.strptime(f"{date_str} {time_str}", "%Y-%m-%d %H:%M")
-    except ValueError:
-        return "I couldn't parse that date or time. Please use YYYY-MM-DD and HH:MM."
+    minutes = parameters.get("minutes")
+    if minutes not in (None, ""):
+        try:
+            minutes = float(minutes)
+            if not 0 < minutes <= 525_600:
+                raise ValueError
+        except (TypeError, ValueError):
+            return "Minutes from now must be a number above zero, at most a year."
+        target_dt = datetime.now() + timedelta(minutes=minutes)
+        # The schedulers count whole minutes: round up, so it is never early.
+        if target_dt.second or target_dt.microsecond:
+            target_dt = target_dt.replace(second=0, microsecond=0) + timedelta(
+                minutes=1
+            )
+        date_str, time_str = f"{target_dt:%Y-%m-%d}", f"{target_dt:%H:%M}"
+    elif not date_str or not time_str:
+        return "I need a date and a time, or minutes from now, to set a reminder."
+    else:
+        try:
+            target_dt = datetime.strptime(f"{date_str} {time_str}", "%Y-%m-%d %H:%M")
+        except ValueError:
+            return "I couldn't parse that date or time. Please use YYYY-MM-DD and HH:MM."
 
     if target_dt <= datetime.now():
         return "That time has already passed — I can't set a reminder in the past."
@@ -632,9 +647,13 @@ TOOL = {
         "properties": {
             "date": {"type": "STRING", "description": "Date in YYYY-MM-DD format"},
             "time": {"type": "STRING", "description": "Time in HH:MM format (24h)"},
+            "minutes": {
+                "type": "NUMBER",
+                "description": "Minutes from now; use instead of date and time for 'in 20 minutes'.",
+            },
             "message": {"type": "STRING", "description": "Reminder message text"},
         },
-        "required": ["date", "time", "message"],
+        "required": ["message"],
     },
     "handler": reminder,
 }

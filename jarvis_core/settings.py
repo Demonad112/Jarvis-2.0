@@ -274,6 +274,13 @@ class Settings:
                         presence["greet"],
                         lambda on: present(greet=on),
                     ),
+                    _toggle(
+                        "remarks",
+                        "Remarks of its own",
+                        c.get_remarks_enabled(),
+                        c.save_remarks_enabled,
+                        "After a long silence JARVIS may say something unasked.",
+                    ),
                     _choice(
                         "parallel_tasks",
                         "Background tasks at the same time",
