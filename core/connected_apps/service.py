@@ -802,6 +802,14 @@ class ConnectedAppsService:
 
         def execute(given):
             claim(f"{cid}/{tool_name}", given)
+            # Settings may have changed while the question was on screen.
+            now = self.store.get_connection(cid)
+            if not now or not now.get("enabled", True):
+                raise RuntimeError("Connected App is not enabled")
+            if tool_name in set((now.get("metadata") or {}).get("blocked_tools") or []):
+                raise PermissionError(
+                    "This tool is blocked by Connected Apps permissions"
+                )
             return adapter.execute(cid, tool_name, given)
 
         return self._through_gateway(

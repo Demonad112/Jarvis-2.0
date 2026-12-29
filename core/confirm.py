@@ -397,7 +397,12 @@ def approve(request_id: str, approver: object, *, lasting: bool = False) -> Answ
     with _lock:
         p = _pending
         if p is None or p.id != request_id:
-            if p is not None and isinstance(approver, RemoteApprover):
+            # Only the chat that asked: another one must not lock it out.
+            if (
+                p is not None
+                and isinstance(approver, RemoteApprover)
+                and approver.session == p.session
+            ):
                 p.misses += 1
             approval_log.record("refused", reason="unknown, used or replaced id")
             return Answer(False, "That request is no longer waiting.")

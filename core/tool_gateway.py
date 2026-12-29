@@ -102,6 +102,8 @@ class Permit:
         self.gateway, self.tool, self.args, self.caller = gateway, tool, args, caller
         self.digest = _digest(tool.name, args)
         self.active = self.claimed = False
+        # Who hears the result of a question asked while this tool runs.
+        self.approved: Callable[[Any], None] | None = None
 
 
 _current: ContextVar[Permit | None] = ContextVar("tool_permit", default=None)
@@ -157,7 +159,7 @@ class ToolGateway:
                 DENY, f"'{name}' needs a person's confirmation, which is not possible"
             )
         if decision.outcome == ALLOW:
-            return self._issue(tool, args, caller)
+            return self._issue(tool, args, caller, approved)
         if (
             decision.outcome == ASK
             and caller.channel != "telegram"
@@ -165,7 +167,7 @@ class ToolGateway:
             and trust.active(decision.trust, caller.session)
         ):
             _record("trusted", tool, caller, args)
-            return self._issue(tool, args, caller)
+            return self._issue(tool, args, caller, approved)
         if decision.outcome != ASK:
             _record("denied", tool, caller, args)
             return Answer(DENIED, decision.message)
@@ -188,8 +190,15 @@ class ToolGateway:
                     )
             if reason:
                 _record("denied", tool, caller, args)
+                if approved is not None:
+                    approved(f"Action cancelled: {reason}")
                 return f"Action cancelled: {reason}"
-            result = self.execute(self._issue(tool, args, caller))
+            try:
+                result = self.execute(self._issue(tool, args, caller, approved))
+            except Exception as error:
+                if approved is not None:
+                    approved(f"Tool '{name}' failed: {error}")
+                raise
             if approved is not None:
                 approved(result)
             return result or "Done."
@@ -206,6 +215,10 @@ class ToolGateway:
             privilege=decision.privilege,
             trust=decision.trust,
         )
+        if not text.startswith("[CONFIRMATION_PENDING]"):
+            # Nothing is on screen: another question waits, or nobody can see it.
+            _record("blocked", tool, caller, args)
+            return Answer(BLOCKED, text)
         _record("asked", tool, caller, args)
         return Answer(PENDING, text)
 
@@ -223,8 +236,15 @@ class ToolGateway:
             "the action was not performed.",
         )
 
-    def _issue(self, tool: Tool, args: dict, caller: Caller) -> Permit:
+    def _issue(
+        self,
+        tool: Tool,
+        args: dict,
+        caller: Caller,
+        approved: Callable[[Any], None] | None = None,
+    ) -> Permit:
         permit = Permit(self, tool, args, caller)
+        permit.approved = approved
         with self._lock:
             self._issued.add(permit)
         return permit
@@ -271,7 +291,10 @@ class ToolGateway:
 
     def call(self, name: str, args: Any, caller: Caller) -> Any:
         """Both steps, for callers that treat every refusal alike."""
-        permit = self.authorise(name, args, caller)
+        outer = _active()
+        permit = self.authorise(
+            name, args, caller, approved=outer.approved if outer else None
+        )
         if isinstance(permit, Permit):
             return self.execute(permit)
         if permit.status == PENDING:
@@ -324,8 +347,11 @@ def nested(name: str, args: Any) -> Any:
     args = normalise(args, tool.schema)
     reason = gateway._blocked(name, True)
     decision = gateway._decision(tool, args)
-    covered = name in tool_policy.USES.get(outer.tool.name, ()) and not (
-        outer.tool.external
+    allowed = tool_policy.USES.get(outer.tool.name, {}).get(name)
+    covered = (
+        allowed is not None
+        and args.get("action") in allowed["action"]
+        and not outer.tool.external
     )
     if not reason and decision.outcome != ALLOW:
         if decision.outcome == DENY:
@@ -484,7 +510,7 @@ def _typed(value: Any, spec: Any, name: str) -> Any:
                 raise ValueError
             known = spec.get("properties") or {}
             return {k: _typed(v, known.get(k), f"{name}.{k}") for k, v in value.items()}
-    except (ValueError, TypeError, OverflowError):
+    except (ValueError, TypeError, OverflowError, RecursionError):
         raise ValueError(f"'{name[:60]}' has to be {kind.lower()}") from None
     return value
 

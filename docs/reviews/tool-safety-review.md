@@ -5,6 +5,18 @@ Branch: `claude/look-guide-and-claude-md`, 2026-12-28. Nothing in the code was c
 
 **Upstream note.** The branch is 4 commits behind `origin/main`. One of them, `2a97ebd` ("hide secrets from the model and answer what JARVIS has done"), touches `core/tool_policy.py`: it adds `action_history` to `RULES` and `QUIET`. It does not change any finding, but `tool_policy.py` line numbers below are 1–2 lower than on `origin/main`.
 
+## Status, 2026-12-29
+
+The findings below describe the code as it was reviewed. Line numbers and "current code" are not updated.
+
+| # | Status |
+|---|---|
+| 1 | The Cloud Agent is removed. The phone dashboard had the same fault; fixed. |
+| 2, 3, 5, 6, 7, 8, 9, 11 | Fixed. |
+| 4 | A test now fails when a self-asking tool gets an action nobody reviewed. |
+| 10 | Open, a product decision: `telegram_remote` `start` does not ask. `cloud_agent` is removed. |
+| 12 | Docstring and shutdown rule tidied; `evaluate` is not restructured. |
+
 "Probe" below means a throwaway script, run against this checkout with a temporary profile and a stand-in interface.
 
 ---
