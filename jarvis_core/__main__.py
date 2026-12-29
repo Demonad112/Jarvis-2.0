@@ -132,6 +132,7 @@ def _connected(chat_file, ready, invitation, resume, given: TextIO) -> int:
             jarvis._briefing_sent = jarvis._clap_welcome_sent = True
         ui.core_started()
         jarvis.listen_for_stop_shortcut()
+        ui.listen_for_call_up(invitation.interface_pid)
 
         def end_when_asked() -> None:
             ui.closed.wait()

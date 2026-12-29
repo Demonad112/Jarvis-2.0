@@ -14,8 +14,10 @@ import re
 import secrets
 import time
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
+from jarvis_core.callup import KEYS
 from jarvis_core.setting import (
     OFF,
     Group,
@@ -240,6 +242,22 @@ class Settings:
             Group(
                 _t("Everyday"),
                 (
+                    _choice(
+                        "call_up_key",
+                        "Key that brings the input line",
+                        c.get_call_up_key() or "off",
+                        (("off", _t("No")), *((k, k) for k in KEYS)),
+                        lambda keys: self._tell("set_call_up_key", keys),
+                        "Works while another program is in front.",
+                        translated=False,
+                    ),
+                    _toggle(
+                        "new_chat_on_start",
+                        "Start with a new chat",
+                        c.get_new_chat_on_start(),
+                        c.save_new_chat_on_start,
+                        "Off: the last chat of the same day is continued.",
+                    ),
                     _toggle(
                         "offers",
                         "Quick actions for copied text",
@@ -301,6 +319,22 @@ class Settings:
                         lambda n: c.save_tasks_max_parallel(int(n)) and None,
                         "Applies after a restart.",
                         translated=False,
+                    ),
+                    _toggle(
+                        "projects_enabled",
+                        "Know the current project",
+                        c.get_projects_enabled(),
+                        c.save_projects_enabled,
+                        "The title of the window in front is compared with your projects on this computer and then forgotten.",
+                    ),
+                    _text(
+                        "projects",
+                        "Your projects",
+                        c.get_projects(),
+                        self._projects,
+                        "One per line: name | folder | words in window titles | people",
+                        limit=4000,
+                        kind="long",
                     ),
                     Setting(
                         "workspace",
@@ -392,6 +426,20 @@ class Settings:
                 ),
             ),
         )
+
+    @staticmethod
+    def _projects(text: str) -> None:
+        from core import projects
+        from memory import config_manager as c
+
+        try:
+            found = projects.parse(text)
+        except ValueError as error:
+            raise Refused(_t("Line {number} cannot be read.", number=error.args[0]))
+        for one in found:
+            if one.folder and not Path(one.folder).expanduser().is_dir():
+                raise Refused(_t("“{path}” was not found.", path=one.folder))
+        c.save_projects(text)
 
     @staticmethod
     def _workspace(path: str) -> None:

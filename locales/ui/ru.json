@@ -1785,7 +1785,18 @@
     "When I speak": "Когда я говорю",
     "Always": "Всегда",
     "Never": "Никогда",
-    "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken.": "Ответы на написанное звучат только при «Всегда». Уроки и напоминания всегда озвучиваются."
+    "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken.": "Ответы на написанное звучат только при «Всегда». Уроки и напоминания всегда озвучиваются.",
+    "{key} is taken by another program. Choose another one in the settings.": "Сочетание {key} занято другой программой. Выберите другое в настройках.",
+    "{key} brings the input line from any program. You can change it in the settings.": "Сочетание {key} открывает строку ввода из любой программы. Изменить его можно в настройках.",
+    "Key that brings the input line": "Клавиши для вызова строки ввода",
+    "Works while another program is in front.": "Работает, когда впереди другая программа.",
+    "Start with a new chat": "Начинать с нового чата",
+    "Off: the last chat of the same day is continued.": "Если выключено, продолжается последний чат того же дня.",
+    "Know the current project": "Понимать текущий проект",
+    "The title of the window in front is compared with your projects on this computer and then forgotten.": "Заголовок окна на переднем плане сравнивается с вашими проектами на этом компьютере и сразу забывается.",
+    "Your projects": "Ваши проекты",
+    "One per line: name | folder | words in window titles | people": "По одному в строке: название | папка | слова в заголовках окон | люди",
+    "Line {number} cannot be read.": "Строка {number} не читается."
   },
   "I had to start again. Whether {tools} finished is unknown; it was not done again.": "Мне пришлось перезапуститься. Неизвестно, завершилось ли: {tools}. Повторно это не выполнялось."
 }

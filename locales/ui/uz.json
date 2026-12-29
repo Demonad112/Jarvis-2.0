@@ -1785,7 +1785,18 @@
     "When I speak": "Men gapirganda",
     "Always": "Har doim",
     "Never": "Hech qachon",
-    "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken.": "Yozilgan xabarlarga javob faqat «Har doim» tanlansa ovozli boʻladi. Darslar va eslatmalar doim ovoz chiqarib aytiladi."
+    "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken.": "Yozilgan xabarlarga javob faqat «Har doim» tanlansa ovozli boʻladi. Darslar va eslatmalar doim ovoz chiqarib aytiladi.",
+    "{key} is taken by another program. Choose another one in the settings.": "{key} tugmalari boshqa dasturda band. Sozlamalardan boshqasini tanlang.",
+    "{key} brings the input line from any program. You can change it in the settings.": "{key} tugmalari istalgan dasturdan yozish qatorini ochadi. Uni sozlamalarda o‘zgartirish mumkin.",
+    "Key that brings the input line": "Yozish qatorini chaqiradigan tugmalar",
+    "Works while another program is in front.": "Boshqa dastur oldinda turganda ham ishlaydi.",
+    "Start with a new chat": "Yangi suhbatdan boshlash",
+    "Off: the last chat of the same day is continued.": "O‘chiq bo‘lsa, shu kungi oxirgi suhbat davom ettiriladi.",
+    "Know the current project": "Joriy loyihani aniqlash",
+    "The title of the window in front is compared with your projects on this computer and then forgotten.": "Oldingi oyna sarlavhasi shu kompyuterda loyihalaringiz bilan solishtiriladi va darhol unutiladi.",
+    "Your projects": "Loyihalaringiz",
+    "One per line: name | folder | words in window titles | people": "Har qatorda bittadan: nomi | papka | oyna sarlavhalaridagi so‘zlar | odamlar",
+    "Line {number} cannot be read.": "{number}-qatorni o‘qib bo‘lmadi."
   },
   "I had to start again. Whether {tools} finished is unknown; it was not done again.": "Qayta ishga tushishimga toʻgʻri keldi. {tools} tugagan-tugamagani nomaʼlum; u qayta bajarilmadi."
 }

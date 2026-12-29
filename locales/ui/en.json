@@ -1785,6 +1785,17 @@
     "When I speak": "When I speak",
     "Always": "Always",
     "Never": "Never",
-    "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken.": "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken."
+    "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken.": "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken.",
+    "{key} is taken by another program. Choose another one in the settings.": "{key} is taken by another program. Choose another one in the settings.",
+    "{key} brings the input line from any program. You can change it in the settings.": "{key} brings the input line from any program. You can change it in the settings.",
+    "Key that brings the input line": "Key that brings the input line",
+    "Works while another program is in front.": "Works while another program is in front.",
+    "Start with a new chat": "Start with a new chat",
+    "Off: the last chat of the same day is continued.": "Off: the last chat of the same day is continued.",
+    "Know the current project": "Know the current project",
+    "The title of the window in front is compared with your projects on this computer and then forgotten.": "The title of the window in front is compared with your projects on this computer and then forgotten.",
+    "Your projects": "Your projects",
+    "One per line: name | folder | words in window titles | people": "One per line: name | folder | words in window titles | people",
+    "Line {number} cannot be read.": "Line {number} cannot be read."
   }
 }

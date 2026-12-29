@@ -763,6 +763,10 @@ pub enum Event {
         rows: Vec<Row>,
         source: String,
     },
+    /// The person pressed the key for the input line: show it, ready to type.
+    #[serde(rename = "called")]
+    CalledUp {
+    },
     /// A panel is closed, also after the person closed it.
     #[serde(rename = "panel.closed")]
     PanelHidden {

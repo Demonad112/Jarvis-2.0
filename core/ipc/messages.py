@@ -644,6 +644,12 @@ class RecordTold(Message):
     text: Text
 
 
+class CalledUp(Message):
+    """The person pressed the key for the input line: show it, ready to type."""
+
+    type = "called"
+
+
 class PanelHidden(Message):
     """A panel is closed, also after the person closed it."""
 
@@ -820,6 +826,7 @@ EVENTS: tuple[type[Message], ...] = (
     Notice,
     Content,
     PanelShown,
+    CalledUp,
     PanelHidden,
     LessonShown,
     LookChanged,

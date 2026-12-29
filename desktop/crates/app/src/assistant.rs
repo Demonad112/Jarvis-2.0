@@ -391,6 +391,17 @@ impl Assistant {
         .detach();
     }
 
+    /// The key for the input line: out, in front, and the keys go into it.
+    fn call_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.folded = false;
+        self.go(false, window, cx);
+        self.placement.raise(window, cx);
+        window.activate_window();
+        self.input.update(cx, |input, cx| input.focus(window, cx));
+        self.used(window, cx);
+        cx.notify();
+    }
+
     /// Into the line, for the person to change and send.
     fn write(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.folded = false;
@@ -560,6 +571,7 @@ impl Assistant {
                 self.used(window, cx);
                 return cx.notify();
             }
+            Update::Event(Event::CalledUp {}) => return self.call_up(window, cx),
             Update::Version(News::Leave) => return self.quit(window, cx),
             Update::Version(news) => return self.tell_version(news.clone(), window, cx),
             Update::Event(Event::UpdatesWanted { wanted, now }) => {
@@ -1548,6 +1560,18 @@ mod tests {
             self.view
                 .read_with(self.cx, |view, cx| view.input.read(cx).value().to_string())
         }
+    }
+
+    #[gpui_kit::test]
+    fn the_call_up_key_opens_the_folded_line_ready_to_type(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench
+            .view
+            .update_in(bench.cx, |view, window, cx| view.fold(window, cx));
+        bench.tell(Event::CalledUp {});
+        assert!(!bench.view.read_with(bench.cx, |view, _| view.folded));
+        bench.cx.simulate_input("march figures");
+        assert_eq!(bench.written(), "march figures");
     }
 
     #[gpui_kit::test]
