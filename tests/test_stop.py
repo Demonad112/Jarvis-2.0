@@ -46,6 +46,7 @@ def core(jarvis, monkeypatch):  # noqa: F811
     live._task_runtime = SimpleNamespace(engine=engine)
     live._speaking_lock = threading.Lock()
     live._is_speaking = False
+    live._phone_active = False
     interrupted = []
     monkeypatch.setattr(live, "interrupt", lambda: interrupted.append(1))
     live._register_stoppers()
