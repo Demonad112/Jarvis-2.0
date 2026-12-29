@@ -21,7 +21,8 @@ use crate::platform;
 use crate::style::{Placement, SharedPlaces, card, floating, follow_theme, margin, tool};
 use crate::words::{Language, Word};
 
-/// Long enough for a copy to be finished, short enough not to be late.
+/// Long enough for a copy to be finished, short enough not to be late. Also how
+/// often to look where the system does not tell that something was copied.
 const LOOK: Duration = Duration::from_millis(250);
 /// While the buttons are there, so that they go at once when they are not wanted.
 const LOOK_CLOSER: Duration = Duration::from_millis(60);
@@ -91,6 +92,39 @@ fn worth(text: &str) -> bool {
     }
 }
 
+/// What is asked of the system. A test answers by itself.
+pub struct System {
+    /// Tells that something was copied; without it one has to look.
+    news: Option<async_channel::Receiver<()>>,
+    copies: Box<dyn Fn() -> Option<u32>>,
+    quietly: fn() -> bool,
+    pointer: fn() -> Option<Spot>,
+}
+
+impl System {
+    pub fn real() -> System {
+        System {
+            news: platform::copy_news(),
+            copies: Box::new(platform::copies),
+            quietly: platform::copied_quietly,
+            pointer: platform::pointer,
+        }
+    }
+
+    #[cfg(test)]
+    pub fn that(
+        news: Option<async_channel::Receiver<()>>,
+        copies: impl Fn() -> Option<u32> + 'static,
+    ) -> System {
+        System {
+            news,
+            copies: Box::new(copies),
+            quietly: || false,
+            pointer: || Some((50, 50)),
+        }
+    }
+}
+
 /// Watches what is copied and offers help with it.
 pub struct Copied {
     link: Link,
@@ -150,25 +184,34 @@ impl Copied {
         }
     }
 
-    /// Begins to look, until this is dropped.
-    pub fn watch(&self, cx: &mut Context<Self>) {
+    /// Begins to watch, until this is dropped. Nothing runs while the system
+    /// has nothing to tell and no buttons are there.
+    pub fn watch(&self, mut system: System, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             loop {
-                let Ok(open) = this.read_with(cx, |this, _| this.offer.is_some()) else {
-                    break;
-                };
-                let wait = if open { LOOK_CLOSER } else { LOOK };
-                cx.background_executor().timer(wait).await;
-                if this.update(cx, |this, cx| this.look(cx)).is_err() {
-                    break;
+                let looked = this.update(cx, |this, cx| {
+                    this.look(&system, cx);
+                    (this.offer.is_some(), this.fresh)
+                });
+                let Ok((open, fresh)) = looked else { break };
+                match &system.news {
+                    Some(news) if !open && !fresh => {
+                        if news.recv().await.is_err() {
+                            system.news = None;
+                        }
+                    }
+                    _ => {
+                        let wait = if open { LOOK_CLOSER } else { LOOK };
+                        cx.background_executor().timer(wait).await;
+                    }
                 }
             }
         })
         .detach();
     }
 
-    fn look(&mut self, cx: &mut Context<Self>) {
-        let now = platform::copies();
+    fn look(&mut self, system: &System, cx: &mut Context<Self>) {
+        let now = (system.copies)();
         if self.seen != now {
             // What was there before the start is not news.
             self.fresh = self.seen.is_some();
@@ -176,10 +219,10 @@ impl Copied {
         } else if std::mem::take(&mut self.fresh)
             && self.wanted
             && self.ready
-            && !platform::copied_quietly()
+            && !(system.quietly)()
         {
             let text = cx.read_from_clipboard().and_then(|item| item.text());
-            if let (Some(text), Some(at)) = (text, platform::pointer()) {
+            if let (Some(text), Some(at)) = (text, (system.pointer)()) {
                 self.take(text, at, cx);
             }
         }
