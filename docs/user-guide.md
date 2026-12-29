@@ -70,15 +70,18 @@ Longer work runs in the background while you do yours. Everything is in the list
 
 ### The cards of your day
 
-They are silent and appear beside the drop in the new window. No model is needed for them, and a source that cannot be read is named.
+They are silent and appear beside the drop in the new window. Only the mail card needs a model, and a source that cannot be read is named.
 
 | Card | When | What is on it |
 |---|---|---|
 | **Today** | At the start, and on each new day | Appointments, what is due or late, reminders, where you stopped |
 | **A meeting** | Ten minutes before | Who, about what, the last mail with them, what is open with them. It goes when the meeting is moved or cancelled |
+| **Mail** (off at first) | At 9:00 and 13:00 | How many mails need an answer, wait for others and can be ignored, and from whom |
 | **Evening** | At 18:00 | What was done, then one open item after the other: move it to tomorrow, be reminded at 9, or drop it |
 
 After the evening card JARVIS may offer up to two facts to remember. For that, what you said today goes to the model once, without lines that held a key or a password; nothing is kept unless you press **Remember**.
+
+**Mail** is off until you switch on **Sort my mail at 9 and 13**. It needs Gmail through [Google's connection](google.md), with reading allowed without a question. The text of new mail, without keys and codes, then goes to the model twice a day. That model can only sort: it has no tools, and nothing in a mail can make JARVIS do something. **Show them** goes through the mails that need an answer. **Write a draft** writes one for that mail, to the address on the card, and asks before it is saved. You send it in Gmail. It pauses when the month's limit is reached.
 
 Everything has its switch under **Settings → General**. The news comes only when you choose **Plan and news** or say "add the news to my morning brief". For appointments and mail, connect [Google](google.md). In the previous window the plan opens as a text, and there are no cards for meetings or the evening.
 

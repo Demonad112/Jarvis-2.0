@@ -879,11 +879,13 @@ class ConnectedAppsService:
             channel=channel,
         )
 
-    def _through_gateway(self, cid, tool, args, execute, *, channel="window", **facts):
+    def _through_gateway(
+        self, cid, tool, args, execute, *, channel="window", reads="", **facts
+    ):
         """Every tool of every connected app, whoever asks for it: the model, the
         connected_apps plugin or a page of the settings."""
         gateway = ToolGateway(
-            lambda name: Tool(name, execute, source="connected"),
+            lambda name: Tool(name, execute, source="connected", reads=reads),
             lambda _tool, given: connected_decision(
                 tool, given, connection=cid, **facts
             ),
@@ -1141,8 +1143,10 @@ class ConnectedAppsService:
         return True
 
     @_serialized_connection_operation
-    def call_tool(self, cid, tool, arguments=None, *, channel="window"):
-        """`channel` "card": refused where a person would have to be asked."""
+    def call_tool(self, cid, tool, arguments=None, *, channel="window", told=""):
+        """`channel` "card" or "mail": refused where a person would have to be
+        asked. `told` stands in for the answer after the call has succeeded, where
+        that would repeat a mail in the activity log."""
         started = time.time()
         row = self.store.get_connection(cid)
         if not row:
@@ -1206,12 +1210,19 @@ class ConnectedAppsService:
                 and destructive_hint is not True
                 and not requires_confirmation
             )
+
+        def execute(given):
+            result = self._run_mcp_tool(cid, tool, given)
+            return told or result
+
         return self._through_gateway(
             cid,
             tool,
             args,
-            lambda given: self._run_mcp_tool(cid, tool, given),
+            execute,
             automatic=automatic,
+            app=app,
+            reads=app if google_tool(app, tool) == "read" else "",
             # The server describes its own tools. That may raise the risk,
             # never lower it: an MCP tool is at least HIGH.
             destructive=destructive_hint is True,

@@ -165,6 +165,7 @@ from memory.memory_manager import (
 # system_status).
 from core import cards, outcome
 from core.day_brief import Day
+from core.mail_ahead import Mail
 from core.system import idle
 from core.engine_choice import EngineChoice
 from core.live_session import LiveSession, Shutdown, find
@@ -920,6 +921,11 @@ class JarvisLive:
             open_list=lambda: self.ui.show_records("items"),
             said=self._said_today,
             finished=self._tasks_done_on,
+        )
+        self.mail = Mail(
+            cards.board(),
+            blocked=lambda: self._tool_blocked("mail", False),
+            wanted=self._asked_on_a_card,
         )
         self._monitors = Monitors(
             self,
@@ -2294,6 +2300,9 @@ class JarvisLive:
                 "Continue by presenting the plan only."
             )
         return ""
+
+    def _asked_on_a_card(self) -> None:
+        self._stopped = False
 
     def _run_card_tool(self, name: str, args: dict) -> None:
         """A button on a card that calls a tool: a request of the person."""
@@ -3674,6 +3683,9 @@ class JarvisLive:
             await asyncio.to_thread(self.day.step, plan=get_brief_enabled(), here=here)
             return None
 
+        async def mail() -> None:
+            await asyncio.to_thread(self.mail.step)
+
         async def show() -> Step | None:
             # A session looks after the cards itself, a few seconds after it opens.
             if self.session and time.monotonic() - started > 20:
@@ -3689,6 +3701,7 @@ class JarvisLive:
         work = [
             jobs.repeat("Cards of the day", step, 30, 30),
             jobs.repeat("Cards without a session", show, 2, 1),
+            jobs.repeat("Mail sorted ahead", mail, 30, 45),
         ]
         if wanted:
             work.append(jobs.once("Plan of the day", plan))

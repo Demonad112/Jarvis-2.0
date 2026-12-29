@@ -1280,6 +1280,15 @@ def save_meeting_cards_enabled(enabled: bool) -> None:
     _patch_config(meeting_cards=bool(enabled))
 
 
+def get_mail_ahead_enabled() -> bool:
+    """Off until the person switches it on: the text of mails goes to the model."""
+    return load_api_keys().get("mail_ahead", False) is True
+
+
+def save_mail_ahead_enabled(enabled: bool) -> None:
+    _patch_config(mail_ahead=bool(enabled))
+
+
 def get_cards_enabled() -> bool:
     return load_api_keys().get("cards_enabled", True)
 

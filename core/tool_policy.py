@@ -1061,6 +1061,14 @@ def google_refusal(app: str, tool: str, args: Mapping) -> str:
     return ""
 
 
+SHOWN = 2000  # characters of the arguments in a question about a connected app
+
+
+def draft_shown(args: Mapping) -> str:
+    """A mail draft in its question: every argument by its name, on one line."""
+    return "\n".join(f"{_clip(k, 40)}: {_clip(v, 3000)}" for k, v in args.items())
+
+
 def connected_decision(
     tool: str,
     args: Mapping,
@@ -1069,15 +1077,19 @@ def connected_decision(
     destructive: bool,
     risk: Risk,
     connection: str = "",
+    app: str = "",
 ) -> Decision:
     """A tool of a connected app. It asks unless the person has allowed reading
     tools of this connection to run by themselves and this is one."""
     if automatic and not destructive:
         return Decision(ALLOW, action=f"connected_apps.{tool}")
+    title, detail = t("Connected app: {tool}", tool=_clip(tool, 80)), repr(args)
+    if app == "gmail" and tool in _GOOGLE_WRITES["gmail"]:
+        title, detail = t("Save this draft in Gmail?"), draft_shown(args)
     return Decision(
         ASK,
-        title=t("Connected app: {tool}", tool=_clip(tool, 80)),
-        detail=clip(repr(args), 2000),
+        title=title,
+        detail=clip(detail, SHOWN),
         risk=Risk.DESTRUCTIVE if destructive else risk,
         action=f"connected_apps.{tool}",
         trust=None
