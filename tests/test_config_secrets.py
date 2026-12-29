@@ -1,6 +1,8 @@
 """The Gemini key never reaches the settings file in plain text."""
 
+import ast
 import json
+from pathlib import Path
 
 import pytest
 
@@ -138,3 +140,97 @@ def test_the_plain_keys_of_other_models_are_migrated_and_can_go_back(config_file
     assert config.unprotect_stored_secrets() is True
     raw = json.loads(config_file.read_text(encoding="utf-8"))
     assert raw["providers"] == {"creds": creds, "creds_online": creds, "x": 1}
+
+
+# ── what plugins keep ────────────────────────────────────────────────────────
+
+TOKEN = "123456:test-bot-token-abcdef"
+
+
+def _shipped_password_fields():
+    """(plugin file, field) of every password field in the shipped plugins."""
+    root = Path(__file__).resolve().parents[1] / "plugins"
+    for path in sorted(root.glob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))):
+            if not isinstance(node, ast.Dict):
+                continue
+            pairs = {
+                key.value: value
+                for key, value in zip(node.keys, node.values)
+                if isinstance(key, ast.Constant)
+            }
+            kind, field = pairs.get("type"), pairs.get("key")
+            if isinstance(kind, ast.Constant) and kind.value == "password":
+                transient = pairs.get("transient")
+                if not (isinstance(transient, ast.Constant) and transient.value):
+                    yield path.name, field.value
+
+
+def test_the_token_of_a_plugin_is_protected_and_the_plugin_reads_it(config_file):
+    config.save_plugin_config(
+        "telegram_remote", {"bot_token": TOKEN, "allowed_chat_ids": "42"}
+    )
+    raw = json.loads(config_file.read_text(encoding="utf-8"))
+    stored = raw["plugin_config"]["telegram_remote"]
+    assert config_secrets.is_sealed(stored["bot_token"])
+    assert stored["allowed_chat_ids"] == "42", "other settings stay readable"
+    assert config.get_plugin_config("telegram_remote")["bot_token"] == TOKEN
+
+
+def test_plain_plugin_secrets_are_migrated_and_can_go_back(config_file):
+    values = {"printer": {"access_code": "code-1", "ip": "10.0.0.2"}}
+    _write(config_file, plugin_config=values)
+    assert config.get_plugin_config("printer")["access_code"] == "code-1"
+    assert config.protect_stored_secrets() is True
+    assert "code-1" not in config_file.read_text(encoding="utf-8")
+    assert config.protect_stored_secrets() is False
+    assert config.unprotect_stored_secrets() is True
+    raw = json.loads(config_file.read_text(encoding="utf-8"))
+    assert raw["plugin_config"] == values
+
+
+def test_an_unrelated_save_leaves_the_token_protected(config_file):
+    config.save_plugin_config("google", {"token": '{"refresh_token": "r-1"}'})
+    before = json.loads(config_file.read_text(encoding="utf-8"))["plugin_config"]
+    config.save_country_code("UZ")
+    # The whole form saved again with the same token is no change either.
+    config.save_plugin_config("google", config.get_plugin_config("google"))
+    after = json.loads(config_file.read_text(encoding="utf-8"))["plugin_config"]
+    assert after == before
+
+
+def test_a_token_that_does_not_open_here_is_not_lost_with_the_form(config_file):
+    foreign = secretstore.protect(TOKEN, "another-setting")
+    _write(config_file, plugin_config={"telegram_remote": {"bot_token": foreign}})
+    form = config.get_plugin_config("telegram_remote")
+    assert form["bot_token"] == ""
+    config.save_plugin_config("telegram_remote", {**form, "allowed_chat_ids": "7"})
+    raw = json.loads(config_file.read_text(encoding="utf-8"))
+    assert raw["plugin_config"]["telegram_remote"]["bot_token"] == foreign
+    config.save_plugin_config("telegram_remote", {"bot_token": TOKEN})
+    assert config.get_plugin_config("telegram_remote")["bot_token"] == TOKEN
+
+
+def test_a_token_can_be_removed(config_file):
+    config.save_plugin_config("telegram_remote", {"bot_token": TOKEN})
+    config.save_plugin_config("telegram_remote", {"bot_token": ""})
+    raw = json.loads(config_file.read_text(encoding="utf-8"))
+    assert raw["plugin_config"]["telegram_remote"]["bot_token"] == ""
+
+
+def test_every_password_field_of_a_shipped_plugin_is_known_by_its_name():
+    found = list(_shipped_password_fields())
+    assert found
+    unknown = [
+        one for one in found if not config_secrets.is_secret_field("any", one[1])
+    ]
+    assert not unknown, "protect_stored_secrets runs before plugins are loaded"
+
+
+def test_a_password_field_of_an_added_plugin_is_protected(config_file, monkeypatch):
+    monkeypatch.setattr(config_secrets, "_declared", set())
+    config_secrets.declare("mine", [{"key": "pin", "type": "password"}, {"key": "a"}])
+    config.save_plugin_config("mine", {"pin": "4711", "a": "plain"})
+    raw = json.loads(config_file.read_text(encoding="utf-8"))["plugin_config"]["mine"]
+    assert config_secrets.is_sealed(raw["pin"]) and raw["a"] == "plain"
+    assert config.get_plugin_config("mine") == {"pin": "4711", "a": "plain"}
