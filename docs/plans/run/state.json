@@ -1,0 +1,56 @@
+{
+ "run": "assistant-plan",
+ "updated": "2026-12-29",
+ "coordinator_session": "session_019gtuk6vpmLEniVEfarU5va",
+ "worker_mode": "subagents sonnet/medium",
+ "lanes": {
+  "A (main.py core)": [
+   "1.1",
+   "1.2",
+   "1.3",
+   "1.8",
+   "1.4",
+   "1.5",
+   "1.6",
+   "2.2",
+   "3.1",
+   "3.2",
+   "3.3",
+   "3.4",
+   "3.5",
+   "4.2",
+   "4.3",
+   "5.2",
+   "5.4",
+   "6.1",
+   "6.2"
+  ],
+  "B (independent)": [
+   "5.3",
+   "1.7",
+   "2.1",
+   "6.3",
+   "4.1",
+   "5.1",
+   "2.3"
+  ]
+ },
+ "items": {
+  "PR12": "merged",
+  "1.1": "in ap-batch-1",
+  "5.3": "in ap-batch-1",
+  "4.1": "in ap-batch-1",
+  "1.2": "w12 ap-1-2",
+  "1.7": "w17 ap-1-7",
+  "2.1": "w21 ap-2-1",
+  "1.3+1.8": "wA ap-gA",
+  "1.4+1.5": "wB ap-gB",
+  "3.1+3.2": "wC ap-gC",
+  "5.1+6.3": "wD ap-gD",
+  "1.6+2.2": "wE ap-gE",
+  "3.3+3.5": "wG ap-gG",
+  "then": "3.4+4.3, 5.2, 4.2, 5.4, 2.3",
+  "after reset": "6.1, 6.2"
+ },
+ "next_step": "full suite on batch 1, open its PR; review and merge finished workers into claude/ap-batch-2 (from batch-1); merge nothing on GitHub"
+}
