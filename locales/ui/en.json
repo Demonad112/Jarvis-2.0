@@ -286,6 +286,7 @@
     "Authentication failed (HTTP {status}). Enter the server token in API key, then refresh.": "Authentication failed (HTTP {status}). Enter the server token in API key, then refresh.",
     "If this local server requires a token, enter it here.": "If this local server requires a token, enter it here.",
     "Local setup selected. Save & Apply reconnects JARVIS using these models.": "Local setup selected. Save & Apply reconnects JARVIS using these models.",
+    "For a small computer: the windows are solid, nothing moves, the eyes do not follow the pointer, and a small sign on the orb shows what JARVIS is doing.": "For a small computer: the windows are solid, nothing moves, the eyes do not follow the pointer, and a small sign on the orb shows what JARVIS is doing.",
     "Low-resource mode": "Low-resource mode",
     "MEM": "MEM",
     "MORE": "MORE",

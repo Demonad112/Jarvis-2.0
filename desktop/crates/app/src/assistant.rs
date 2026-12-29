@@ -111,8 +111,8 @@ pub struct Assistant {
     link: Link,
     pub talk: Talk,
     orb: Orb,
-    /// The picture of the orb, its side and its colour.
-    painted: Option<(Arc<RenderImage>, usize, Hsla)>,
+    /// The picture of the orb, its side, its colour and what it shows.
+    painted: Option<(Arc<RenderImage>, usize, Hsla, (orb::Look, bool))>,
     input: Entity<InputState>,
     pub folded: bool,
     /// The less used buttons are in sight, with their names.
@@ -124,6 +124,9 @@ pub struct Assistant {
     drawn: Option<Instant>,
     frame: Option<Task<()>>,
     eyes: Eyes,
+    /// Set by `open_eyes`; the pointer is looked for only while `following`.
+    has_eyes: bool,
+    following: Option<Task<()>>,
     /// Folds the window when nobody has used it for a while.
     unused: Option<Task<()>>,
     /// Since when the question can be seen.
@@ -188,7 +191,7 @@ impl Assistant {
                 this.placement.keep_glass(window, cx);
             }),
             cx.observe_window_bounds(window, |this, window, cx| {
-                if this.placement.moved(window, cx) && !this.still {
+                if this.placement.moved(window, cx) && !this.still() {
                     this.orb.surprise();
                     cx.notify();
                 }
@@ -227,6 +230,8 @@ impl Assistant {
             drawn: None,
             frame: None,
             eyes: Eyes::new(),
+            has_eyes: false,
+            following: None,
             unused: None,
             asked: None,
             still: platform::wants_stillness(),
@@ -255,9 +260,27 @@ impl Assistant {
         self.copied.update(cx, |copied, cx| copied.watch(cx));
     }
 
+    /// Nothing moves: the person asked the system, or chose Low-resource mode.
+    fn still(&self) -> bool {
+        self.still || look::now().low
+    }
+
     /// Not in tests: it looks at the real pointer.
-    pub fn open_eyes(&self, cx: &mut Context<Self>) {
-        cx.spawn(async move |this, cx| {
+    pub fn open_eyes(&mut self, cx: &mut Context<Self>) {
+        self.has_eyes = true;
+        self.follow_pointer(cx);
+    }
+
+    /// Looks for the pointer, unless the eyes are to rest.
+    fn follow_pointer(&mut self, cx: &mut Context<Self>) {
+        if !self.has_eyes || self.still() {
+            self.following = None;
+            return;
+        }
+        if self.following.is_some() {
+            return;
+        }
+        self.following = Some(cx.spawn(async move |this, cx| {
             let mut wait = WAITING;
             loop {
                 cx.background_executor().timer(wait).await;
@@ -269,8 +292,7 @@ impl Assistant {
                     Err(_) => break,
                 }
             }
-        })
-        .detach();
+        }));
     }
 
     /// Turns the eyes to the pointer, and says when to look again.
@@ -279,7 +301,7 @@ impl Assistant {
         let (Some(pointer), Some(([x, y], radius))) = (pointer, orb) else {
             return NOT_LOOKING;
         };
-        if self.still || self.away || !self.orb.is_awake() {
+        if self.still() || self.away || !self.orb.is_awake() {
             return NOT_LOOKING;
         }
         let rested = !self.orb.moves();
@@ -315,7 +337,7 @@ impl Assistant {
     /// The greeting, and after it the window that tells what JARVIS can do.
     fn introduce(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let screen = platform::whole_screen(window);
-        let (Some(screen), false) = (screen, self.still) else {
+        let (Some(screen), false) = (screen, self.still()) else {
             self.desk.update(cx, |desk, cx| desk.after_greeting(cx));
             return;
         };
@@ -551,6 +573,9 @@ impl Assistant {
             _ => {}
         }
         if let Update::Event(Event::Level { value }) = update {
+            if self.still() {
+                return;
+            }
             let rested = !self.orb.moves();
             self.orb.hear(value as f32);
             // While it moves, the next picture is already on its way.
@@ -573,6 +598,7 @@ impl Assistant {
             sound::allow(look.sounds);
             if look::learn(look) {
                 follow_theme(window, cx);
+                self.follow_pointer(cx);
             }
         }
         self.desk.update(cx, |desk, cx| desk.learn(&update, cx));
@@ -768,7 +794,7 @@ impl Assistant {
         self.input
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.folded = false;
-        if !self.still {
+        if !self.still() {
             self.orb.please();
         }
         self.used(window, cx);
@@ -828,7 +854,7 @@ impl Assistant {
                     this.undo = Some((Instant::now(), back));
                 }
                 this.link.send(command);
-                if !this.still {
+                if !this.still() {
                     this.orb.please();
                 }
                 cx.notify();
@@ -840,7 +866,7 @@ impl Assistant {
         if let Some((_, command)) = self.talk.press() {
             self.command(command);
         }
-        if !self.still {
+        if !self.still() {
             self.orb.please();
         }
         self.used(window, cx);
@@ -920,10 +946,13 @@ impl Assistant {
         let passed = self
             .drawn
             .map_or(0.0, |before| (now - before).as_secs_f32().min(0.05));
-        let before = self.orb.moves();
-        self.orb.advance(passed, self.still);
-        self.drawn = self.orb.moves().then_some(now);
-        if self.orb.moves() && self.frame.is_none() {
+        let still = self.still();
+        self.orb.mark(look::now().low);
+        let before = !still && self.orb.moves();
+        self.orb.advance(passed, still);
+        let moving = !still && self.orb.moves();
+        self.drawn = moving.then_some(now);
+        if moving && self.frame.is_none() {
             self.frame = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(FRAME).await;
                 let _ = this.update(cx, |this, cx| {
@@ -934,9 +963,11 @@ impl Assistant {
         }
         let points = (f32::from(dp(side)) * window.scale_factor()).round() as usize;
         let known = self.painted.as_ref();
-        if before || known.is_none_or(|(_, side, shade)| (*side, *shade) != (points, color)) {
+        let shows = self.orb.shows();
+        let wanted = (points, color, shows);
+        if before || known.is_none_or(|(_, side, shade, look)| (*side, *shade, *look) != wanted) {
             let picture = self.orb.picture(points, color);
-            if let Some((old, ..)) = self.painted.replace((picture, points, color)) {
+            if let Some((old, ..)) = self.painted.replace((picture, points, color, shows)) {
                 let _ = window.drop_image(old);
             }
         }
@@ -951,7 +982,7 @@ impl Assistant {
     /// Tells the other windows where the orb is, for they come out of it.
     fn orb_place(&self) -> impl IntoElement + use<> {
         let (places, number) = (self.places.clone(), self.placement.number());
-        let seen = !self.still && !self.away;
+        let seen = !self.still() && !self.away;
         let told = move |bounds: Bounds<Pixels>, window: &mut Window, _: &mut App| {
             let pixels = |length: Pixels| f32::from(length) * window.scale_factor();
             let middle = bounds.center();
@@ -1838,6 +1869,33 @@ mod tests {
         assert!(!bench.view.read_with(bench.cx, |view, _| view.orb.moves()));
         bench.tell(Event::Level { value: 0.001 });
         assert!(!bench.view.read_with(bench.cx, |view, _| view.orb.moves()));
+    }
+
+    #[gpui_kit::test]
+    fn in_low_resource_mode_nothing_is_scheduled(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench.view.update(bench.cx, |view, cx| view.open_eyes(cx));
+        let mut look = crate::look::tests::plain();
+        look.low = true;
+        bench.tell(Event::LookChanged { look });
+        for state in [State::Thinking, State::Speaking, State::Listening] {
+            bench.tell(Event::StateChanged { state });
+            bench.tell(Event::Level { value: 0.8 });
+            bench.view.read_with(bench.cx, |view, _| {
+                assert!(
+                    view.frame.is_none() && view.following.is_none(),
+                    "{state:?}"
+                );
+            });
+        }
+        bench.tell(Event::LookChanged {
+            look: crate::look::tests::plain(),
+        });
+        assert!(
+            bench
+                .view
+                .read_with(bench.cx, |view, _| view.following.is_some())
+        );
     }
 
     #[gpui_kit::test]

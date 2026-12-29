@@ -521,9 +521,7 @@ class RemoteUi(ConsoleUi):
             pass  # JARVIS was closed meanwhile
 
     def _told(self, id: str, ok: bool, text: str) -> None:
-        from memory.config_manager import get_look
-
-        look = m.Look(**get_look())
+        look = self._looks()
         if look != self._look:
             self._look = look
             self._gateway.emit(m.LookChanged(look=look))
@@ -576,9 +574,9 @@ class RemoteUi(ConsoleUi):
     # ── state ────────────────────────────────────────────────────────────────
 
     def snapshot(self) -> m.Snapshot:
-        from memory.config_manager import get_look, get_ui_language
+        from memory.config_manager import get_ui_language
 
-        self._look = m.Look(**get_look())
+        self._look = self._looks()
         return m.Snapshot(
             name=self._name,
             language=get_ui_language(),
@@ -590,6 +588,12 @@ class RemoteUi(ConsoleUi):
             chats=self._list(),
             look=self._look,
         )
+
+    @staticmethod
+    def _looks() -> m.Look:
+        from memory.config_manager import get_look, get_low_resource
+
+        return m.Look(**get_look(), low=get_low_resource())
 
     def greeting(self) -> list[m.Message]:
         return [self._updates()]

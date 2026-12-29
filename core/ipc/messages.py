@@ -295,6 +295,7 @@ class Look(BaseModel):
     tint: Tint
     sounds: bool
     offers: bool  # what can be done with a text that was just copied
+    low: bool  # Low-resource mode: solid windows, and nothing moves
 
 
 class Snapshot(Message):

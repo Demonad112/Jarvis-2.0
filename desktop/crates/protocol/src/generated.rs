@@ -414,6 +414,7 @@ pub struct Look {
     pub tint: Tint,
     pub sounds: bool,
     pub offers: bool,
+    pub low: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

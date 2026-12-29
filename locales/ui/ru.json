@@ -120,6 +120,7 @@
     "Keep voice, reminders and background tasks running without keeping the full workspace visible.": "Голосовое управление, напоминания и фоновые задачи продолжают работать без открытого рабочего пространства.",
     "Enable low-resource mode": "Включить режим низкой нагрузки",
     "HUD animation drops to 2 FPS. JARVIS starts hidden in the system tray on the next launch; voice and scheduled work continue.": "Анимация HUD снижается до 2 кадров/с. При следующем запуске JARVIS откроется в системном трее; голос и запланированные задачи продолжат работать.",
+    "For a small computer: the windows are solid, nothing moves, the eyes do not follow the pointer, and a small sign on the orb shows what JARVIS is doing.": "Для слабого компьютера: окна непрозрачные, ничего не движется, глаза не следят за указателем, а маленький знак на сфере показывает, чем занят JARVIS.",
     "Low-resource mode": "Режим низкой нагрузки",
     "Reduce HUD animation to 2 FPS while keeping voice active. The window can be hidden to the system tray at any time.": "Снизить частоту анимации HUD до 2 кадров/с, сохранив голосовое управление. Окно можно в любой момент скрыть в системный трей.",
     "Hide JARVIS to system tray": "Скрыть JARVIS в системный трей",

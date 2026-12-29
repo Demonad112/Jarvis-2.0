@@ -23,6 +23,8 @@ pub struct Look {
     density: f32,
     corners: Corners,
     tint: Tint,
+    /// Low-resource mode: solid windows, and nothing moves.
+    pub low: bool,
 }
 
 impl Look {
@@ -33,7 +35,7 @@ impl Look {
 
     /// What lies behind a window shows through it, blurred by the system.
     pub fn glass(&self) -> bool {
-        self.surface == Surface::Glass && !self.sharp() && platform::has_glass()
+        self.surface == Surface::Glass && !self.sharp() && !self.low && platform::has_glass()
     }
 
     /// Of a card. The system cuts the corners of glass and knows three sizes.
@@ -61,6 +63,7 @@ const FIRST: Look = Look {
     density: 0.72,
     corners: Corners::Round,
     tint: Tint::Neutral,
+    low: false,
 };
 
 const SURFACES: [(&str, Surface); 2] = [("glass", Surface::Glass), ("solid", Surface::Solid)];
@@ -233,6 +236,7 @@ pub fn learn(told: &Told) -> bool {
         density: told.density.clamp(30, 100) as f32 / 100.0,
         corners: told.corners,
         tint: told.tint,
+        low: told.low,
     };
     let new = LOOK.replace(look) != look;
     if new && let Err(error) = keep(&look) {
@@ -277,7 +281,7 @@ fn write(look: &Look) -> String {
     let corners = CORNERS.iter().find(|one| one.1 == look.corners);
     let tint = TINTS.iter().find(|one| one.1 == look.tint);
     format!(
-        "{} {} {} {} {} {} {} {}\n",
+        "{} {} {} {} {} {} {} {} {}\n",
         theme.map_or("system", |one| one.0),
         accent.map_or("cyan", |one| one.0),
         (look.scale * 100.0).round() as i64,
@@ -286,6 +290,7 @@ fn write(look: &Look) -> String {
         (look.density * 100.0).round() as i64,
         corners.map_or("round", |one| one.0),
         tint.map_or("neutral", |one| one.0),
+        look.low,
     )
 }
 
@@ -309,6 +314,9 @@ fn read(text: &str) -> Option<Look> {
     let (corners, tint) = (parts.next()?, parts.next()?);
     look.corners = CORNERS.iter().find(|one| one.0 == corners)?.1;
     look.tint = TINTS.iter().find(|one| one.0 == tint)?.1;
+    if let Some(low) = parts.next() {
+        look.low = low.parse().ok()?;
+    }
     Some(look)
 }
 
@@ -328,6 +336,7 @@ pub mod tests {
             tint: Tint::Neutral,
             offers: true,
             sounds: true,
+            low: false,
         }
     }
 
@@ -380,6 +389,7 @@ pub mod tests {
                     density: 0.4,
                     corners: Corners::Soft,
                     tint: Tint::Warm,
+                    low: true,
                 };
                 assert_eq!(read(&write(&look)), Some(look));
             }
@@ -389,6 +399,9 @@ pub mod tests {
         }
         // As a version without glass wrote it.
         assert!(read("dark pink 100 true").is_some());
+        // As a version without the Low-resource mode wrote it.
+        let older = read("dark pink 100 true solid 60 round warm").unwrap();
+        assert!(!older.low);
         let huge = read("dark pink 90000 false").unwrap();
         assert_eq!(huge.scale, 2.0);
     }

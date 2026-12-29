@@ -70,6 +70,8 @@ Longer work runs in the background while you do yours. Everything is in the list
 
 Copy a text in any program, and buttons appear beside the pointer: fix, shorten, translate, explain, reply. Until you press one, the text goes nowhere. Switch it off under **Settings → General**, or say “turn off quick actions”.
 
+**Low-resource mode**, under **Settings → General**, is for a small computer. The windows are solid, nothing moves, the eyes do not follow the pointer, and a small sign on the orb shows the state: microphone (listening), dots (thinking), bars (speaking), Z (asleep), lock (locked), struck microphone (muted), cross (no core). It is the same switch as in the previous window.
+
 ### Tidying a folder
 
 Say "tidy my Downloads folder". JARVIS looks first and changes nothing, then asks with the number of files and the whole list of where each would go. Only the files at the top of the folder are taken, unless you ask for the subfolders too. Folders, shortcuts and links, hidden and system files and unfinished downloads stay where they are. Nothing is deleted or replaced: a name that is taken gets a number. A file that is in use is left and named. If the folder changed while you were reading, nothing moves.
