@@ -169,6 +169,8 @@ This works by patterns, so an unusual secret can slip through. It does not cover
 
 ### Plugins, skills and apps
 
+Gmail and Google Calendar can also be connected to Google's own servers, under *Apps*; [set it up in about ten minutes](google.md). JARVIS reads and writes drafts there, and cannot send or delete.
+
 They are together under **Settings → Plugins**, or behind the three dots of the window. *Apps* are your accounts, *Skills* are instructions that JARVIS follows for a kind of work, *Plugins* are programs. Press **Add** for a skill of your own, a folder with a `SKILL.md`, an MCP server or a plugin.
 
 ### Plugins and MCP servers
