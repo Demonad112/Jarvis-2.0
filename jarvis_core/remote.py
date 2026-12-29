@@ -6,6 +6,7 @@ of what was shown. The right to approve, core.confirm's token, stays in here.
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import io
 import json
@@ -17,6 +18,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
+from core import running
 from core.ipc import messages as m
 from core.ipc.gateway import CommandError, Gateway
 from core.lessons.model import Picture, View
@@ -45,6 +47,30 @@ _STATES: dict[str, m.State] = {
 }
 _SEVERITIES: dict[str, m.Severity] = {"ERR": "error", "WARN": "warning"}
 _PREFIXES = {"ERR", "WARN", "SYS", "NET"}
+
+
+# How often the loop of the conversation says that it is alive.
+ALIVE_SECONDS = 5.0
+
+
+class Resume(NamedTuple):
+    """How the interface left off with a core that stopped answering."""
+
+    chat: str
+    muted: bool
+    locked: bool
+
+
+def read_resume(line: str) -> Resume | None:
+    given = json.loads(line).get("resume")
+    if not isinstance(given, dict):
+        return None
+    chat = given.get("chat")
+    return Resume(
+        chat if isinstance(chat, str) else "",
+        given.get("muted") is True,
+        given.get("locked") is True,
+    )
 
 
 class Invitation(NamedTuple):
@@ -128,8 +154,19 @@ class RemoteUi(ConsoleUi):
         endpoint: str,
         secret: str,
         assistant_name: str = "JARVIS",
+        resume: Resume | None = None,
     ) -> None:
-        super().__init__(io.StringIO(), chat_file, ready, assistant_name=assistant_name)
+        super().__init__(
+            io.StringIO(),
+            chat_file,
+            ready,
+            assistant_name=assistant_name,
+            chat=resume.chat if resume else "",
+        )
+        # A restart must not open a microphone or a lock that was closed.
+        self.restarted = resume is not None
+        if resume:
+            self.muted, self.auth_locked = resume.muted, resume.locked
         self._state: m.State = "sleeping"
         self._silent = False  # the window was told so last
         # The core sets its callbacks one by one while it is being built, so
@@ -161,6 +198,28 @@ class RemoteUi(ConsoleUi):
         self._muted_for_video = False
         self._gateway = Gateway(endpoint, secret, self)
         self._gateway.start()
+        self._tell_unknown(running.left_over())
+
+    def _tell_unknown(self, tools: list[str]) -> None:
+        """A tool that a restart interrupted: said, never run again."""
+        if not (self.restarted and tools):
+            return
+        text = _t(
+            "I had to start again. Whether {tools} finished is unknown; "
+            "it was not done again.",
+            tools=", ".join(tools),
+        )
+        # The server's own record of the chat ends inside the call, so the next
+        # connection is given the saved conversation, with this line in it.
+        self.save_chat_resume_handle(None)
+        self.write_chat_log(f"{self._name}: {text}")
+        self.write_log(f"WARN: {text}")
+
+    async def keep_alive(self, every: float = ALIVE_SECONDS) -> None:
+        """Runs on the loop of the conversation, so a stuck loop falls silent."""
+        while True:
+            self._gateway.emit(m.Alive())
+            await asyncio.sleep(every)
 
     @property
     def first_meeting(self) -> bool:

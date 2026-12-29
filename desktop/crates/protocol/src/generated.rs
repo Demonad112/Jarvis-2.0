@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 15;
+pub const MINOR: i64 = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -903,5 +903,10 @@ pub enum Event {
     },
     #[serde(rename = "closing")]
     Closing {
+    },
+    /// The sign of life of the loop that runs the conversation, sent every five
+    /// seconds. A window that has seen one restarts a core that falls silent.
+    #[serde(rename = "alive")]
+    Alive {
     },
 }

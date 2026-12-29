@@ -193,9 +193,15 @@ words! {
     AlreadyRunning: "JARVIS is already open in another window. Close it there first.",
         "JARVIS уже открыт в другом окне. Сначала закройте его там.",
         "JARVIS boshqa oynada ochiq. Avval uni oʻsha yerda yoping.";
-    Failed: "The JARVIS core stopped and could not be started again.",
-        "Ядро JARVIS остановилось, и запустить его снова не удалось.",
-        "JARVIS yadrosi toʻxtadi va uni qayta ishga tushirib boʻlmadi.";
+    Failed: "The JARVIS core stopped and could not be started again. I try again every 5 minutes.",
+        "Ядро JARVIS остановилось, и запустить его снова не удалось. Пробую ещё раз каждые 5 минут.",
+        "JARVIS yadrosi toʻxtadi va uni qayta ishga tushirib boʻlmadi. Har 5 daqiqada qayta urinaman.";
+    NotAnswering: "I am not answering. If this goes on, I start again.",
+        "Я не отвечаю. Если так будет дальше, я перезапущусь.",
+        "Javob bermayapman. Shunday davom etsa, qayta ishga tushaman.";
+    StartedAgain: "I was stuck and started again.",
+        "Я завис и запустился снова.",
+        "Qotib qoldim va qayta ishga tushdim.";
     KeyNeeded: "The model does not accept the key. Enter a new one in Settings, under Assistant.",
         "Модель не принимает ключ. Введите новый в настройках, раздел «Ассистент».",
         "Model kalitni qabul qilmayapti. Yangisini sozlamalarda, “Yordamchi” boʻlimida kiriting.";

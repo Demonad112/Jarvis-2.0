@@ -1780,5 +1780,8 @@
     "Spoke without being asked": "Заговорил без просьбы",
     "Time saved": "Сэкономленное время",
     "On average {average} {unit}, at most {most} {unit}": "В среднем {average} {unit}, не больше {most} {unit}"
-  }
+  },
+    "Style": "Стиль"
+  },
+  "I had to start again. Whether {tools} finished is unknown; it was not done again.": "Мне пришлось перезапуститься. Неизвестно, завершилось ли: {tools}. Повторно это не выполнялось."
 }

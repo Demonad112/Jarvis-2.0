@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 15
+MINOR = 16
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -764,6 +764,13 @@ class Closing(Message):
     type = "closing"
 
 
+class Alive(Message):
+    """The sign of life of the loop that runs the conversation, sent every five
+    seconds. A window that has seen one restarts a core that falls silent."""
+
+    type = "alive"
+
+
 COMMANDS: tuple[type[Message], ...] = (
     Send,
     NewChat,
@@ -822,6 +829,7 @@ EVENTS: tuple[type[Message], ...] = (
     SetupChecked,
     SetupKept,
     Closing,
+    Alive,
 )
 
 

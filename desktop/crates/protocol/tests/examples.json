@@ -661,6 +661,10 @@
     {
       "type": "closing",
       "payload": {}
+    },
+    {
+      "type": "alive",
+      "payload": {}
     }
   ]
 }

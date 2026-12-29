@@ -40,7 +40,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
-from core import approval_log, confirm, trust
+from core import approval_log, confirm, running, trust
 from core.tool_policy import ALLOW, ASK, DENY, Decision
 
 MAX_ARGUMENT_BYTES = 1_000_000
@@ -291,6 +291,7 @@ class ToolGateway:
         permit.active = True
         token = _current.set(permit)
         event, extra = "ran", {}
+        running.started(tool.name)
         try:
             with _turn(tool.name):
                 result = tool.run(args)
@@ -305,6 +306,7 @@ class ToolGateway:
             event, extra = "failed", {"error": type(error).__name__}
             raise
         finally:
+            running.finished(tool.name)
             permit.active = False
             _current.reset(token)
             if tool.external or not tool_policy.is_quiet(tool.name, args):
