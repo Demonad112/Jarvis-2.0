@@ -280,6 +280,16 @@ def test_goodbye_heard_in_the_room_is_asked_about(core):
     assert ended == [True]
 
 
+def test_a_goodbye_right_after_the_computer_started_is_asked_about(core, monkeypatch):
+    """JARVIS starts with the system, when the clock is still below a minute."""
+    live, ended = core.live, []
+    live._live.request_shutdown = lambda after_goodbye: ended.append(after_goodbye)
+    monkeypatch.setattr("main.time.monotonic", lambda: 30.0)
+    live._last_user_speech = 29.0
+    assert "Not shut down yet" in live._tool_shutdown({})
+    assert ended == []
+
+
 def test_a_goodbye_by_name_is_not_asked_about(core):
     live, ended = core.live, []
     live._live.request_shutdown = lambda after_goodbye: ended.append(after_goodbye)

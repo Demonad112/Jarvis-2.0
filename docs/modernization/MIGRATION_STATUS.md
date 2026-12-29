@@ -128,6 +128,7 @@ Defects found and fixed in Phase 2:
 | B99 | Outside Windows JARVIS did not notice that the keyboard was in his own window: `foreground_pid` was defined twice | One definition; `test_names_exist.py` finds repeated ones |
 | B100 | A list of objects in a model's answer was not read; Excel files and the second way to read a chat asked without a time limit | `core/gemini.py` `as_json`; both ask through `core.gemini`; `test_model_requests.py` |
 | B101 | Every description of a tool was sent twice in part, about 2,600 tokens in every session | The prompt names the tools only (`main.py` `_describe_tools`). Not yet tried in a real conversation |
+| B102 | In the first minute after the computer started, a goodbye heard in the room (a television) shut JARVIS down without a question; the build guide took its strong model for broken for ten minutes | "Never" was stored as 0, which the clock of the computer had just passed; `test_stop.py`, `test_model_requests.py` |
 
 **Which profiles take over older data**
 
