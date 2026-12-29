@@ -613,3 +613,17 @@ def test_only_these_places_reach_a_handler():
                 found[pattern].add(path.relative_to(root).as_posix())
     for pattern, allowed in doors.items():
         assert found[pattern] <= allowed, pattern
+
+
+def test_a_library_that_ends_the_program_ends_only_the_tool(world):
+    """pyautogui calls sys.exit() on Linux without tkinter, and asyncio lets
+    that through: one failed tool closed JARVIS."""
+
+    def handler(args):
+        tool_gateway.claim("t", args)
+        raise SystemExit("install tkinter")
+
+    world.tools["t"] = Tool("t", handler)
+    with pytest.raises(RuntimeError, match="install tkinter"):
+        world.gateway.call("t", {}, ME)
+    assert events()[-1] == "failed"

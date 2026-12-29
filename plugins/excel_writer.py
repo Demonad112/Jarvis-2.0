@@ -47,7 +47,7 @@ PLUGIN = {
     },
 }
 
-_MODEL = "gemini-flash-latest"
+_TIMEOUT_MS = 60_000  # a hundred rows take a while to write
 
 
 # ── output location ───────────────────────────────────────────────────────────
@@ -67,13 +67,7 @@ def _safe_name(name: str) -> str:
 
 
 def _build_spec(request: str) -> dict:
-    from memory.config_manager import get_gemini_key
-
-    api_key = get_gemini_key()
-    if not api_key:
-        raise RuntimeError("no API key configured")
-
-    from google import genai
+    from core import gemini
 
     prompt = (
         "Convert the user's request into a spreadsheet specification.\n"
@@ -91,12 +85,10 @@ def _build_spec(request: str) -> dict:
         '"value_col":int,"title":string}.\n'
         "Keep it under 100 rows."
     )
-    client = genai.Client(api_key=api_key)
-    resp = client.models.generate_content(model=_MODEL, contents=prompt)
-    text = (resp.text or "").strip()
-    if "{" in text and "}" in text:
-        text = text[text.find("{") : text.rfind("}") + 1]
-    return json.loads(text)
+    spec = gemini.as_json(prompt, tier=gemini.SMART, timeout_ms=_TIMEOUT_MS)
+    if not isinstance(spec, dict):
+        raise RuntimeError("no model gave a usable answer")
+    return spec
 
 
 # ── openpyxl: spec → .xlsx file ───────────────────────────────────────────────

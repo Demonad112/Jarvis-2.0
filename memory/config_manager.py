@@ -6,7 +6,7 @@ import re
 import shutil
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from pathlib import PurePosixPath, PureWindowsPath
@@ -102,8 +102,7 @@ def protect_stored_secrets() -> bool:
         and not config_secrets.is_sealed(stored[key])
         for key in config_secrets.PROTECTED_KEYS
     ) and all(
-        config_secrets.is_sealed(place[config_secrets.PROVIDER_FIELD])
-        for place, _, _ in config_secrets.provider_keys(stored)
+        config_secrets.is_sealed(place[field]) for place, field, _, _ in _deep(stored)
     ):
         return False
     changed = []
@@ -116,7 +115,7 @@ def protect_stored_secrets() -> bool:
                 if sealed != value:
                     data[key] = sealed
                     changed.append(key)
-        changed.extend(_seal_provider_keys(data))
+        changed.extend(_seal_deep_keys(data))
 
     _update_config(convert)
     return bool(changed)
@@ -136,29 +135,39 @@ def unprotect_stored_secrets() -> bool:
                 if value:
                     data[key] = value
                     changed.append(key)
-        for place, name, _ in config_secrets.provider_keys(data):
-            stored = place[config_secrets.PROVIDER_FIELD]
-            value = config_secrets.open_value(name, stored)
-            if value and value != stored:
-                place[config_secrets.PROVIDER_FIELD] = value
+        for place, field, name, _ in _deep(data):
+            value = config_secrets.open_value(name, place[field])
+            if value and value != place[field]:
+                place[field] = value
                 changed.append(name)
 
     _update_config(convert, protect=False)
     return bool(changed)
 
 
-def _seal_provider_keys(data: dict, before: dict | None = None) -> list[str]:
-    """Protect the keys of other models in `data`. With `before`, only those that
-    changed: a failing key store must not stop the saving of something else."""
-    field = config_secrets.PROVIDER_FIELD
-    old = {
-        where: place[field]
-        for place, _, where in config_secrets.provider_keys(before or {})
-    }
-    changed = []
+def _deep(data: dict) -> Iterator[tuple[dict, str, str, tuple]]:
+    """The secrets below the first level: (place, field, sealed under, where)."""
     for place, name, where in config_secrets.provider_keys(data):
-        if old.get(where) == place[field]:
+        yield place, config_secrets.PROVIDER_FIELD, name, ("providers", *where)
+    for place, field, name, where in config_secrets.plugin_secrets(data):
+        yield place, field, name, ("plugins", *where)
+
+
+def _seal_deep_keys(data: dict, before: dict | None = None) -> list[str]:
+    """Protect the keys of other models and of plugins in `data`. With `before`,
+    only those that changed: a failing key store must not stop the saving of
+    something else."""
+    old = {where: place[field] for place, field, _, where in _deep(before or {})}
+    changed = []
+    for place, field, name, where in list(_deep(data)):
+        stored = old.get(where)
+        if stored == place[field]:
             continue
+        if stored and config_secrets.open_value(name, stored) == place[field]:
+            # The same secret again. A new protected form would look like a change.
+            if config_secrets.is_sealed(stored):
+                place[field] = stored
+                continue
         sealed = config_secrets.seal(name, place[field])
         if sealed != place[field]:
             place[field] = sealed
@@ -1172,7 +1181,7 @@ def _update_config(update, *, protect: bool = True) -> dict:
         _migrate_config(data)
         update(data)
         if protect:
-            _seal_provider_keys(data, previous)
+            _seal_deep_keys(data, previous)
         _migrate_config(data)
 
     saved = update_json(CONFIG_FILE, migrate_and_update)
@@ -1360,7 +1369,15 @@ def save_plugin_config(namespace: str, values: dict) -> None:
         pc = dict(pc) if isinstance(pc, dict) else {}
         cur = pc.get(namespace)
         cur = dict(cur) if isinstance(cur, dict) else {}
-        cur.update(values)
+        for key, value in values.items():
+            stored = cur.get(key)
+            if value == "" and config_secrets.is_sealed(stored):
+                name = config_secrets.plugin_name(namespace, key)
+                if not config_secrets.open_value(name, stored):
+                    # It reads as empty only because this computer cannot open it
+                    # now (a locked keyring). Saving the whole form must not lose it.
+                    continue
+            cur[key] = value
         pc[namespace] = cur
         data["plugin_config"] = pc
 

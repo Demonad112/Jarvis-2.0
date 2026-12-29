@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
+from core import config_secrets
 from core.tool_gateway import claim
 from memory.config_manager import get_plugin_enabled, get_plugin_config
 
@@ -294,6 +295,8 @@ def _validate(
     settings = getattr(module, "PLUGIN_SETTINGS", None)
     if not (isinstance(settings, dict) and isinstance(settings.get("fields"), list)):
         settings = None
+    else:
+        config_secrets.declare(settings.get("namespace") or name, settings["fields"])
     startup = getattr(module, "on_app_start", None)
     if not callable(startup):
         startup = None

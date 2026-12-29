@@ -94,3 +94,19 @@ def test_catalog_loader_rejects_duplicate_json_keys(tmp_path, monkeypatch):
     monkeypatch.setattr(translations, "_locale_dir", lambda: locale_dir)
     _name, _catalog, error = translations._load_catalog("en")
     assert "duplicate locale key: Settings" in error
+
+
+def test_no_text_lost_letters_to_a_wrong_encoding():
+    """71 Uzbek texts read "yorlig?i" for "yorlig‘i"; nothing noticed."""
+    from tools.i18n_coverage import damaged_texts
+
+    assert damaged_texts({"en": {"Exit?": "Exit?"}, "uz": {"Exit?": "Yo?q?"}})["uz"]
+    assert damaged_texts({"en": {"Open...": "Open..."}, "uz": {"Open...": "Och?"}})[
+        "uz"
+    ]
+    found = {
+        code: keys
+        for code, keys in damaged_texts(translations._TRANSLATIONS).items()
+        if keys
+    }
+    assert not found

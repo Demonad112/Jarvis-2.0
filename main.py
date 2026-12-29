@@ -382,29 +382,21 @@ def _pcm_visemes(samples, sr: int = 24000):
 
 
 def _describe_tools(declarations) -> str:
-    """One line per capability, straight from the live tool declarations.
+    """The names of what can be done, straight from the live tool declarations.
+
+    Names only: the same session carries each full description in its list of
+    tools, and repeating the start of all of them cost about 2,500 tokens.
 
     Derived rather than written down: the action and plugin registries are
     discovered at startup, so whatever the user has installed is what the model
     is told it can do. Adding a plugin extends this by itself, and removing one
     stops the model from claiming an ability it no longer has.
     """
-    lines = []
-    for d in declarations or ():
-        try:
-            name = d.get("name") if isinstance(d, dict) else getattr(d, "name", None)
-            desc = (
-                d.get("description")
-                if isinstance(d, dict)
-                else getattr(d, "description", "")
-            ) or ""
-        except Exception:
-            continue
-        if not name:
-            continue
-        desc = " ".join(str(desc).split())
-        lines.append(f"- {name}: {desc[:150]}" if desc else f"- {name}")
-    return "\n".join(lines)
+    names = [
+        d.get("name") if isinstance(d, dict) else getattr(d, "name", None)
+        for d in declarations or ()
+    ]
+    return ", ".join(str(name) for name in names if name)
 
 
 def _describe_limits(has_vision: bool, has_mic: bool) -> str:

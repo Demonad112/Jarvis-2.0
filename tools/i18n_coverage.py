@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import re
 from pathlib import Path
 
 from memory.translations import LANGUAGES, _TRANSLATIONS, locale_diagnostics
@@ -84,6 +85,26 @@ def scan_gui(root: Path) -> tuple[dict[str, list[str]], int]:
     return found, callsite_count
 
 
+_LOST_LETTER = re.compile(r"\w\?\w|\?\?")
+
+
+def damaged_texts(catalogs: dict[str, dict[str, str]]) -> dict[str, list[str]]:
+    """Texts that lost letters to a wrong encoding, which left "?" in their place.
+
+    Such a text is present and complete, so the other checks find nothing.
+    """
+    source = catalogs.get("en", {})
+    return {
+        code: sorted(
+            key
+            for key, text in catalog.items()
+            if _LOST_LETTER.search(text)
+            or text.count("?") > source.get(key, key).count("?")
+        )
+        for code, catalog in catalogs.items()
+    }
+
+
 def has_locale_errors(report: dict[str, dict[str, object]]) -> bool:
     """Return whether catalogs are incomplete, inconsistent, or failed to load."""
     return any(
@@ -118,7 +139,12 @@ def main() -> int:
         )
     for phrase in missing:
         print(f"MISSING {phrase!r}: {', '.join(found[phrase])}")
-    return int(bool(args.strict and (missing or has_locale_errors(locale_report))))
+    damaged = damaged_texts(_TRANSLATIONS)
+    for code, keys in damaged.items():
+        for key in keys:
+            print(f"DAMAGED {code}: {key!r}")
+    wrong = missing or any(damaged.values()) or has_locale_errors(locale_report)
+    return int(bool(args.strict and wrong))
 
 
 if __name__ == "__main__":

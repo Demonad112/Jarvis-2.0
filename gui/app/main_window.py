@@ -5296,7 +5296,6 @@ class ProvidersOverlay(_HudOverlay):
         pkg = decl.get("install")
         if not pkg or pid in self._installing:
             return
-        import sys as _sys
         if getattr(_sys, "frozen", False):
             self._say(
                 pid,
@@ -13331,8 +13330,6 @@ class MainWindow(QMainWindow):
         Each item is (title, description, widget), with an optional fourth
         value to preserve a meaningful first label inside the widget.
         """
-        from gui.themes.styles import glass_rgba
-
         settings = getattr(self, "_settings_center", None)
         glass_opacity = getattr(settings, "_glass_opacity", 100)
         host = QWidget()

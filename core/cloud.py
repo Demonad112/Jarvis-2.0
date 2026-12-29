@@ -177,15 +177,15 @@ REQUIREMENTS = (
     "google-genai>=2.8.0,<3",
     "httpx>=0.27,<1",
     "requests>=2.31,<3",
-    "cryptography>=42,<50",
+    "cryptography>=42,<51",
     "psutil>=5.9,<8",
     "beautifulsoup4>=4.12,<5",
     "ddgs>=9,<10",
     "pdfplumber",
-    "PyPDF2",
+    "pypdf",
     "python-docx",
     "python-pptx",
-    "pillow>=10,<13",
+    "pillow>=10,<14",
     "openpyxl",
 )
 
