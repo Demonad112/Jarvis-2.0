@@ -632,7 +632,8 @@ class RemoteUi(ConsoleUi):
         )
 
     def greeting(self) -> list[m.Message]:
-        return [self._updates(), self._cards()]
+        cards = self._cards()
+        return [self._updates(), *([cards] if cards.count else [])]
 
     @staticmethod
     def _updates(now: bool = False) -> m.UpdatesWanted:
