@@ -91,6 +91,10 @@ impl PlatformAtlas for Tiles {
     }
 }
 
+/// The points of the picture that the system leaves free on every side of a
+/// letter. With them a space would be a sign too, and lie on its neighbours.
+const FREE: f32 = if cfg!(target_os = "macos") { 1.0 } else { 0.0 };
+
 /// Draws nothing and keeps what it was to draw.
 struct Reader(Arc<Tiles>);
 
@@ -98,24 +102,38 @@ impl Reader {
     fn read(&self, scene: &Scene) {
         let keys = &self.0.known.lock().unwrap().1;
         let sign = |order, tile: &AtlasTile, at, seen, color| {
+            let [mut left, mut top, mut right, mut bottom] = area(at);
             let (letter, size) = match keys.get(&tile.tile_id) {
-                Some(AtlasKey::Glyph(one)) => (
-                    Some((one.font_id, one.glyph_id)),
-                    f32::from(one.font_size) * one.scale_factor,
-                ),
+                Some(AtlasKey::Glyph(one)) => {
+                    // One more where the letter stands between two points.
+                    let more = if one.subpixel_variant.x > 0 {
+                        FREE
+                    } else {
+                        0.0
+                    };
+                    (left, top) = (left + FREE, top + FREE);
+                    (right, bottom) = (right - FREE - more, bottom - FREE);
+                    if left >= right || top >= bottom {
+                        return None; // a space
+                    }
+                    (
+                        Some((one.font_id, one.glyph_id)),
+                        f32::from(one.font_size) * one.scale_factor,
+                    )
+                }
                 _ => (None, 0.0),
             };
-            Sign {
+            Some(Sign {
                 order,
-                at: area(at),
+                at: [left, top, right, bottom],
                 seen: area(seen),
                 color,
                 letter,
                 size,
-            }
+            })
         };
         let plain = scene.monochrome_sprites.iter();
-        let plain = plain.map(|one| {
+        let plain = plain.filter_map(|one| {
             sign(
                 one.order,
                 &one.tile,
@@ -125,7 +143,7 @@ impl Reader {
             )
         });
         let fine = scene.subpixel_sprites.iter();
-        let fine = fine.map(|one| {
+        let fine = fine.filter_map(|one| {
             sign(
                 one.order,
                 &one.tile,
