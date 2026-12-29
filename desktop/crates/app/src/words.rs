@@ -91,6 +91,8 @@ words! {
     Book: "Chats and tasks", "Чаты и задачи", "Suhbatlar va vazifalar";
     Chats: "Chats", "Чаты", "Suhbatlar";
     Tasks: "Tasks", "Задачи", "Vazifalar";
+    OpenItems: "Open items", "Открытые дела", "Ochiq ishlar";
+    NoOpenItems: "Nothing is open.", "Открытых дел нет.", "Ochiq ishlar yoʻq.";
     Reminders: "Reminders", "Напоминания", "Eslatmalar";
     Activity: "Activity", "Журнал", "Jurnal";
     Meter: "How I am doing", "Как я справляюсь", "Ishlarim qanday";

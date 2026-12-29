@@ -109,6 +109,12 @@ def note_outside() -> None:
         _requests_since_outside = 0
 
 
+def read_outside() -> bool:
+    """Whether outside text reached the model during this request."""
+    with _mutex:
+        return _requests_since_outside == 0
+
+
 def _clean() -> bool:
     return _requests_since_outside >= _CLEAN_REQUESTS
 

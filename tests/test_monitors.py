@@ -232,6 +232,7 @@ def test_how_often_each_monitor_runs(jarvis):
     assert jobs == {
         "Routines": (5, 0),
         "Presence detection": (2, 0),
+        "Cards": (2, 5),
         "Computer monitoring": (10, 10),
         "Watched topics": (1800, 300),
         "Proactive remarks": (60, 60),

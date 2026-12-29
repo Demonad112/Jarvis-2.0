@@ -133,6 +133,19 @@
       }
     },
     {
+      "type": "card.press",
+      "payload": {
+        "id": "Привет, o‘zbek",
+        "button": 1
+      }
+    },
+    {
+      "type": "card.close",
+      "payload": {
+        "id": "Привет, o‘zbek"
+      }
+    },
+    {
       "type": "setup.open",
       "payload": {
         "language": "Привет, o‘zbek"
@@ -671,6 +684,27 @@
       "payload": {
         "ok": true,
         "text": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "cards",
+      "payload": {
+        "language": "Привет, o‘zbek",
+        "card": [
+          {
+            "id": "Привет, o‘zbek",
+            "title": "Привет, o‘zbek",
+            "lines": [
+              "Привет, o‘zbek"
+            ],
+            "buttons": [
+              "Привет, o‘zbek"
+            ],
+            "reason": "Привет, o‘zbek",
+            "urgent": true
+          }
+        ],
+        "count": 1
       }
     },
     {

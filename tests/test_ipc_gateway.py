@@ -221,6 +221,8 @@ def test_the_list_of_commands_is_closed():
         "records.act",  # only a button that the list has at that moment
         "files.give",  # the person chose them; read only when asked
         "copied.work",  # five fixed tasks for a model without tools
+        "card.press",  # only a button of the card on the screen, by number
+        "card.close",
     }
 
 

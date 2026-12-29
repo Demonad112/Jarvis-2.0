@@ -21,13 +21,14 @@ from typing import Any, Literal, get_args
 
 from jarvis_core.setting import Refused, _t
 
-Page = Literal["chats", "tasks", "reminders", "activity", "meter"]
+Page = Literal["chats", "tasks", "items", "reminders", "activity", "meter"]
 Mark = Literal["none", "running", "waiting", "done", "warning", "failed"]
 PAGES: tuple[Page, ...] = get_args(Page)
 # How often an open page is looked at again, in seconds.
 _AGAIN: dict[Page, float] = {
     "chats": 5.0,
     "tasks": 1.5,
+    "items": 15.0,
     "reminders": 15.0,
     "activity": 1.0,
     "meter": 15.0,
@@ -348,6 +349,38 @@ class Records:
         )
         return tuple(found[:_MOST]), (add,)
 
+    def _items_list(self) -> tuple[tuple[Record, ...], tuple[Button, ...]]:
+        from core import open_items
+
+        found, now = [], datetime.now()
+        for item in open_items.listing():
+            late = open_items.is_overdue(item, now)
+            due = item.get("due", "").replace("T", " ")
+            buttons = (
+                Button("done", _t("Done")),
+                Button("snooze", _t("Snooze 1 hour")),
+                Button(
+                    "move",
+                    _t("Move"),
+                    when=_t("18:30, 25.12 18:30 or +10 for ten minutes from now"),
+                ),
+                Button("drop", _t("Drop"), _t("Drop this open item?")),
+            )
+            found.append(
+                Record(
+                    item["id"],
+                    _short(item["text"]),
+                    _joined(
+                        _t("Overdue") if late else "",
+                        _t("Due: {when}", when=due) if due else "",
+                        item.get("person", ""),
+                    ),
+                    "warning" if late else "waiting",
+                    buttons,
+                )
+            )
+        return tuple(found[:_MOST]), ()
+
     def _activity_list(self) -> tuple[tuple[Record, ...], tuple[Button, ...]]:
         from core import undo
 
@@ -559,6 +592,40 @@ class Records:
         if not ok:
             print(f"[Reminders] {told}")
             raise Refused(_t("The reminder is still there: the system kept it."))
+        from core import open_items
+
+        for item in open_items.listing():
+            if item.get("alarm") == id:
+                open_items.change(item["id"], state="dropped")
+        return ""
+
+    def _items_one_done(self, id: str) -> str:
+        from actions.open_items import close
+
+        if not close(id, "done"):
+            raise Refused(_gone())
+        return ""
+
+    def _items_one_drop(self, id: str) -> str:
+        from actions.open_items import close
+
+        if not close(id, "dropped"):
+            raise Refused(_gone())
+        return ""
+
+    def _items_one_snooze(self, id: str) -> str:
+        from actions.open_items import snooze
+
+        if not snooze(id):
+            raise Refused(_gone())
+        return ""
+
+    def _items_one_move(self, id: str, when: str) -> str:
+        from actions.open_items import move
+
+        due = parse_when(when)
+        if not move(id, f"{due:%Y-%m-%dT%H:%M}"):
+            raise Refused(_gone())
         return ""
 
     def _activity_one_undo(self, _id: str) -> str:

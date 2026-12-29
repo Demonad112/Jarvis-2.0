@@ -253,6 +253,8 @@ pub enum RecordPage {
     Chats,
     #[serde(rename = "tasks")]
     Tasks,
+    #[serde(rename = "items")]
+    Items,
     #[serde(rename = "reminders")]
     Reminders,
     #[serde(rename = "activity")]
@@ -657,6 +659,17 @@ pub enum Command {
         paths: Vec<String>,
         text: String,
     },
+    /// A button of the card on the screen.
+    #[serde(rename = "card.press")]
+    PressCard {
+        id: String,
+        button: i64,
+    },
+    /// The person closed the card without using it.
+    #[serde(rename = "card.close")]
+    CloseCard {
+        id: String,
+    },
     /// Ask for the first start, in this language. The answer is `setup.shown`.
     #[serde(rename = "setup.open")]
     OpenSetup {
@@ -914,6 +927,13 @@ pub enum Event {
     SetupKept {
         ok: bool,
         text: String,
+    },
+    /// The card to show, none to close it, and how many wait.
+    #[serde(rename = "cards")]
+    CardsShown {
+        language: String,
+        card: Vec<CardInfo>,
+        count: i64,
     },
     #[serde(rename = "closing")]
     Closing {
