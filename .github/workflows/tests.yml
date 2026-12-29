@@ -16,6 +16,8 @@ on:
       - main
       - v2
       - integration/mark-lix-features
+      # Collects the assistant plan (docs/plans) for one release.
+      - claude/awesome-mendel-pkt2mw
   workflow_dispatch:
 
 # New commits supersede stale test runs for the same branch.
