@@ -1703,6 +1703,26 @@
     "Hide secrets": "Maxfiy ma’lumotlarni yashirish",
     "Hide secrets from the AI model": "Maxfiy ma’lumotlarni AI modelidan yashirish",
     "Keys, passwords, card numbers and login codes in results of tools are replaced before the model gets them. JARVIS then cannot read them to you.": "Vositalar natijalaridagi kalitlar, parollar, karta raqamlari va kirish kodlari modelga berilishidan oldin almashtiriladi. Shunda JARVIS ularni sizga o‘qib bera olmaydi.",
-    "Replace keys, passwords, card numbers and login codes in results of tools.": "Vositalar natijalaridagi kalitlar, parollar, karta raqamlari va kirish kodlarini almashtirish."
+    "Replace keys, passwords, card numbers and login codes in results of tools.": "Vositalar natijalaridagi kalitlar, parollar, karta raqamlari va kirish kodlarini almashtirish.",
+    "Bottom panel": "Pastki panel",
+    "HUD centrepiece": "HUD markaziy elementi",
+    "HUD state preview": "HUD holatini ko‘rib chiqish",
+    "Left panel": "Chap panel",
+    "Live (reset)": "Jonli rejim (tiklash)",
+    "More panels & tools": "Yana panellar va vositalar",
+    "Open Settings Center": "Sozlamalar markazini ochish",
+    "Preview HUD states and panels without interrupting live voice sessions.": "Ovozli sessiyani uzmasdan HUD holatlari va panellarini ko‘rib chiqing.",
+    "Quick panels": "Tezkor panellar",
+    "Right panel": "O‘ng panel",
+    "Showcase & Demo": "Namoyish va demo",
+    "Listening": "Tinglayapman",
+    "Speaking": "Gapiryapman",
+    "Muted": "Ovoz o‘chirilgan",
+    "Orbital": "Orbita",
+    "Reactor Core": "Reaktor yadrosi",
+    "Helix Core": "Helix yadrosi",
+    "Orbital (Classic)": "Orbital (klassik)",
+    "Choose the visual style for the JARVIS centrepiece orb.": "JARVIS markaziy sferasining vizual uslubini tanlang.",
+    "Style": "Uslub"
   }
 }

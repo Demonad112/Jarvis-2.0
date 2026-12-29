@@ -802,18 +802,18 @@ def save_push_to_talk_enabled(enabled: bool) -> None:
     _save_flag("push_to_talk_enabled", enabled)
 
 
-HUD_STYLES = ("core", "orbital")
+HUD_STYLES = ("helix", "orbital", "core")
 
 
 def get_hud_style() -> str:
     """Which non-face centrepiece the HUD draws."""
-    v = str(load_api_keys().get("hud_style", "core")).strip().lower()
-    return v if v in HUD_STYLES else "core"
+    v = str(load_api_keys().get("hud_style", "helix")).strip().lower()
+    return v if v in HUD_STYLES else "helix"
 
 
 def save_hud_style(style: str) -> None:
     s = str(style or "").strip().lower()
-    _save_flag("hud_style", s if s in HUD_STYLES else "core")
+    _save_flag("hud_style", s if s in HUD_STYLES else "helix")
 
 
 # ── Live-session tuning ──────────────────────────────────────────────────────

@@ -104,7 +104,7 @@ class AssistantIdentityPage(QWidget):
             translator=self._tr,
         )
         self.personality_combo = QComboBox()
-        self.personality_combo.setObjectName("identity_personality")
+        self.personality_combo.setObjectName("assistant_personality")
         self.personality_combo.setAccessibleName("Assistant personality")
         for label, value in (
             ("Professional", "professional"),
@@ -126,7 +126,7 @@ class AssistantIdentityPage(QWidget):
         )
 
         self.response_style_combo = QComboBox()
-        self.response_style_combo.setObjectName("identity_response_style")
+        self.response_style_combo.setObjectName("assistant_response_style")
         self.response_style_combo.setAccessibleName("Response detail")
         for label, value in (
             ("Concise", "concise"),
@@ -147,7 +147,7 @@ class AssistantIdentityPage(QWidget):
         )
 
         self.custom_instructions = QPlainTextEdit()
-        self.custom_instructions.setObjectName("identity_custom_instructions")
+        self.custom_instructions.setObjectName("assistant_custom_instructions")
         self.custom_instructions.setAccessibleName("Custom assistant instructions")
         self.custom_instructions.setPlaceholderText(
             self._tr(

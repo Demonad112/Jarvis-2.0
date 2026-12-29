@@ -97,6 +97,8 @@ def main() -> int:
     for column, (state, level, muted) in enumerate(STATES):
         random.seed(7)  # the same points every time, so variants compare
         hud = HudCanvas("")
+        if args.variant:
+            hud.hud_style = "orbital"
         hud._tmr.stop()
         hud._low_resource_visuals = args.low
         hud.resize(HUD, HUD)

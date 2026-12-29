@@ -1703,6 +1703,26 @@
     "Hide secrets": "Скрывать секреты",
     "Hide secrets from the AI model": "Скрывать секреты от модели ИИ",
     "Keys, passwords, card numbers and login codes in results of tools are replaced before the model gets them. JARVIS then cannot read them to you.": "Ключи, пароли, номера карт и коды входа в результатах инструментов заменяются до передачи модели. Прочитать их вам JARVIS тогда не сможет.",
-    "Replace keys, passwords, card numbers and login codes in results of tools.": "Заменять ключи, пароли, номера карт и коды входа в результатах инструментов."
+    "Replace keys, passwords, card numbers and login codes in results of tools.": "Заменять ключи, пароли, номера карт и коды входа в результатах инструментов.",
+    "Bottom panel": "Нижняя панель",
+    "HUD centrepiece": "Центральный элемент HUD",
+    "HUD state preview": "Предпросмотр состояния HUD",
+    "Left panel": "Левая панель",
+    "Live (reset)": "Живой режим (сброс)",
+    "More panels & tools": "Ещё панели и инструменты",
+    "Open Settings Center": "Открыть центр настроек",
+    "Preview HUD states and panels without interrupting live voice sessions.": "Предпросмотр состояний HUD и панелей без прерывания голосовой сессии.",
+    "Quick panels": "Быстрые панели",
+    "Right panel": "Правая панель",
+    "Showcase & Demo": "Демо и показ",
+    "Listening": "Слушаю",
+    "Speaking": "Говорю",
+    "Muted": "Без звука",
+    "Orbital": "Орбита",
+    "Reactor Core": "Ядро реактора",
+    "Helix Core": "Ядро Helix",
+    "Orbital (Classic)": "Орбита (классика)",
+    "Choose the visual style for the JARVIS centrepiece orb.": "Выберите визуальный стиль центральной сферы JARVIS.",
+    "Style": "Стиль"
   }
 }
