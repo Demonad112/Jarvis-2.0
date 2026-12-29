@@ -302,7 +302,7 @@ Changes ADR-023, at the user's wish: the free drawings looked bad and cut their 
 Changes ADR-022, which left these boards as they were until the Rust window draws them.
 **Decision.** The window stays a Qt window, because the video player and the boards need one, but it has its own frame: name, pin, full screen, close, edges to pull, round corners on Windows 11. `gui/stage_look.py` takes theme, accent and size from the same setting as the other windows; a test compares its colours with `look.rs`. Boards that build on `Board` (computer, weather, battery, disk, network, electricity) wear that look there: flat surface, one accent, no grid and glow. In the old window they stay as they were.
 **Video.** Buttons with pictures, ten seconds back and on, keys: space, arrows, M, F11, Escape.
-**Limits.** No glass, since a video cannot be painted on it. The globe, the building guide and the Holo Desk draw everything themselves and keep their own look. The texts on the boards are still English.
+**Limits.** No glass, since a video cannot be painted on it. The globe, the building guide and the Holo Desk draw everything themselves and keep their own look. The texts on the network and electricity boards are still English; since 2.3 the computer, weather, battery and disk boards speak the person's language, follow the page of rules in `design/LOOK.md`, and stand still in low-resource mode.
 
 ## ADR-038: The orb is a drop of glass, and windows come out of it. Accepted
 

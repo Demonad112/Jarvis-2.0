@@ -420,7 +420,8 @@ fn everywhere(ways: Vec<Way>, names: &[String], checks: &[Check]) -> BTreeSet<St
     })
 }
 
-/// In dark at 100 % and in light at 150 %, so that both are looked at.
+/// In dark at 100 % and in light at 150 %, so that both are looked at. In
+/// low-resource mode, where the same texts stand still.
 #[test]
 fn no_text_is_cut_off_and_every_one_can_be_read() {
     let ways = LANGUAGES.into_iter().flat_map(|language| {
@@ -428,7 +429,7 @@ fn no_text_is_cut_off_and_every_one_can_be_read() {
             language,
             theme,
             accent: Accent::Cyan,
-            low: scale == 100,
+            low: true,
             scale,
         })
     });
@@ -468,5 +469,40 @@ fn every_accent_can_be_read() {
         "tour 0",
     ];
     let found = everywhere(ways.collect(), &names.map(String::from), &[pale]);
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+/// Sizes of text and corners come from `look.rs`, so that one number changes
+/// every window. A size that is worked out from a drawing may stand there.
+#[test]
+fn sizes_and_corners_are_the_agreed_ones() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut found = Vec::new();
+    for file in std::fs::read_dir(folder).unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_none_or(|kind| kind != "rs") {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).unwrap();
+        for (number, line) in source.lines().enumerate() {
+            let own = ["text_size(", "rounded(", "text_size = ", "radius = "]
+                .iter()
+                .filter_map(|call| line.split_once(call))
+                .filter_map(|(_, rest)| rest.split_once('('))
+                .any(|(unit, size)| {
+                    matches!(unit, "dp" | "px")
+                        && size.starts_with(|one: char| one.is_ascii_digit())
+                        && !size.contains('*')
+                });
+            if own {
+                found.push(format!(
+                    "{}:{}: {}",
+                    path.display(),
+                    number + 1,
+                    line.trim()
+                ));
+            }
+        }
+    }
     assert!(found.is_empty(), "{found:#?}");
 }

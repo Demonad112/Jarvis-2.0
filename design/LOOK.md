@@ -1,13 +1,53 @@
-# How JARVIS's look is built
+# How JARVIS looks
 
-Read this before changing the look. It covers the **Qt window**, the one `jarvis` opens from source.
+One style: the drop of glass and the windows around it. The rules are on this page; every window follows them, and tests measure it. The second half is about the previous (Qt) window, which keeps its own look.
+
+See it: [every window on one sheet](../docs/plans/run/pictures/look-sheet.jpg), and [what changed, before and now](../docs/plans/run/pictures/look-changes.jpg).
+
+# The rules
+
+**In one sentence:** a calm surface, one accent colour, few sizes, and nothing that moves without a reason.
+
+| | Rule | Why |
+|---|---|---|
+| **Text sizes** | 12 signs and sources, 13 explanations, 14 the drop and its cards, 15 windows to read or work in, 18 heading of a part, 22 heading of a window. Nothing smaller than 12. | Six sizes show what matters first; a seventh only adds noise. |
+| **Room** | 4 between lines that belong together, 8 between buttons, 12 between parts, 16 to the edge. | What belongs together stands together. |
+| **Corners** | The window: the person's choice (round, soft, square). Inside: 12 a box, 8 a button or field, 6 in something round. | The inner corner is always tighter than the outer one. |
+| **Colours** | Surface, ink, a softer ink, one accent. Amber is a warning, red a danger, and only that. Text has a contrast of 4.5 : 1 or more, on every surface. | A colour that always means the same is understood without reading. |
+| **Buttons** | One main button, in the accent colour, first. A single button is not coloured. What cannot be undone is red on pale red. They go into a second line, never out of the window. | One look tells what happens next. |
+| **Words** | Sentence case, no capitals. In English, Russian and Uzbek. A long text goes on in the next line. Only what the person wrote may be shortened with "…", on a button or in a list. | Capitals are slower to read, and Russian and Uzbek need more room than English. |
+| **Motion** | Only the drop moves by itself; other things move when they come, go or are touched. No glow, no blinking. | Movement takes the eye away from the work. |
+| **Low-resource mode** | Solid windows, nothing moves, a sign on the drop tells the state. A board is drawn once a second. | It is for a small computer. It must look finished as a still picture. |
+
+The numbers are points at 100 %; the size in the settings multiplies them.
+
+## Where they are kept
+
+| What | Place |
+|---|---|
+| Sizes, corners, room, colours | `desktop/crates/app/src/look.rs`: `text`, `round`, `space`, `Colors` |
+| Buttons, cards | `desktop/crates/app/src/style.rs`, and `actions()` in `assistant.rs` |
+| The window for videos and boards | `gui/stage_look.py`; a test compares its colours with `look.rs` |
+| Boards: computer, weather, battery, disk | `plugins/_live_panels_core.py`. They are drawn on 1600 by 1000 and made smaller, so 12, 14, 18 and 22 are 19, 22, 28 and 34 there (`SIZES`). |
+
+The globe, the building guide and the Holo Desk draw everything themselves and stay as they are. The network and electricity boards wear the colours, but not yet the words and sizes.
+
+## Tests, and how to draw the sheet again
+
+- `cargo test tests::look` (in `desktop`): every letter of 46 windows, dark, light and high contrast, three languages, 100 and 150 %: none cut off, contrast 4.5 or more, only the sizes above. It reads what is really drawn and needs no graphics driver.
+- `pytest tests/test_board_look.py`: the same for the four boards, and that they stand still in low-resource mode.
+- The sheet: the commands are at the top of `design/look_sheet.py`.
+
+# The previous window (Qt)
+
+Read this before changing the look of the window that `jarvis` opens from source.
 
 ## Two windows, two looks
 
-| | Qt window (this guide) | New window (Rust) |
+| | Qt window (this part) | New window (Rust) |
 |---|---|---|
 | Opens with | `jarvis` from this checkout | the 2.0.2 installer |
-| Look | wireframe orb, dark HUD panels | small drop of glass, floating windows |
+| Look | wireframe orb, dark HUD panels | small drop of glass, floating windows: the rules above |
 | Changed by | Python in `gui/` | its Settings, or Rust in `desktop/crates/app/src/` (`look.rs`, `style.rs`, `glass.rs`, `orb.rs`) |
 | Needs | Python only | Rust and a long build |
 

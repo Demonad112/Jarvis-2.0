@@ -427,7 +427,7 @@ fn strokes(look: Look) -> &'static [Stroke] {
 /// Shapes, not colours.
 fn sign(canvas: &mut Canvas, look: Look) {
     let side = canvas.width as f32;
-    let (middle, radius) = (side * 0.8, side * 0.17);
+    let (middle, radius) = (side * 0.82, side * 0.16);
     let from = (middle - radius - 1.0).max(0.0) as usize;
     let to = ((middle + radius + 1.0) as usize).min(canvas.width);
     for row in from..to {
@@ -702,6 +702,32 @@ mod tests {
         orb.hear(0.8);
         orb.advance(0.0, true);
         assert!(!orb.moves());
+    }
+
+    #[test]
+    fn the_sign_leaves_the_eyes_alone() {
+        let accent = gpui_kit::hsla(0.52, 0.8, 0.58, 1.0);
+        for look in EVERY {
+            let [plain, marked] = [false, true].map(|on| {
+                let mut orb = Orb::new();
+                orb.mark(on);
+                orb.show(look);
+                orb.advance(0.0, true);
+                orb.paint(144, accent)
+            });
+            // The eyes are the only white thing near the middle.
+            let white = |x, y| plain.seen(x, y).iter().all(|&part| part > 200);
+            let middle = (0..144).flat_map(|y| (0..144).map(move |x| (x, y)));
+            let eyes = middle.filter(|&(x, y)| (40..104).contains(&x) && (50..104).contains(&y));
+            let eyes: Vec<_> = eyes.filter(|&(x, y)| white(x, y)).collect();
+            assert!(eyes.len() > 40, "{look:?}: {}", eyes.len());
+            for (x, y) in eyes {
+                // Nor do they touch: there is a gap of three points.
+                for (x, y) in [(x, y), (x + 3, y), (x, y + 3), (x + 2, y + 2)] {
+                    assert_eq!(plain.seen(x, y), marked.seen(x, y), "{look:?} {x} {y}");
+                }
+            }
+        }
     }
 
     /// `ORB_PICTURES=folder cargo test still_pictures` keeps them to look at.

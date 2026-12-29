@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 use gpui_kit::platform::current_platform;
-use gpui_kit::{AnyWindowHandle, HeadlessAppContext, PlatformHeadlessRenderer};
+use gpui_kit::{AnyWindowHandle, HeadlessAppContext, PlatformHeadlessRenderer, PlatformTextSystem};
 
 use super::*;
 
@@ -95,7 +95,11 @@ pub fn told(language: &str) -> &'static Told {
 pub type Draws = fn() -> gpui_kit::Result<Option<Box<dyn PlatformHeadlessRenderer>>>;
 
 fn context(draws: Draws) -> HeadlessAppContext {
-    let text = current_platform(true).text_system();
+    thread_local! {
+        /// Finding the fonts of the system takes longer than a window.
+        static TEXT: Arc<dyn PlatformTextSystem> = current_platform(true).text_system();
+    }
+    let text = TEXT.with(Arc::clone);
     HeadlessAppContext::with_platform(text, Arc::new(crate::Icons), draws)
 }
 

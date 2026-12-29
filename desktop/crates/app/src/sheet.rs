@@ -298,13 +298,14 @@ fn named(label: String, note: Option<Div>, value: String) -> Div {
     let middle = match note {
         Some(note) => vec![
             label.max_w(dp(190.0)).flex_shrink_0(),
-            div().flex_1().min_w_0().child(note),
+            // Its letters are smaller; this brings the first lines together.
+            div().flex_1().min_w_0().pt(dp(1.0)).child(note),
         ],
         None => vec![label.flex_1()],
     };
     div()
         .flex()
-        .items_baseline()
+        .items_start()
         .gap_2()
         .children(middle)
         .child(div().flex_shrink_0().child(value))
