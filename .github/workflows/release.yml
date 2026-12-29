@@ -5,6 +5,7 @@ run-name: Release / ${{ github.ref_name }} / ${{ github.event_name }}
 # installer with the window and the core; publication only when both succeeded.
 # macOS is tested too, but does not hold up a program for Windows.
 # Installed copies find it by themselves.
+# It can also be started by hand from the Actions tab.
 on:
   push:
     branches: [main]
