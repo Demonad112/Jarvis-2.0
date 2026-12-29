@@ -96,7 +96,16 @@ class Answer:
 class Permit:
     """One run of one tool with exactly these arguments. Made by the gateway."""
 
-    __slots__ = ("active", "args", "caller", "claimed", "digest", "gateway", "tool")
+    __slots__ = (
+        "active",
+        "approved",
+        "args",
+        "caller",
+        "claimed",
+        "digest",
+        "gateway",
+        "tool",
+    )
 
     def __init__(self, gateway: ToolGateway, tool: Tool, args: dict, caller: Caller):
         self.gateway, self.tool, self.args, self.caller = gateway, tool, args, caller
