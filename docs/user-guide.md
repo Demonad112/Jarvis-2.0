@@ -78,7 +78,7 @@ They are silent and appear beside the drop in the new window. No model is needed
 | **A meeting** | Ten minutes before | Who, about what, the last mail with them, what is open with them. It goes when the meeting is moved or cancelled |
 | **Evening** | At 18:00 | What was done, then one open item after the other: move it to tomorrow, be reminded at 9, or drop it |
 
-After the evening card JARVIS may offer up to two facts to remember. For that, what you said today goes to the model once; nothing is kept unless you press **Remember**.
+After the evening card JARVIS may offer up to two facts to remember. For that, what you said today goes to the model once, without lines that held a key or a password; nothing is kept unless you press **Remember**.
 
 Everything has its switch under **Settings → General**. The news comes only when you choose **Plan and news** or say "add the news to my morning brief". For appointments and mail, connect [Google](google.md). In the previous window the plan opens as a text, and there are no cards for meetings or the evening.
 

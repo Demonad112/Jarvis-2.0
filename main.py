@@ -1395,6 +1395,8 @@ class JarvisLive:
         if not user_text.startswith("["):  # not a message that JARVIS wrote itself
             about_project = projects.for_request()  # before this request is noted
             stopped_at.note(topic=user_text, project=projects.name())
+            if typed:
+                self._note_said(user_text)
         lessons.question()
         self._wrote = time.monotonic()
         at_desk = confirm_gate.current_session() == confirm_gate.DESKTOP
@@ -3184,6 +3186,7 @@ class JarvisLive:
                                     f"You: {full_in}", self._turn_chat_id
                                 )
                                 self._session_log.append(f"User: {full_in}")
+                                self._note_said(full_in)
                                 stopped_at.note(topic=full_in, project=projects.name())
                                 if self._dashboard:
                                     asyncio.create_task(
@@ -3606,14 +3609,21 @@ class JarvisLive:
             self.ui.write_chat_log(f"You: {text}", self._live.chat_id)
             self._on_text_command(text)
 
+    _said: tuple[tuple[str, str], ...] = ()  # the day and the person's words
+
+    def _note_said(self, text: str) -> None:
+        self._said = (*self._said[-199:], (f"{datetime.now():%Y-%m-%d}", text))
+
     def _said_today(self) -> list[str]:
-        """The person's own words, without what JARVIS or anything it read said."""
+        """The person's own words, without what JARVIS or anything it read said.
+        Not from the session log: that also holds a chat of another day."""
         from memory import conversations
 
-        if conversations.enabled():
-            return conversations.said_on(datetime.now().date())
-        mine = "User: "
-        return [line[len(mine) :] for line in self._session_log if line.startswith(mine)]
+        today = datetime.now()
+        # Only what was spoken is kept there, but also from before a restart.
+        kept = conversations.said_on(today.date()) if conversations.enabled() else []
+        said = [text for day, text in self._said if day == f"{today:%Y-%m-%d}"]
+        return list(dict.fromkeys([*kept, *said]))
 
     def _tasks_done_on(self, day) -> list[str]:
         runtime = getattr(self, "_task_runtime", None)

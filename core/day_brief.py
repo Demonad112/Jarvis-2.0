@@ -349,9 +349,14 @@ class Day:
     def _offer_facts(self, now: datetime) -> None:
         """At most two, each on a card of its own. Nothing is kept unless the
         person presses the button, which goes through the gate."""
-        from core import day_meter, gemini
+        from core import day_meter, gemini, secret_filter
 
-        said = [" ".join(line.split())[:500] for line in self._said()][-60:]
+        # Hidden whatever the switch says, because nobody asked for this request.
+        # A line that held a secret is left out: no fact may be made from it.
+        said = [secret_filter.hide(line) for line in self._said()]
+        marks = (secret_filter.MARKER, "[REDACTED]")  # the second in what is kept
+        said = [line for line in said if not any(mark in line for mark in marks)]
+        said = [" ".join(line.split())[:500] for line in said][-60:]
         if len(said) < 3 or day_meter.over_limit():
             return
         found = gemini.as_json(

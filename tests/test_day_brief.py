@@ -931,12 +931,80 @@ def test_a_button_asks_in_the_persons_name(core, monkeypatch):  # noqa: F811
     assert asked == ["Let us start"]
 
 
-def test_only_the_persons_words_are_looked_at_in_the_evening(core, monkeypatch):  # noqa: F811
+KEY = "AIza" + "Sy0123456789abcdefghijklmnopqrstuvw"
+
+
+def test_a_key_that_was_typed_never_reaches_the_model(core, monkeypatch):  # noqa: F811
+    """From the input line to the request, also with the filter switched off."""
     from memory import conversations
 
-    core._session_log = ["User: mine", "JARVIS: his", "User: also mine"]
     monkeypatch.setattr(conversations, "enabled", lambda: False)
-    assert core._said_today() == ["mine", "also mine"]
+    monkeypatch.setattr(config_manager, "get_hide_secrets_enabled", lambda: False)
+    asked = []
+    monkeypatch.setattr(gemini, "as_json", lambda text, **k: asked.append(text) or [])
+    for text in (
+        "I work with Ana",
+        f"my key is {KEY} for the lamp",
+        "x" * 480 + f" {KEY}",  # not cut in the middle, where no pattern fits
+        "the password: hunter2222 of the router",
+        "she likes short mails",
+        "[TASK REPORT] not the person",
+        "the review is on Mondays",
+    ):
+        core._on_text_command(text)
+    core._on_text_command("a report of the window", typed=False)
+    core.day._offer_facts(datetime.now())
+    (sent,) = asked
+    for words in ("I work with Ana", "she likes short mails", "on Mondays"):
+        assert words in sent
+    for words in (KEY[:12], "lamp", "hunter2222", "router", "hidden by", "report"):
+        assert words not in sent.lower() and words not in sent
+
+
+def test_what_was_kept_with_a_gap_is_left_out(desk, monkeypatch):
+    asked = []
+    monkeypatch.setattr(gemini, "as_json", lambda text, **k: asked.append(text) or [])
+    desk.said = ["one", "two", "three", "the lamp has [REDACTED]"]
+    desk.day._offer_facts(desk.at)
+    assert "three" in asked[0] and "lamp" not in asked[0]
+
+
+def test_the_words_of_an_older_chat_are_not_todays(core, monkeypatch):  # noqa: F811
+    from memory import conversations
+
+    monkeypatch.setattr(conversations, "enabled", lambda: False)
+    old = [{"role": "user", "text": f"old words {n}"} for n in range(4)]
+    monkeypatch.setattr(core.ui, "get_chat_context", lambda *a, **k: old, raising=False)
+    core._restore_chat_session_log("chat-1")
+    assert any("old words" in line for line in core._session_log)
+    assert core._said_today() == []
+    monkeypatch.setattr(gemini, "as_json", lambda *a, **k: pytest.fail("asked"))
+    core.day._offer_facts(datetime.now())
+
+    core._on_text_command("words of today")
+    core._said = (("2020-01-01", "long ago"), *core._said)
+    assert core._said_today() == ["words of today"]
+    # With recall on, what was spoken before a restart comes from there.
+    monkeypatch.setattr(conversations, "enabled", lambda: True)
+    monkeypatch.setattr(
+        conversations, "said_on", lambda _day: ["spoken early", "words of today"]
+    )
+    assert core._said_today() == ["spoken early", "words of today"]
+
+
+def test_spoken_words_count_as_said_today(world, core, monkeypatch):  # noqa: F811
+    from tests.test_tool_lanes import Model, message
+
+    monkeypatch.setattr(base, "Session", Model)
+    monkeypatch.setattr(Model, "batches", [])
+    run(
+        core,
+        lambda: bool(core._said),
+        act=lambda: world.sessions[0].say(
+            message(said="call Ana later", out="an answer of his", complete=True)
+        ),
+    )
+    assert core._said_today() == ["call Ana later"]
 
 
 def test_what_was_said_on_a_day(monkeypatch, tmp_path):
