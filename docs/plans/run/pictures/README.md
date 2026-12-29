@@ -12,3 +12,10 @@ Draw them again, on Linux or macOS with a graphics driver (on Linux `mesa-vulkan
 cd desktop
 STATE_PICTURES="$PWD/../docs/plans/run/pictures" cargo test --locked -p jarvis-desktop pictures_of_every_state -- --ignored
 ```
+
+# The sheet of the look (2.3)
+
+- [Every window](look-sheet.jpg): the drop, cards, panels, boards, settings, setup and tour, each dark, light and low-resource, in English, Russian and Uzbek.
+- [What changed](look-changes.jpg): before and now, with the reason.
+
+Drawn the same way, with made-up data; the commands are at the top of `design/look_sheet.py`. The rules are in `design/LOOK.md`.

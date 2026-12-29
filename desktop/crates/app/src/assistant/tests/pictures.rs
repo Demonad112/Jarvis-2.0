@@ -7,6 +7,7 @@ use gpui_kit::platform::{current_headless_renderer, current_platform};
 use gpui_kit::{AnyWindowHandle, HeadlessAppContext, RenderImage};
 use image::{Frame, RgbaImage};
 
+use super::windows::{self, LANGUAGES, Way, paper};
 use super::*;
 
 /// More pixels than on an ordinary screen, so that details can be seen.
@@ -28,16 +29,6 @@ const STATES: [&str; 9] = [
 fn context() -> HeadlessAppContext {
     let text = current_platform(true).text_system();
     HeadlessAppContext::with_platform(text, Arc::new(crate::Icons), current_headless_renderer)
-}
-
-/// What lies behind the windows: nothing shines through in a picture.
-fn paper(theme: Theme) -> Hsla {
-    let color = if theme == Theme::Dark {
-        0x3a3f47
-    } else {
-        0xc9ced6
-    };
-    gpui_kit::rgb(color).into()
 }
 
 fn photograph(cx: &mut HeadlessAppContext, window: AnyWindowHandle) -> RgbaImage {
@@ -220,4 +211,46 @@ fn pictures_of_every_state() {
         let file = Path::new(&folder).join(format!("states-{name}.png"));
         sheet(theme).save(file).unwrap();
     }
+}
+
+/// One file for each window, look and language; `design/look_sheet.py` puts
+/// them on the sheet. `WINDOW_PICTURES=folder cargo test pictures_of_every_window
+/// -- --ignored`. `WINDOW_NAMES=card` draws only those that begin so.
+#[test]
+#[ignore = "pictures to look at; they need a graphics driver"]
+fn pictures_of_every_window() {
+    let Some(folder) = std::env::var_os("WINDOW_PICTURES") else {
+        return;
+    };
+    let looks = [
+        ("dark", Theme::Dark, false),
+        ("light", Theme::Light, false),
+        ("low", Theme::Dark, true),
+    ];
+    std::thread::scope(|all| {
+        for (look, theme, low) in looks {
+            for language in LANGUAGES {
+                let folder = Path::new(&folder).join(format!("{look}-{language}"));
+                std::fs::create_dir_all(&folder).unwrap();
+                all.spawn(move || {
+                    let way = Way {
+                        language,
+                        theme,
+                        accent: Accent::Cyan,
+                        low,
+                        scale: 100,
+                    };
+                    let only = std::env::var("WINDOW_NAMES").unwrap_or_default();
+                    for name in windows::all() {
+                        if !name.starts_with(&only) {
+                            continue;
+                        }
+                        let mut shown = windows::open(&name, way, current_headless_renderer);
+                        let picture = shown.cx.capture_screenshot(shown.window).unwrap();
+                        picture.save(folder.join(format!("{name}.png"))).unwrap();
+                    }
+                });
+            }
+        }
+    });
 }

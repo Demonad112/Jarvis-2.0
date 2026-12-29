@@ -17,7 +17,7 @@ use crate::assistant::{Escape, LONGEST_MESSAGE};
 use crate::desk::Desk;
 use crate::drawing;
 use crate::link::Link;
-use crate::look::{Colors, dp};
+use crate::look::{Colors, dp, round, text};
 use crate::platform::Hold;
 use crate::style::{
     MoveWindow, Placed, Placement, SharedPlaces, card, edges, follow_theme, margin, pin, screen,
@@ -288,7 +288,7 @@ impl Lesson {
                         div()
                             .id("status")
                             .role(Role::Status)
-                            .text_size(dp(13.0))
+                            .text_size(dp(text::NOTE))
                             .text_color(colors.soft)
                             .child(under.join("  ·  ")),
                     ),
@@ -338,7 +338,7 @@ impl Lesson {
             .flex_1()
             .min_w_0()
             .h(sheet.height)
-            .rounded(dp(12.0))
+            .rounded(dp(round::BOX))
             .overflow_scroll()
             .track_scroll(&self.scroll)
             .child(
@@ -388,7 +388,7 @@ impl Lesson {
                 .flex_1()
                 .min_w_0()
                 .h(dp(58.0))
-                .rounded(dp(8.0))
+                .rounded(dp(round::PART))
                 .overflow_hidden()
                 .border(dp(2.0))
                 .border_color(if chosen { colors.live } else { colors.rule })
@@ -422,7 +422,7 @@ impl Lesson {
                         .flex()
                         .flex_col()
                         .gap(dp(12.0))
-                        .text_size(dp(16.0))
+                        .text_size(dp(text::BODY))
                         .children(points),
                 )
                 .child(div().flex().gap(dp(8.0)).children(others)),
@@ -443,7 +443,7 @@ impl Lesson {
             .flex()
             .items_center()
             .gap_1()
-            .text_size(dp(12.0))
+            .text_size(dp(text::SMALL))
             .text_color(colors.soft)
             .child(
                 div()
@@ -462,7 +462,7 @@ impl Lesson {
             self.credit(picture, colors).into_any_element()
         } else if !self.shown.shapes.is_empty() {
             div()
-                .text_size(dp(12.0))
+                .text_size(dp(text::SMALL))
                 .text_color(colors.soft)
                 .child(Word::OwnDrawing.say(self.language))
                 .into_any_element()
@@ -519,7 +519,7 @@ fn painting(
         .child(
             img(PathBuf::from(&picture.path))
                 .size_full()
-                .rounded(dp(10.0))
+                .rounded(dp(round::BOX))
                 .object_fit(ObjectFit::Contain),
         )
         .children(marks)
@@ -546,10 +546,10 @@ fn mark(mark: &Mark, at: Size<Pixels>, colors: &Colors) -> impl IntoElement + us
         })
         .px(dp(8.0))
         .py(dp(2.0))
-        .rounded(dp(7.0))
+        .rounded(dp(round::INNER))
         .bg(colors.live)
         .text_color(colors.surface)
-        .text_size(dp(13.0))
+        .text_size(dp(text::NOTE))
         .font_weight(FontWeight::SEMIBOLD)
         .whitespace_nowrap()
         .child(mark.name.clone());
@@ -559,7 +559,7 @@ fn mark(mark: &Mark, at: Size<Pixels>, colors: &Colors) -> impl IntoElement + us
         .top(top)
         .w(right - left)
         .h(bottom - top)
-        .rounded(dp(8.0))
+        .rounded(dp(round::PART))
         .border(dp(2.5))
         .border_color(colors.live);
     div()
@@ -615,7 +615,7 @@ impl Lesson {
             let right = quiz.iter().zip(&self.answers);
             let right = right.filter(|(one, chosen)| one.right == **chosen as i64);
             let score = format!("{}: {} / {}", say(Word::Score), right.count(), quiz.len());
-            return all.items_center().text_size(dp(24.0)).child(score);
+            return all.items_center().text_size(dp(text::TITLE)).child(score);
         };
         let chosen = self.answers.get(at).copied();
         let options = question.options.iter().enumerate().map(|(place, text)| {
@@ -640,7 +640,7 @@ impl Lesson {
                 .gap(dp(10.0))
                 .px(dp(16.0))
                 .py(dp(11.0))
-                .rounded(dp(12.0))
+                .rounded(dp(round::BOX))
                 .border(dp(1.5))
                 .border_color(color)
                 .when(right || wrong, |row| row.bg(color.opacity(0.12)))
@@ -698,7 +698,7 @@ impl Lesson {
         all.child(div().text_color(colors.soft).child(number))
             .child(
                 div()
-                    .text_size(dp(20.0))
+                    .text_size(dp(text::LEAD))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(question.text.clone()),
             )
@@ -769,7 +769,7 @@ impl Lesson {
                     .ml(dp(10.0))
                     .px(dp(12.0))
                     .py(dp(3.0))
-                    .rounded(dp(12.0))
+                    .rounded(dp(round::BOX))
                     .bg(colors.ink.opacity(0.05))
                     .child(
                         Input::new(&self.input)
@@ -803,7 +803,7 @@ impl Render for Lesson {
             .overflow_y_scroll()
             .child(
                 div()
-                    .text_size(dp(18.0))
+                    .text_size(dp(text::LEAD))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(shown.heading.clone()),
             )
@@ -852,7 +852,7 @@ impl Render for Lesson {
             .flex_col()
             .items_center()
             .pt(margin())
-            .text_size(dp(15.0))
+            .text_size(dp(text::BODY))
             .text_color(colors.ink)
             .on_children_prepainted(move |cards, window, cx| {
                 if let Some(&card) = cards.first() {

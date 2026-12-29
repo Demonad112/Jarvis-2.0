@@ -13,7 +13,7 @@ use jarvis_protocol::{Command, Record, RecordButton, RecordMark, RecordPage, Rec
 use crate::assistant::Escape;
 use crate::desk::Desk;
 use crate::link::Link;
-use crate::look::{self, Colors, dp};
+use crate::look::{self, Colors, dp, round, space, text};
 use crate::platform;
 use crate::prose::prose;
 use crate::settings::{NARROW, SIDE, SINGLE, line, pressed, small};
@@ -420,7 +420,7 @@ impl Book {
                 .role(if danger { Role::Alert } else { Role::Group })
                 .aria_label(label)
                 .p_3()
-                .rounded(dp(10.0))
+                .rounded(dp(round::BOX))
                 .border_1()
                 .border_color(if danger { colors.bad } else { colors.rule })
                 .flex()
@@ -445,19 +445,26 @@ impl Book {
                 .id("told")
                 .role(Role::Status)
                 .aria_label(text.clone())
-                .text_size(dp(13.0))
+                .text_size(dp(text::NOTE))
                 .text_color(if ok { colors.live } else { colors.bad })
                 .child(text),
         )
     }
 
     fn row(&self, record: &Record, colors: &Colors, cx: &mut Context<Self>) -> AnyElement {
+        // More of them would leave the words no room.
+        let beside = record.buttons.len() <= 2;
         let words = div()
             .flex_1()
             .min_w_0()
             .child(div().line_clamp(2).child(record.title.clone()))
             .when(!record.note.is_empty(), |words| {
                 words.child(small(colors, &record.note).line_clamp(2))
+            })
+            .when(!record.opens && !beside, |words| {
+                let buttons = self.buttons(&record.id, &record.buttons, cx);
+                let row = div().flex().flex_wrap().gap(dp(space::THINGS));
+                words.child(row.mt(dp(space::THINGS)).children(buttons))
             });
         let dot = div()
             .mt(dp(7.0))
@@ -480,14 +487,16 @@ impl Book {
                 .aria_label(format!("{}. {}", record.title, record.note))
                 .tab_index(0)
                 .cursor_pointer()
-                .rounded(dp(8.0))
+                .rounded(dp(round::PART))
                 .border_1()
                 .border_color(transparent_black())
                 .focus_visible(move |style| style.border_color(live))
                 .hover(move |style| style.bg(rule))
                 .on_click(cx.listener(move |this, _, _, cx| this.read(Some(id.clone()), cx)))
         } else {
-            row.children(self.buttons(&record.id, &record.buttons, cx))
+            row.when(beside, |row| {
+                row.children(self.buttons(&record.id, &record.buttons, cx))
+            })
         };
         div()
             .border_b_1()
@@ -608,7 +617,7 @@ impl Book {
 
 fn heading(text: String) -> Div {
     div()
-        .text_size(dp(22.0))
+        .text_size(dp(text::TITLE))
         .font_weight(FontWeight::SEMIBOLD)
         .child(text)
 }
@@ -644,7 +653,7 @@ impl Render for Book {
             .flex()
             .bg(colors.card)
             .text_color(colors.ink)
-            .text_size(dp(15.0))
+            .text_size(dp(text::BODY))
             .child(self.side(&colors, width < dp(NARROW), cx))
             .child(
                 div()
