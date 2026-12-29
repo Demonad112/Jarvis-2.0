@@ -22,7 +22,7 @@ A tool this file does not know (a plugin the user installed) is HIGH.
 
 Some shipped tools ask by themselves, with better wording than this file could
 give them: code_helper, gmail_control, printer_control (stop, home),
-whatsapp_call, whatsapp_guard, cloud_agent (delete),
+whatsapp_call, whatsapp_guard,
 connected_apps (execute), window_control, screen_agent (each step), and
 computer_settings for restart, shutdown and Wi-Fi. They run at once here so the
 user is not asked twice; core/confirm applies the same rules to their questions.
@@ -158,7 +158,6 @@ RULES: dict[str, Rule] = {
         detail="JARVIS will add events to your calendar.",
     ),
     "chat_takeover": Rule(risk=Risk.HIGH, default="start"),
-    "cloud_agent": _PLAIN,
     "code_helper": _PLAIN,
     "connected_apps": Rule(
         actions={
@@ -272,7 +271,6 @@ PRESSES: dict[str, tuple[str, ...]] = {
 # a question about them covers it.
 USES: dict[str, dict[str, dict]] = {
     "flight_finder": {"browser_control": {"action": "go_to"}},
-    "cloud_agent": {"reminder": {}},
 }
 # Tools whose answer holds nothing that someone else may have written. After any
 # other tool, what the person allowed for the session asks again (core/trust).

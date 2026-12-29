@@ -1,11 +1,6 @@
 """
 core/weather_met.py — the weather as real numbers: MET Norway's forecast for a
-place found on OpenStreetMap. The same code Torvis uses (its core/cloud.py),
-so plugins written for both (Live panels, the Holo Desk, Planet Watch) get the
-same answers here; core/cloud.py re-exports these names.
-
-Jarvis's own cloud-body weather (core/cloud.weather_today, Open-Meteo) is not
-replaced: the cloud body keeps what it had.
+place found on OpenStreetMap, for the live panels and the Holo Desk.
 """
 
 from __future__ import annotations
@@ -25,17 +20,6 @@ STATE_DIR.mkdir(parents=True, exist_ok=True)
 # else the project's public page.
 IDENT = "Jarvis-assistant"
 _PROJECT_PAGE = "https://github.com/FatihMakes"
-
-
-def user_tz() -> timezone:
-    """The user's time zone, as the cloud body keeps it (core/cloud)."""
-    from core.cloud import user_tz as _tz
-
-    return _tz()
-
-
-def user_now() -> datetime:
-    return datetime.now(user_tz())
 
 
 # ── Weather: MET Norway, places from OpenStreetMap ───────────────────────────
@@ -260,53 +244,6 @@ def _symbol(block: dict | None) -> str:
     for tail in ("_day", "_night", "_polartwilight"):
         code = code.removesuffix(tail)
     return code
-
-
-def weather_today(city: str) -> dict:
-    """Today's weather where the user is, as numbers and codes (no prose)."""
-    place = place_of(city)
-    series = (_forecast(place["lat"], place["lon"]).get("properties") or {}).get(
-        "timeseries"
-    ) or []
-    if not series:
-        raise RuntimeError("the forecast came back empty")
-    tz = user_tz()
-    today = user_now().date()
-
-    def local(row):
-        return datetime.fromisoformat(
-            str(row["time"]).replace("Z", "+00:00")
-        ).astimezone(tz)
-
-    rows = [r for r in series if local(r).date() == today] or series[:24]
-    first = rows[0]["data"]
-    temps, winds, rain = [], [], []
-    for r in rows:
-        d = r.get("data") or {}
-        inst = (d.get("instant") or {}).get("details") or {}
-        if inst.get("air_temperature") is not None:
-            temps.append(float(inst["air_temperature"]))
-        if inst.get("wind_speed") is not None:
-            winds.append(float(inst["wind_speed"]))
-        for span in ("next_1_hours", "next_6_hours"):
-            p = ((d.get(span) or {}).get("details") or {}).get(
-                "probability_of_precipitation"
-            )
-            if p is not None:
-                rain.append(float(p))
-    return {
-        "place": place["name"],
-        "now_c": ((first.get("instant") or {}).get("details") or {}).get(
-            "air_temperature"
-        ),
-        "now": _symbol(first.get("next_1_hours") or first.get("next_6_hours")),
-        "min_c": min(temps) if temps else None,
-        "max_c": max(temps) if temps else None,
-        "rain_chance_pct": round(max(rain)) if rain else None,
-        "wind_max_kmh": round(max(winds) * 3.6) if winds else None,
-        "today": _symbol(first.get("next_12_hours") or first.get("next_6_hours")),
-        "source": WEATHER_CREDIT,
-    }
 
 
 def place_zone(lat: float, lon: float):

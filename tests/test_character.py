@@ -4,7 +4,6 @@ import re
 from pathlib import Path
 
 import main
-from core import cloud
 
 PROMPT = Path(main.PROMPT_PATH).read_text(encoding="utf-8")
 
@@ -20,17 +19,3 @@ def test_the_character_does_not_weaken_a_confirmation():
     assert "needs their confirmation still needs it" in voice
     assert "Do not recite lines from films" in voice
     assert "[UNTRUSTED CONTENT]" in PROMPT and "[CONFIRMATION_PENDING]" in PROMPT
-
-
-def test_the_server_has_the_same_character(monkeypatch):
-    monkeypatch.setattr("memory.config_manager.load_api_keys", dict)
-    monkeypatch.setattr("memory.memory_manager.load_memory", dict)
-    said = cloud.build_system_prompt([])
-    assert "[VOICE]" in said and "cloud body" in said
-    assert "about yourself you say 'I'" in said and "refer to yourself as" not in said
-    assert "animated head" not in said
-
-
-def test_every_file_the_server_gets_by_name_exists():
-    assert "core/promt.txt" in Path(cloud.__file__).read_text(encoding="utf-8")
-    assert (Path(main.BASE_DIR) / "core" / "promt.txt").is_file()

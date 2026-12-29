@@ -216,7 +216,6 @@ Not run: live voice session, a real phone, real UAC prompt, a real screen-agent 
 
 ## Known issues left open
 
-- `core/cloud.py deploy` stops, on purpose for now. Its file list names two files that are not in the repository and omits about fifteen that are needed. Completing the list is not enough (tried 2026-12-29): the server then stops at once, because it needs a routine engine with time zones, `start`, `shutdown`, `firing` and `source`, which `core/routines/engine.py` does not have. Refusing before the upload is better than a server that keeps crashing.
 - `fix_network_access` has no caller, so JARVIS reports a Windows Firewall block but does not repair it.
 - Outside Windows, the key that protects credentials is kept in a readable file, and without a key the credential is stored unprotected (Phase 2, step 6).
 - Approval rules bind the code shipped with JARVIS. A plugin you install runs in the same process and could go around them; isolation is Phase 2 work.
