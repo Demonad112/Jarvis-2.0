@@ -1596,6 +1596,9 @@ mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
 
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    mod pictures;
+
     struct Bench<'a, S> {
         view: Entity<Assistant>,
         tell: async_channel::Sender<Update>,
