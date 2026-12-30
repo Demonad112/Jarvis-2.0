@@ -6,7 +6,7 @@ from PyQt6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation
 from PyQt6.QtGui import QBrush, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import QSizePolicy, QWidget
 
-from gui.themes.tokens import C, qcol
+from gui.themes.tokens import C, contrast, qcol
 from gui.themes.typography import FONT_MONO, FONT_UI
 
 
@@ -119,7 +119,7 @@ class MetricGauge(QWidget):
 
         p.setBrush(Qt.BrushStyle.NoBrush)
         # The remainder track must stay visually separate from the
-        # semantic progress arc, including in the pure white/black presets.
+        # semantic progress arc.
         p.setPen(
             QPen(
                 qcol(C.BORDER_B, 72), 6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap
@@ -182,7 +182,10 @@ class MetricGauge(QWidget):
             value_size -= 1
             value_font.setPointSize(value_size)
         p.setFont(value_font)
-        p.setPen(QPen(bar_col, 1))
+        # In the light theme green and yellow are too pale for figures; the ring
+        # still shows them.
+        readable = contrast(bar_col.name(), C.PANEL2) >= 4.5
+        p.setPen(QPen(bar_col if readable else qcol(C.WHITE), 1))
         p.drawText(
             QRectF(5, cy - 2, W - 10, 16), Qt.AlignmentFlag.AlignCenter, self._text
         )

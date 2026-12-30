@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from gui.themes.tokens import C, Motion, Radius, Space
+from gui.themes.tokens import C, Radius, Space, current_palette, mix, primary_fill
 from gui.themes.typography import TypeScale, ui_font
 
 
@@ -35,26 +35,66 @@ class ToastLevel(str, Enum):
     ERROR = "error"
 
 
-_LEVEL_COLORS = {
-    ToastLevel.INFO: C.INFO,
-    ToastLevel.SUCCESS: C.SUCCESS,
-    ToastLevel.WARNING: C.WARNING,
-    ToastLevel.ERROR: C.DANGER,
-}
+def _level_color(level: ToastLevel) -> str:
+    return {
+        ToastLevel.INFO: C.INFO,
+        ToastLevel.SUCCESS: C.SUCCESS,
+        ToastLevel.WARNING: C.WARNING,
+        ToastLevel.ERROR: C.DANGER,
+    }[level]
 
 
 def _label(
     text: str,
     *,
     size: int = TypeScale.BODY,
-    color: str = C.TEXT,
+    color: str | None = None,
     weight=QFont.Weight.Normal,
 ) -> QLabel:
     label = QLabel(str(text))
     label.setFont(ui_font(size, weight))
-    label.setStyleSheet(f"color:{color}; background:transparent; border:0;")
+    label.setStyleSheet(f"color:{color or C.TEXT}; background:transparent; border:0;")
     label.setWordWrap(True)
     return label
+
+
+def _button_qss(variant: str) -> str:
+    # fill, words, outline, fill and outline when hovered
+    variants = {
+        "primary": (primary_fill(), C.ON_PRI, C.PRI_DIM, primary_fill(), C.WHITE),
+        "secondary": (C.PANEL2, C.TEXT, C.BORDER_B, C.PANEL3, C.PRI_DIM),
+        "ghost": ("transparent", C.TEXT_MED, "transparent", C.PRI_GHO, C.PRI_DIM),
+        "danger": (C.RED, C.ON_STATUS, C.RED, C.RED, C.WHITE),
+        "success": (C.GREEN_D, C.ON_STATUS, C.GREEN, C.GREEN_D, C.WHITE),
+    }
+    fill, words, line, hover_fill, hover_line = variants.get(
+        variant, variants["secondary"]
+    )
+    return (
+        "QPushButton {"
+        f"background:{fill}; color:{words};"
+        f"border:1px solid {line}; border-radius:{Radius.MD}px;"
+        f"padding:7px {Space.LG}px;"
+        "}"
+        f"QPushButton:hover {{ background:{hover_fill}; border-color:{hover_line}; }}"
+        f"QPushButton:pressed {{ background:{C.PRI_GHO}; color:{C.TEXT}; }}"
+        f"QPushButton:checked {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; border-color:{C.PRI}; }}"
+        f"QPushButton:disabled {{ background:{C.PANEL}; color:{C.TEXT_DIM}; border-color:{C.BORDER}; }}"
+        f"QPushButton:focus {{ border:2px solid {C.FOCUS}; }}"
+    )
+
+
+class _StyledButton(QPushButton):
+    """Builds its style again after a theme change: the fill of a primary
+    button is another token in the light theme, not only another value."""
+
+    def __init__(self, text: str, variant: str, parent: QWidget | None = None):
+        super().__init__(text, parent)
+        self._variant = str(variant).lower()
+        self.apply_jarvis_theme()
+
+    def apply_jarvis_theme(self) -> None:
+        self.setStyleSheet(_button_qss(self._variant))
 
 
 def styled_button(
@@ -72,7 +112,7 @@ def styled_button(
     Supported variants: primary, secondary, ghost, danger and success.
     Unknown variants safely fall back to secondary.
     """
-    button = QPushButton(str(text), parent)
+    button = _StyledButton(str(text), variant, parent)
     if icon is not None:
         button.setIcon(icon)
         button.setIconSize(QSize(16, 16))
@@ -82,29 +122,6 @@ def styled_button(
     button.setFont(ui_font(TypeScale.SECONDARY, QFont.Weight.DemiBold))
     button.setToolTip(tooltip)
     button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-
-    variants = {
-        "primary": (C.PRI, C.DARK, C.PRI_DIM, C.PRI_GHO),
-        "secondary": (C.PANEL2, C.TEXT, C.BORDER_B, C.PANEL3),
-        "ghost": ("transparent", C.TEXT_MED, "transparent", C.PRI_GHO),
-        "danger": (C.RED, C.WHITE, C.RED, C.RED),
-        "success": (C.GREEN_D, C.WHITE, C.GREEN, C.GREEN_D),
-    }
-    background, foreground, border, hover = variants.get(
-        str(variant).lower(), variants["secondary"]
-    )
-    button.setStyleSheet(
-        "QPushButton {"
-        f"background:{background}; color:{foreground};"
-        f"border:1px solid {border}; border-radius:{Radius.MD}px;"
-        f"padding:7px {Space.LG}px;"
-        "}"
-        f"QPushButton:hover {{ background:{hover}; border-color:{C.PRI_DIM}; }}"
-        f"QPushButton:pressed {{ background:{C.PRI_GHO}; }}"
-        f"QPushButton:checked {{ background:{C.PRI_GHO}; color:{C.PRI}; border-color:{C.PRI}; }}"
-        f"QPushButton:disabled {{ background:{C.PANEL}; color:{C.TEXT_DIM}; border-color:{C.BORDER}; }}"
-        f"QPushButton:focus {{ border:2px solid {C.PRI}; }}"
-    )
     return button
 
 
@@ -125,7 +142,8 @@ class Card(QFrame):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.setStyleSheet(
-            f"QFrame#DesignCard {{ background:{C.PANEL};"
+            "QFrame#DesignCard { background:qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+            f" stop:0 {C.PANEL_HI}, stop:0.62 {C.PANEL});"
             f" border:1px solid {C.BORDER}; border-radius:{Radius.LG}px; }}"
         )
         self.layout = QVBoxLayout(self)
@@ -168,18 +186,22 @@ class Badge(QLabel):
         self.set_variant(variant)
 
     def set_variant(self, variant: str) -> None:
+        self._variant = str(variant).lower()
         colors = {
-            "info": (C.PRI, C.PRI_GHO),
-            "success": (C.SUCCESS, C.GREEN_D),
-            "warning": (C.WARNING, C.ACC),
-            "danger": (C.DANGER, C.RED),
+            "info": (C.ACCENT_TEXT, C.PRI_GHO),
+            "success": (C.GREEN_TEXT, C.GREEN_GHO),
+            "warning": (C.ACC2_TEXT, mix(C.PANEL, C.ACC2_TEXT, 0.12)),
+            "danger": (C.RED_TEXT, mix(C.PANEL, C.RED_TEXT, 0.12)),
             "neutral": (C.TEXT_MED, C.PANEL3),
         }
-        foreground, background = colors.get(str(variant).lower(), colors["info"])
+        foreground, background = colors.get(self._variant, colors["info"])
         self.setStyleSheet(
             f"QLabel#DesignBadge {{ color:{foreground}; background:{background};"
             f" border:1px solid {foreground}; border-radius:{Radius.PILL}px; }}"
         )
+
+    def apply_jarvis_theme(self) -> None:
+        self.set_variant(self._variant)
 
 
 class SectionHeader(QWidget):
@@ -275,8 +297,8 @@ class BusySpinner(QWidget):
         self._theme_color_key = next(
             (
                 key
-                for key in ("PRI", "GREEN", "GREEN_D", "ACC", "ACC2", "RED", "MUTED_C")
-                if getattr(C, key) == selected_color
+                for key, value in current_palette().items()
+                if value == selected_color.lower()
             ),
             None,
         )
@@ -354,17 +376,7 @@ class Toast(QFrame):
         except ValueError:
             self.level = ToastLevel.INFO
         self.setObjectName("DesignToast")
-        accent = {
-            ToastLevel.INFO: C.INFO,
-            ToastLevel.SUCCESS: C.SUCCESS,
-            ToastLevel.WARNING: C.WARNING,
-            ToastLevel.ERROR: C.DANGER,
-        }[self.level]
-        self.setStyleSheet(
-            f"QFrame#DesignToast {{ background:{C.PANEL3}; color:{C.TEXT};"
-            f" border:1px solid {accent}; border-left:4px solid {accent};"
-            f" border-radius:{Radius.MD}px; }}"
-        )
+        self.apply_jarvis_theme()
         row = QHBoxLayout(self)
         row.setContentsMargins(Space.MD, Space.SM, Space.SM, Space.SM)
         row.setSpacing(Space.MD)
@@ -387,6 +399,15 @@ class Toast(QFrame):
         if duration > 0:
             self._timer.start(int(duration))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def apply_jarvis_theme(self) -> None:
+        colour = _level_color(self.level)
+        self.setStyleSheet(
+            f"QFrame#DesignToast {{ background:{C.PANEL3}; color:{C.TEXT};"
+            f" border:1px solid {mix(C.BORDER, colour, 0.55)};"
+            f" border-left:4px solid {colour};"
+            f" border-radius:{Radius.MD}px; }}"
+        )
 
     def dismiss(self) -> None:
         if self._timer.isActive():

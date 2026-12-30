@@ -720,7 +720,7 @@ class ConnectedAppsPanel(QWidget):
             background: {C.PANEL}; color: {C.TEXT};
             border: 1px solid {C.BORDER}; border-radius: 10px; margin-top: 10px; padding: 12px;
         }}
-        QGroupBox::title {{ subcontrol-origin: margin; left: 12px; padding: 0 6px; color: {C.PRI}; font-weight: 600; }}
+        QGroupBox::title {{ subcontrol-origin: margin; left: 12px; padding: 0 6px; color: {C.ACCENT_TEXT}; font-weight: 600; }}
         QTabWidget#connectedAppsSections {{ background: {C.PANEL}; color: {C.TEXT}; }}
         QTabWidget#connectedAppsSections::pane {{ border: 1px solid {C.BORDER}; background: {C.PANEL}; border-radius: 8px; }}
         QWidget#appsTabPage, QWidget#mcpTabPage {{ background: {C.PANEL}; color: {C.TEXT}; }}
@@ -733,9 +733,9 @@ class ConnectedAppsPanel(QWidget):
         QGroupBox#appsTabSurface, QGroupBox#mcpTabSurface {{ background: {C.PANEL}; color: {C.TEXT}; }}
         #connectedAppsSections QTabBar::tab {{ background: {C.PANEL2}; color: {C.TEXT_MED}; border: 1px solid {C.BORDER}; border-radius: 7px; padding: 9px 16px; margin-right: 4px; }}
         #connectedAppsSections QTabBar::tab:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
-        #connectedAppsSections QTabBar::tab:selected {{ background: {C.PRI_GHO}; color: {C.PRI}; border-color: {C.PRI_DIM}; }}
+        #connectedAppsSections QTabBar::tab:selected {{ background: {C.PRI_GHO}; color: {C.ACCENT_TEXT}; border-color: {C.PRI_DIM}; }}
         #appsTabSurface QLabel, #mcpTabSurface QLabel {{ color: {C.TEXT}; background: transparent; }}
-        #appsTitle {{ color: {C.PRI}; font-size: 22px; font-weight: 700; }}
+        #appsTitle {{ color: {C.ACCENT_TEXT}; font-size: 22px; font-weight: 700; }}
         #appsSubtitle, #nativeAppDescription {{ color: {C.TEXT_MED}; }}
         #nativeAppCard {{ background: {C.PANEL2}; color: {C.TEXT}; border: 1px solid {C.BORDER}; border-radius: 8px; }}
         #nativeAppName {{ color: {C.TEXT}; font-size: 14px; font-weight: 700; }}
@@ -745,18 +745,18 @@ class ConnectedAppsPanel(QWidget):
         #nativeAppsList::item {{ background: {C.PANEL}; color: {C.TEXT}; border: 1px solid {C.BORDER}; border-radius: 6px; padding: 5px 8px; margin: 1px; }}
         #appsList::item {{ background: {C.PANEL}; color: {C.TEXT}; border: 1px solid {C.BORDER}; border-radius: 8px; padding: 12px; margin: 4px; }}
         #nativeAppsList::item:hover, #appsList::item:hover {{ background: {C.PRI_GHO}; border: 1px solid {C.BORDER_B}; }}
-        #nativeAppsList::item:selected, #appsList::item:selected {{ background: {C.PRI_GHO}; color: {C.PRI}; border: 2px solid {C.PRI}; }}
+        #nativeAppsList::item:selected, #appsList::item:selected {{ background: {C.PRI_GHO}; color: {C.ACCENT_TEXT}; border: 2px solid {C.PRI}; }}
         QLineEdit, QTextEdit {{ background: {C.PANEL2}; color: {C.TEXT}; border: 1px solid {C.BORDER}; border-radius: 7px; padding: 8px; selection-background-color: {C.PRI_GHO}; }}
         QLineEdit:focus, QTextEdit:focus {{ border-color: {C.PRI}; }}
         QPushButton {{ background: {C.PANEL2}; color: {C.TEXT}; border: 1px solid {C.BORDER}; border-radius: 7px; padding: 6px 10px; min-height: 24px; }}
-        QPushButton:hover {{ background: {C.PRI_GHO}; color: {C.PRI}; border-color: {C.PRI_DIM}; }}
+        QPushButton:hover {{ background: {C.PRI_GHO}; color: {C.ACCENT_TEXT}; border-color: {C.PRI_DIM}; }}
         QPushButton:focus, QCheckBox:focus, QListWidget:focus, QTabBar::tab:focus {{
             border: 2px solid {C.PRI};
         }}
         QPushButton:pressed {{ background: {C.PRI_GHO}; }}
         QPushButton:disabled {{ background: {C.PANEL}; color: {C.TEXT_DIM}; border-color: {C.BORDER}; }}
-        QPushButton#primaryAction {{ background: {C.PRI_GHO}; color: {C.PRI}; border-color: {C.PRI_DIM}; font-weight: 600; }}
-        QPushButton#primaryAction:hover {{ background: {C.PRI_DIM}; color: {C.WHITE}; border-color: {C.PRI}; }}
+        QPushButton#primaryAction {{ background: {C.PRI_GHO}; color: {C.ACCENT_TEXT}; border-color: {C.PRI_DIM}; font-weight: 600; }}
+        QPushButton#primaryAction:hover {{ background: {C.PRI_GHO}; color: {C.WHITE}; border-color: {C.PRI}; }}
         #detailsToggle {{ text-align: left; font-weight: 600; }}
         #appsStatus {{ color: {C.TEXT_MED}; padding: 5px; }}
         QCheckBox {{ color: {C.TEXT}; spacing: 8px; }}
@@ -1186,16 +1186,16 @@ class ConnectedAppsPanel(QWidget):
             #connectionSummary {{ border: 1px solid {C.BORDER}; border-radius: 8px; background: {C.PANEL2}; }}
             #summaryLabel {{ color: {C.TEXT_MED}; min-width: 90px; font-weight: 600; }}
             QGroupBox {{ color: {C.TEXT}; background: {C.PANEL}; border: 1px solid {C.BORDER}; border-radius: 8px; margin-top: 8px; padding: 8px; }}
-            QGroupBox::title {{ color: {C.PRI}; subcontrol-origin: margin; left: 10px; padding: 0 4px; }}
+            QGroupBox::title {{ color: {C.ACCENT_TEXT}; subcontrol-origin: margin; left: 10px; padding: 0 4px; }}
             QListWidget {{ background: {C.PANEL2}; color: {C.TEXT}; border: 1px solid {C.BORDER}; border-radius: 6px; }}
             QListWidget::item {{ color: {C.TEXT}; padding: 6px; margin: 1px; border-radius: 4px; }}
-            QListWidget::item:selected {{ background: {C.PRI_GHO}; color: {C.PRI}; }}
+            QListWidget::item:selected {{ background: {C.PRI_GHO}; color: {C.ACCENT_TEXT}; }}
             QCheckBox {{ color: {C.TEXT}; spacing: 7px; }}
             QCheckBox::indicator {{ width: 15px; height: 15px; border: 1px solid {C.BORDER_B}; border-radius: 3px; background: {C.PANEL2}; }}
             QCheckBox::indicator:checked {{ background: {C.PRI}; border-color: {C.PRI}; }}
             QPushButton {{ background: {C.PANEL2}; color: {C.TEXT}; border: 1px solid {C.BORDER}; border-radius: 6px; padding: 5px 10px; min-height: 24px; }}
             QPushButton:hover {{ background: {C.PRI_GHO}; border-color: {C.PRI_DIM}; }}
-            QPushButton#dangerAction {{ color: {C.RED}; border-color: {C.RED}; }}
+            QPushButton#dangerAction {{ color: {C.RED_TEXT}; border-color: {C.RED}; }}
         """)
         apply_permissions = QPushButton("Apply permissions")
         apply_permissions.setObjectName("primaryAction")

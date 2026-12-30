@@ -220,8 +220,8 @@ class CursorAssistantUiTests(unittest.TestCase):
 
             canvas.muted = True
             main, accent = canvas._core_colours()
-            self.assertEqual(main.name(), "#ff3366")
-            self.assertEqual(accent.name(), "#ff3366")
+            self.assertEqual(main.name(), "#f590a8")
+            self.assertEqual(accent.name(), "#f590a8")
         finally:
             canvas._tmr.stop()
             canvas.close()

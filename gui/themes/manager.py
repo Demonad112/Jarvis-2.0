@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import re
 import weakref
-from collections import defaultdict
 from typing import Callable, Iterable
 
 from PyQt6.QtCore import QEvent, QObject
@@ -23,6 +22,7 @@ from gui.themes.tokens import (
     apply_ui_accent,
     apply_ui_theme,
     current_palette,
+    primary_fill,
 )
 
 
@@ -70,128 +70,34 @@ class ThemeManager(QObject):
             self._capture_widget(widget)
 
     @staticmethod
-    def _replacement_map(
-        source_palette: dict[str, str], target_palette: dict[str, str]
-    ) -> tuple[dict[str, str], dict[str, str]]:
-        # A literal can represent several semantic tokens (all surfaces are
-        # intentionally black in Black mode). Resolve unique values globally
-        # and ambiguous values from their QSS property below.
-        destinations: dict[str, set[str]] = defaultdict(set)
-        for key, source in source_palette.items():
-            target = target_palette.get(key)
-            if source and target and source.lower() != target.lower():
-                destinations[source.lower()].add(target.lower())
-        unique = {
-            source: next(iter(targets))
-            for source, targets in destinations.items()
-            if len(targets) == 1
+    def _replace(source: str, old: dict[str, str], new: dict[str, str]) -> str:
+        """Put the new colours where the old ones stand. Every token has a value
+        of its own (``tokens._distinct``), so a value names one token."""
+        targets = {
+            value.lower(): new[key]
+            for key, value in old.items()
+            if key in new and new[key].lower() != value.lower()
         }
-        ambiguous = {
-            source: ",".join(sorted(targets))
-            for source, targets in destinations.items()
-            if len(targets) > 1
-        }
-        return unique, ambiguous
+        return re.sub(
+            r"#[0-9a-fA-F]{6}\b",
+            lambda match: targets.get(match.group(0).lower(), match.group(0)),
+            source,
+        )
 
     def _render_widget(
         self, widget: QWidget, source: str, palette: dict[str, str]
     ) -> None:
-        target_palette = current_palette()
-        replacements, ambiguous = self._replacement_map(palette, target_palette)
-        rendered = source
-        if replacements:
-            pattern = re.compile(
-                "|".join(
-                    re.escape(value)
-                    for value in sorted(replacements, key=len, reverse=True)
-                ),
-                re.IGNORECASE,
-            )
-            rendered = pattern.sub(
-                lambda match: replacements[match.group(0).lower()], rendered
-            )
-
-        if ambiguous:
-            property_roles = {
-                "background": "PANEL2",
-                "background-color": "PANEL2",
-                "color": "TEXT",
-                "border": "BORDER",
-                "border-color": "BORDER",
-                "border-top": "BORDER",
-                "border-right": "BORDER",
-                "border-bottom": "BORDER",
-                "border-left": "BORDER",
-                "outline": "BORDER",
-                "outline-color": "BORDER",
-                "selection-background-color": "PRI_GHO",
-                "selection-color": "TEXT",
-            }
-            declaration = re.compile(
-                r"(?P<property>selection-background-color|selection-color|"
-                r"background(?:-color)?|border(?:-(?:top|right|bottom|left))?"
-                r"(?:-color)?|outline(?:-color)?|color)\s*:\s*"
-                r"(?P<value>[^;{}]+)",
-                re.IGNORECASE,
-            )
-
-            def resolve(match):
-                role = property_roles.get(match.group("property").lower())
-                target = target_palette.get(role, "") if role else ""
-                value = match.group("value")
-                if not target:
-                    return match.group(0)
-                value_pattern = re.compile(r"#[0-9a-fA-F]{6}")
-                return (
-                    match.group("property")
-                    + ": "
-                    + value_pattern.sub(
-                        lambda color: (
-                            target
-                            if color.group(0).lower() in ambiguous
-                            else color.group(0)
-                        ),
-                        value,
-                    )
-                )
-
-            rendered = declaration.sub(resolve, rendered)
-
+        rendered = self._replace(source, palette, current_palette())
         if widget.styleSheet() != rendered:
             widget.setStyleSheet(rendered)
 
     def retheme(self, old: dict[str, str], new: dict[str, str]) -> None:
         """Compatibility bridge for legacy callers; new code should use apply()."""
-        destinations: dict[str, set[str]] = defaultdict(set)
-        for key, source in old.items():
-            target = new.get(key, source)
-            if source and target and source.lower() != target.lower():
-                destinations[source.lower()].add(target.lower())
-        replacements = {
-            source: next(iter(targets))
-            for source, targets in destinations.items()
-            if len(targets) == 1
-        }
-        if not replacements:
-            return
-        pattern = re.compile(
-            "|".join(
-                re.escape(value)
-                for value in sorted(replacements, key=len, reverse=True)
-            ),
-            re.IGNORECASE,
-        )
         self._applying = True
         try:
             for widget in self._app.allWidgets():
                 source = widget.styleSheet()
-                rendered = (
-                    pattern.sub(
-                        lambda match: replacements[match.group(0).lower()], source
-                    )
-                    if source
-                    else source
-                )
+                rendered = self._replace(source, old, new)
                 if rendered != source:
                     widget.setStyleSheet(rendered)
                 widget.update()
@@ -212,10 +118,10 @@ class ThemeManager(QObject):
             QPalette.ColorRole.Button: C.PANEL,
             QPalette.ColorRole.ButtonText: C.TEXT,
             QPalette.ColorRole.BrightText: C.PRI,
-            QPalette.ColorRole.Highlight: C.PRI,
-            QPalette.ColorRole.HighlightedText: C.DARK,
-            QPalette.ColorRole.Link: C.PRI,
-            QPalette.ColorRole.LinkVisited: C.PRI,
+            QPalette.ColorRole.Highlight: primary_fill(),
+            QPalette.ColorRole.HighlightedText: C.ON_PRI,
+            QPalette.ColorRole.Link: C.ACCENT_TEXT,
+            QPalette.ColorRole.LinkVisited: C.ACCENT_TEXT,
         }
         for role, value in roles.items():
             palette.setColor(role, QColor(value))

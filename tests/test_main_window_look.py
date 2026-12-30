@@ -28,7 +28,7 @@ from gui.panels.system_monitor.widgets import (
     level_colour,
 )
 from gui.themes.manager import ThemeManager
-from gui.themes.tokens import C, _DARK_ACCENT_BASE, _DARK_SURFACES
+from gui.themes.tokens import C, _DARK, _LIGHT, contrast
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -112,10 +112,10 @@ def test_connection_label_follows_the_core():
     )
     refresh = implementation.MainWindow._refresh_connection
     refresh(window)
-    assert "Offline" in label.text() and C.ACC2 in label.styleSheet()
+    assert "Offline" in label.text() and C.ACC2_TEXT in label.styleSheet()
     window.is_connected = lambda: True
     refresh(window)
-    assert "Online" in label.text() and C.GREEN in label.styleSheet()
+    assert "Online" in label.text() and C.GREEN_TEXT in label.styleSheet()
     window.is_connected = lambda: False
     refresh(window)
     assert "Offline" in label.text()
@@ -161,19 +161,15 @@ def test_tooltips_use_the_theme(app):
     assert palette.color(QPalette.ColorRole.ToolTipText).name() == C.TEXT.lower()
 
 
-def test_dim_text_can_be_read_on_every_panel():
-    def light(colour: str) -> float:
-        parts = [int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
-        red, green, blue = (
-            v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in parts
-        )
-        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-
-    for name in ("BG", "PANEL", "PANEL2", "PANEL3"):
-        ratio = (light(_DARK_ACCENT_BASE["TEXT_DIM"]) + 0.05) / (
-            light(_DARK_SURFACES[name]) + 0.05
-        )
-        assert ratio >= 4.5, (name, round(ratio, 2))
+@pytest.mark.parametrize("palette", (_DARK, _LIGHT), ids=("dark", "light"))
+def test_dim_text_can_be_read_on_every_panel(palette):
+    words = [name for name in palette if name.endswith("_TEXT")]
+    for word in ("TEXT", "TEXT_MED", "TEXT_DIM", "WHITE", *words):
+        for ground in ("BG", "DARK", "PANEL", "PANEL_HI", "PANEL2", "PANEL3"):
+            ratio = contrast(palette[word], palette[ground])
+            assert ratio >= 4.5, (word, ground, round(ratio, 2))
+    for fill in ("RED", "GREEN_D"):
+        assert contrast(palette["ON_STATUS"], palette[fill]) >= 4.5, fill
 
 
 def test_a_new_centrepiece_and_the_showcase_reach_the_real_window(window):

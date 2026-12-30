@@ -169,6 +169,18 @@ def _read_full_config() -> dict:
         return {}
 
 
+def _store_accent(data: dict, color: str) -> None:
+    """Put the chosen accent into the config; the default one is not written.
+
+    A default that stands in the file could not be told from a choice, and
+    would hold back the next change of the default.
+    """
+    if color == DEFAULT_UI_COLOR:
+        data.pop("ui_color", None)
+    elif color:
+        data["ui_color"] = color
+
+
 def _read_json_list(path: Path, key: str) -> list[dict]:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
@@ -228,7 +240,15 @@ _RIGHT_W = 400
 _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
 
 
-from gui.themes.typography import FONT_MONO, FONT_UI, R_L, R_S, load_fonts
+from gui.themes.typography import (
+    FONT_MONO,
+    FONT_UI,
+    R_L,
+    R_S,
+    TypeScale,
+    load_fonts,
+    ui_font,
+)
 from gui.themes.styles import (
     glass_rgba,
     menu_qss,
@@ -252,13 +272,9 @@ from gui.themes.tokens import (
     C,
     DEFAULT_UI_COLOR,
     current_theme_mode,
-    _HUE_LINKED,
-    _PALETTE_DEFAULTS,
-    _STATUS_COLORS,
-    _STATUS_DEFAULTS,
     apply_ui_accent,
     apply_ui_theme,
-    current_palette,
+    primary_fill,
     qcol,
 )
 
@@ -1481,17 +1497,18 @@ class HudCanvas(QWidget):
         # glyphs, which rendered as stray characters on some Windows fonts.
         sy = _sy_status
         if self.muted:
-            txt, col = "MICROPHONE MUTED", qcol(C.MUTED_C)
+            txt, col, ink = "MICROPHONE MUTED", C.MUTED_C, C.MUTED_C_TEXT
         elif self.speaking:
-            txt, col = "SPEAKING", qcol(C.ACC)
+            txt, col, ink = "SPEAKING", C.ACC, C.ACC_TEXT
         elif self.state == "THINKING":
-            txt, col = "THINKING", qcol(C.ACC2)
+            txt, col, ink = "THINKING", C.ACC2, C.ACC2_TEXT
         elif self.state == "PROCESSING":
-            txt, col = "PROCESSING", qcol(C.ACC2)
+            txt, col, ink = "PROCESSING", C.ACC2, C.ACC2_TEXT
         elif self.state == "LISTENING":
-            txt, col = "LISTENING", qcol(C.GREEN)
+            txt, col, ink = "LISTENING", C.GREEN, C.GREEN_TEXT
         else:
-            txt, col = self.state.replace("_", " "), qcol(C.PRI)
+            txt, col, ink = self.state.replace("_", " "), C.PRI, C.ACCENT_TEXT
+        col = qcol(col)
 
         # Keep assistive technology in sync with the same state rendered by
         # the HUD. Update only on transitions so the 30–60 Hz paint loop does
@@ -1517,7 +1534,7 @@ class HudCanvas(QWidget):
         p.drawEllipse(QPointF(dot_x, dot_y), 7, 7)
         p.setBrush(QBrush(col))
         p.drawEllipse(QPointF(dot_x, dot_y), 3.2, 3.2)
-        p.setPen(QPen(col, 1))
+        p.setPen(QPen(qcol(ink), 1))
         p.setFont(status_font)
         p.drawText(
             QRectF(dot_x + 11, chip.top(), chip_w - 31, chip.height()),
@@ -1878,7 +1895,7 @@ class _CameraPreview(QWidget):
         hdr = QHBoxLayout()
         title = QLabel("◈  VISUAL INPUT")
         title.setFont(QFont(FONT_MONO, 7, QFont.Weight.Bold))
-        title.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        title.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         hdr.addWidget(title)
         hdr.addStretch()
         close_btn = QPushButton("✕")
@@ -1947,7 +1964,7 @@ class SetupOverlay(QWidget):
             txt,
             font_size=9,
             bold=False,
-            color=C.PRI,
+            color=C.ACCENT_TEXT,
             align=Qt.AlignmentFlag.AlignCenter,
         ):
             w = QLabel(txt)
@@ -2041,7 +2058,7 @@ class SetupOverlay(QWidget):
             _lbl(
                 f"Auto-detected: {det_name}",
                 8,
-                color=C.ACC2,
+                color=C.ACC2_TEXT,
                 align=Qt.AlignmentFlag.AlignLeft,
             )
         )
@@ -2071,7 +2088,7 @@ class SetupOverlay(QWidget):
         init_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         init_btn.setStyleSheet(f"""
             QPushButton {{
-                background: transparent; color: {C.PRI};
+                background: transparent; color: {C.ACCENT_TEXT};
                 border: 1px solid {C.PRI_DIM}; border-radius: 3px;
             }}
             QPushButton:hover {{
@@ -2136,7 +2153,7 @@ class LanguagePickerOverlay(QWidget):
         title = QLabel("Choose your language\nВыберите язык\nTilni tanlang")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title.setFont(QFont(FONT_MONO, 11, QFont.Weight.Bold))
-        title.setStyleSheet(f"color:{C.PRI}; background:transparent;")
+        title.setStyleSheet(f"color:{C.ACCENT_TEXT}; background:transparent;")
         layout.addWidget(title)
         hint = QLabel(
             "English · Русский · O‘zbekcha\n"
@@ -2177,7 +2194,7 @@ class LanguagePickerOverlay(QWidget):
         button.setMinimumHeight(36)
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.setStyleSheet(
-            f"QPushButton {{ color:{C.PRI}; background:{C.PANEL2}; "
+            f"QPushButton {{ color:{C.ACCENT_TEXT}; background:{C.PANEL2}; "
             f"border:1px solid {C.PRI_DIM}; border-radius:6px; }}"
             f"QPushButton:hover {{ background:{C.PRI_GHO}; border-color:{C.PRI}; }}"
         )
@@ -2329,7 +2346,7 @@ class CustomizeOverlay(QWidget):
         lay.setSpacing(8)
 
         def _lbl(
-            txt, fs=9, bold=False, color=C.PRI, align=Qt.AlignmentFlag.AlignCenter
+            txt, fs=9, bold=False, color=C.ACCENT_TEXT, align=Qt.AlignmentFlag.AlignCenter
         ):
             txt = _translate(txt, self._language)
             w = QLabel(txt)
@@ -2428,59 +2445,53 @@ class CustomizeOverlay(QWidget):
             _lbl("UI COLOUR", 8, color=C.TEXT_DIM, align=Qt.AlignmentFlag.AlignLeft)
         )
         clr_hdr.addStretch()
-        black_btn = QPushButton(_translate("BLACK", self._language))
-        black_btn.setObjectName("AppearanceBlackPreset")
-        black_btn.setFixedSize(72, 30)
-        black_btn.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-        black_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        black_btn.setAccessibleName("Black theme preset")
-        black_btn.setStyleSheet(
-            f"QPushButton {{ background:#000000; color:#ffffff; "
-            f"border:1px solid {C.BORDER}; border-radius:{R_S}px; padding:2px 8px; }}"
-            f"QPushButton:hover {{ color:{C.PRI}; border-color:{C.PRI_DIM}; }}"
-            f"QPushButton:focus {{ border:2px solid {C.PRI}; }}"
+        preset_qss = _ghost_qss() + (
+            f"QPushButton:focus {{ border:1px solid {C.FOCUS}; }}"
         )
-        black_btn.setToolTip("Apply pure-black monochrome mode")
-        black_btn.clicked.connect(lambda: self._set_theme_mode("dark"))
-        clr_hdr.addWidget(black_btn)
-        white_btn = QPushButton(_translate("WHITE", self._language))
-        white_btn.setObjectName("AppearanceWhitePreset")
-        white_btn.setFixedSize(72, 30)
-        white_btn.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-        white_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        white_btn.setAccessibleName("White theme preset")
-        white_btn.setStyleSheet(
-            f"QPushButton {{ background:#ffffff; color:#000000; "
-            f"border:1px solid {C.BORDER}; border-radius:{R_S}px; padding:2px 8px; }}"
-            f"QPushButton:hover {{ border-color:{C.PRI}; }}"
-            f"QPushButton:focus {{ border:2px solid {C.PRI}; }}"
+
+        def preset(name: str, label: str, tip: str, chosen) -> QPushButton:
+            button = QPushButton(_translate(label, self._language).upper())
+            button.setObjectName(name)
+            button.setFixedHeight(30)
+            button.setMinimumWidth(72)
+            button.setFont(ui_font(TypeScale.SECONDARY, QFont.Weight.DemiBold))
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setToolTip(_translate(tip, self._language))
+            button.setAccessibleName(button.toolTip())
+            button.setStyleSheet(preset_qss)
+            button.clicked.connect(chosen)
+            clr_hdr.addWidget(button)
+            return button
+
+        self._theme_btns = {
+            "dark": preset(
+                "AppearanceDarkPreset",
+                "Dark",
+                "Dark theme. The accent stays.",
+                lambda: self._set_theme_mode("dark"),
+            ),
+            "light": preset(
+                "AppearanceLightPreset",
+                "Light",
+                "Light theme. The accent stays.",
+                lambda: self._set_theme_mode("light"),
+            ),
+        }
+        for button in self._theme_btns.values():
+            button.setCheckable(True)
+        preset(
+            "AppearanceDefaultPreset",
+            "DEFAULT",
+            "Back to the default accent",
+            lambda: self._set_color(DEFAULT_UI_COLOR),
         )
-        white_btn.setToolTip("Apply pure-white monochrome mode")
-        white_btn.clicked.connect(lambda: self._set_theme_mode("light"))
-        clr_hdr.addWidget(white_btn)
-        df_btn = QPushButton(_translate("DEFAULT", self._language))
-        df_btn.setObjectName("AppearanceDefaultPreset")
-        df_btn.setFixedSize(84, 30)
-        df_btn.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-        df_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        df_btn.setAccessibleName("Default JARVIS color preset")
-        df_btn.setStyleSheet(f"""
-            QPushButton {{
-                background:transparent; color:{C.TEXT_MED};
-                border:1px solid {C.BORDER}; border-radius:{R_S}px; padding:2px 8px;
-            }}
-            QPushButton:hover {{ color:{C.TEXT}; border-color:{C.BORDER_B}; }}
-            QPushButton:focus {{ border:2px solid {C.PRI}; }}
-        """)
-        df_btn.setToolTip("Restore the default JARVIS cyan accent")
-        df_btn.clicked.connect(lambda: self._set_color(DEFAULT_UI_COLOR))
-        clr_hdr.addWidget(df_btn)
         lay.addLayout(clr_hdr)
 
         self._initial_color = (ui_color or DEFAULT_UI_COLOR).strip().lower()
         self._sel_color = self._initial_color
         self._initial_theme_mode = current_theme_mode()
         self._theme_mode = self._initial_theme_mode
+        self._refresh_theme_btns()
         self.on_preview = None  # callable(hex) — live preview; MainWindow wires it
         self.on_theme_preview = None  # callable(mode) — independent theme preview
         self._initial_opacity = max(60, min(100, int(ui_opacity)))
@@ -2497,7 +2508,7 @@ class CustomizeOverlay(QWidget):
 
         self._hex_input = QLineEdit(self._sel_color)
         self._hex_input.setPlaceholderText(
-            _translate("#00d4ff   (custom hex colour)", self._language)
+            _translate("#8ccbdb   (custom hex colour)", self._language)
         )
         self._hex_input.setFont(QFont(FONT_MONO, 10))
         self._hex_input.setFixedHeight(28)
@@ -2518,7 +2529,7 @@ class CustomizeOverlay(QWidget):
         self._opacity_value = _lbl(
             f"{self._initial_opacity}%",
             8,
-            color=C.PRI,
+            color=C.ACCENT_TEXT,
             align=Qt.AlignmentFlag.AlignRight,
         )
         opacity_header.addWidget(self._opacity_value)
@@ -2569,7 +2580,7 @@ class CustomizeOverlay(QWidget):
         save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         save_btn.setStyleSheet(f"""
             QPushButton {{
-                background: transparent; color: {C.PRI};
+                background: transparent; color: {C.ACCENT_TEXT};
                 border: 1px solid {C.PRI_DIM}; border-radius: 3px;
             }}
             QPushButton:hover {{ background: {C.PRI_GHO}; border: 1px solid {C.PRI}; }}
@@ -2604,7 +2615,7 @@ class CustomizeOverlay(QWidget):
             b.setChecked(on)
             if on:
                 b.setStyleSheet(f"""
-                    QPushButton {{ background: {C.PRI_GHO}; color: {C.PRI};
+                    QPushButton {{ background: {C.PRI_GHO}; color: {C.ACCENT_TEXT};
                         border: 1px solid {C.PRI}; border-radius: 3px; }}
                 """)
             else:
@@ -2616,19 +2627,18 @@ class CustomizeOverlay(QWidget):
 
     # ── colour flow ──────────────────────────────────────────────────────────
     def _set_theme_mode(self, mode: str):
-        """Apply a true monochrome Black/White preset."""
+        """Choose Dark or Light; the accent stays as it is."""
         selected = str(mode or "").strip().lower()
-        if selected not in {"dark", "light"}:
+        if selected not in self._theme_btns:
             return
         self._theme_mode = selected
-        # Black mode uses white foregrounds; White mode uses black
-        # foregrounds. This intentionally exits Custom Colour mode.
-        preset_accent = "#ffffff" if selected == "dark" else "#000000"
-        # Update the controls without applying an intermediate accent-only
-        # palette. The owner applies mode + neutral preset atomically.
-        self._set_color(preset_accent, update_wheel=True, preview=False)
+        self._refresh_theme_btns()
         if self.on_theme_preview:
             self.on_theme_preview(selected)
+
+    def _refresh_theme_btns(self) -> None:
+        for mode, button in self._theme_btns.items():
+            button.setChecked(mode == self._theme_mode)
 
     def _set_color(self, hx: str, update_wheel: bool = True, preview: bool = True):
         """Updates the selected colour; hex box + wheel stay in sync, theme is live-previewed."""
@@ -2667,9 +2677,6 @@ class CustomizeOverlay(QWidget):
             self.on_opacity_preview(value)
 
     def _cancel(self):
-        # Restore mode first and custom accent second. A monochrome mode
-        # callback also applies its neutral preset, so the original custom
-        # colour must be the final operation when cancelling a preview.
         if self.on_theme_preview and self._theme_mode != self._initial_theme_mode:
             self.on_theme_preview(self._initial_theme_mode)
         if self.on_preview and self._sel_color != self._initial_color:
@@ -2677,6 +2684,7 @@ class CustomizeOverlay(QWidget):
         if self.on_opacity_preview:
             self.on_opacity_preview(self._initial_opacity)
         self._theme_mode = self._initial_theme_mode
+        self._refresh_theme_btns()
         if self._embedded:
             self._set_color(self._initial_color, update_wheel=True, preview=False)
             self._name_input.setText(self._initial_assistant_name)
@@ -2757,7 +2765,7 @@ class PluginManagerOverlay(QWidget):
 
         hdr = QLabel("🧩  PLUGIN MANAGER")
         hdr.setFont(QFont(FONT_MONO, 12, QFont.Weight.Bold))
-        hdr.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        hdr.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         self._layout.addWidget(hdr)
         sep = QFrame()
         sep.setFrameShape(QFrame.Shape.HLine)
@@ -2863,7 +2871,7 @@ class PluginManagerOverlay(QWidget):
             settings_btn.setStyleSheet(f"""
                 QPushButton {{ background:transparent; color:{C.TEXT_MED};
                     border:1px solid {C.BORDER}; border-radius:4px; }}
-                QPushButton:hover {{ color:{C.PRI}; border-color:{C.PRI_DIM};
+                QPushButton:hover {{ color:{C.ACCENT_TEXT}; border-color:{C.PRI_DIM};
                     background:{C.PRI_GHO}; }}
             """)
             settings_btn.clicked.connect(
@@ -2879,7 +2887,7 @@ class PluginManagerOverlay(QWidget):
             btn.setText("ON")
             btn.setStyleSheet(f"""
                 QPushButton {{
-                    background: {C.PANEL2}; color: {C.GREEN};
+                    background: {C.PANEL2}; color: {C.GREEN_TEXT};
                     border: 1px solid {C.GREEN_D}; border-radius: 3px;
                 }}
                 QPushButton:hover {{ background: {C.PRI_GHO}; }}
@@ -2957,7 +2965,7 @@ class ConfirmBanner(_HudOverlay):
 
         hdr = QLabel("⚠  CONFIRM")
         hdr.setFont(QFont(FONT_MONO, 11, QFont.Weight.Bold))
-        hdr.setStyleSheet(f"color: {C.ACC}; background: transparent;")
+        hdr.setStyleSheet(f"color: {C.ACC_TEXT}; background: transparent;")
         lay.addWidget(hdr)
 
         # Plain text: the words come from the model, and markup in them could
@@ -2997,7 +3005,7 @@ class ConfirmBanner(_HudOverlay):
         yes.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
         yes.setCursor(Qt.CursorShape.PointingHandCursor)
         yes.setStyleSheet(f"""
-            QPushButton {{ background: transparent; color: {C.ACC};
+            QPushButton {{ background: transparent; color: {C.ACC_TEXT};
                 border: 1px solid {C.ACC}; border-radius: 3px; }}
             QPushButton:hover {{ background: {C.PRI_GHO}; }}
         """)
@@ -3098,7 +3106,7 @@ class AudioDeviceOverlay(_HudOverlay):
 
         hdr = QLabel("🎧  AUDIO DEVICES")
         hdr.setFont(QFont(FONT_MONO, 12, QFont.Weight.Bold))
-        hdr.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        hdr.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         lay.addWidget(hdr)
 
         sep = QFrame()
@@ -3117,7 +3125,7 @@ class AudioDeviceOverlay(_HudOverlay):
         _test_css = (
             f"QPushButton {{ background: transparent; color: {C.TEXT_DIM}; "
             f"border: 1px solid {C.BORDER}; border-radius: 3px; }}"
-            f"QPushButton:hover {{ color: {C.PRI}; border-color: {C.PRI_DIM}; }}"
+            f"QPushButton:hover {{ color: {C.ACCENT_TEXT}; border-color: {C.PRI_DIM}; }}"
             f"QPushButton:disabled {{ color: {C.BORDER}; }}"
         )
 
@@ -3288,7 +3296,7 @@ class AudioDeviceOverlay(_HudOverlay):
         ok.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
         ok.setCursor(Qt.CursorShape.PointingHandCursor)
         ok.setStyleSheet(f"""
-            QPushButton {{ background: transparent; color: {C.PRI};
+            QPushButton {{ background: transparent; color: {C.ACCENT_TEXT};
                 border: 1px solid {C.PRI_DIM}; border-radius: 3px; }}
             QPushButton:hover {{ background: {C.PRI_GHO}; border-color: {C.PRI}; }}
         """)
@@ -3414,7 +3422,7 @@ class AudioDeviceOverlay(_HudOverlay):
             meter.setValue(0)
             meter.hide()
         label.setStyleSheet(
-            f"color: {C.PRI if good else C.TEXT_DIM}; background: transparent;"
+            f"color: {C.ACCENT_TEXT if good else C.TEXT_DIM}; background: transparent;"
         )
         label.setText(text)
 
@@ -3561,7 +3569,7 @@ class MemoryOverlay(_HudOverlay):
 
         hdr = QLabel("MEMORY · SAVED FACTS")
         hdr.setFont(QFont(FONT_MONO, 12, QFont.Weight.Bold))
-        hdr.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        hdr.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         self._lay.addWidget(hdr)
 
         sep = QFrame()
@@ -3678,7 +3686,7 @@ class MemoryOverlay(_HudOverlay):
                 key.setFont(
                     QFont(FONT_UI, 10 if self._embedded else 9, QFont.Weight.DemiBold)
                 )
-                key.setStyleSheet(f"color:{C.PRI}; background:transparent;")
+                key.setStyleSheet(f"color:{C.ACCENT_TEXT}; background:transparent;")
                 top.addWidget(key, 1)
                 category_labels = {
                     "identity": "Identity",
@@ -3707,7 +3715,7 @@ class MemoryOverlay(_HudOverlay):
                 copy_btn.setStyleSheet(f"""
                     QPushButton {{ color:{C.TEXT_MED}; background:transparent;
                         border:1px solid {C.BORDER}; border-radius:6px; padding:0 8px; }}
-                    QPushButton:hover {{ color:{C.PRI}; border-color:{C.PRI_DIM}; }}
+                    QPushButton:hover {{ color:{C.ACCENT_TEXT}; border-color:{C.PRI_DIM}; }}
                 """)
                 memory_text = f"{r['key'].replace('_', ' ')}: {r['value']}"
                 copy_btn.clicked.connect(
@@ -3724,7 +3732,7 @@ class MemoryOverlay(_HudOverlay):
                 rm.setStyleSheet(f"""
                     QPushButton {{ color:{C.TEXT_DIM}; background:transparent;
                         border:1px solid {C.BORDER}; border-radius:6px; }}
-                    QPushButton:hover {{ color:{C.RED}; border-color:{C.RED}; }}
+                    QPushButton:hover {{ color:{C.RED_TEXT}; border-color:{C.RED}; }}
                 """)
                 rm.setObjectName("forget_memory_fact")
                 rm.clicked.connect(
@@ -4016,7 +4024,7 @@ class ProvidersOverlay(_HudOverlay):
         title = QLabel(self._tr("AI setup"))
         self._title_label = title
         title.setFont(QFont(FONT_MONO, 13, QFont.Weight.Bold))
-        title.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        title.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         if not self._embedded:
             outer.addWidget(title)
 
@@ -4067,7 +4075,7 @@ class ProvidersOverlay(_HudOverlay):
         self._category_tabs.setStyleSheet(f"""
             QTabBar::tab {{ color:{C.TEXT_MED}; background:transparent; border:0;
                 border-bottom:2px solid transparent; padding:9px 18px; }}
-            QTabBar::tab:selected {{ color:{C.PRI}; border-bottom-color:{C.PRI}; }}
+            QTabBar::tab:selected {{ color:{C.ACCENT_TEXT}; border-bottom-color:{C.PRI}; }}
             QTabBar::tab:hover {{ color:{C.TEXT}; }}
         """)
         self._category_tabs.currentChanged.connect(self._set_provider_category_index)
@@ -4158,7 +4166,7 @@ class ProvidersOverlay(_HudOverlay):
         apply_btn.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
         apply_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         apply_btn.setStyleSheet(f"""
-            QPushButton {{ background: {C.PRI_GHO}; color: {C.PRI};
+            QPushButton {{ background: {C.PRI_GHO}; color: {C.ACCENT_TEXT};
                 border: 1px solid {C.PRI_DIM}; border-radius: 4px; }}
             QPushButton:hover {{ background: {C.BORDER}; border-color: {C.PRI}; }}
         """)
@@ -4300,7 +4308,7 @@ class ProvidersOverlay(_HudOverlay):
             QPushButton {{ background:{C.PANEL}; color:{C.TEXT_MED};
                 border:1px solid {C.BORDER}; border-radius:8px;
                 padding:10px; text-align:left; }}
-            QPushButton:checked {{ background:{C.PRI_GHO}; color:{C.PRI};
+            QPushButton:checked {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT};
                 border:1px solid {C.PRI_DIM}; }}
             QPushButton:hover {{ border-color:{C.BORDER_B}; }}
         """)
@@ -4412,7 +4420,7 @@ class ProvidersOverlay(_HudOverlay):
             return
         endpoint = str(values.get("base_url") or "").strip().rstrip("/")
         if not endpoint:
-            self._say(pid, self._tr("Enter an endpoint before loading models."), C.ACC)
+            self._say(pid, self._tr("Enter an endpoint before loading models."), C.ACC_TEXT)
             return
         key = (pid, endpoint)
         if key in self._fetching:
@@ -4451,7 +4459,7 @@ class ProvidersOverlay(_HudOverlay):
         if current_endpoint != endpoint:
             return  # Ignore a late result from another endpoint/profile.
         if error:
-            self._say(pid, self._tr("Could not load models: {error}", error=error), C.RED)
+            self._say(pid, self._tr("Could not load models: {error}", error=error), C.RED_TEXT)
             return
         if not items:
             self._say(
@@ -4509,7 +4517,7 @@ class ProvidersOverlay(_HudOverlay):
         values = self._values(pid) or dict(self._get_cfg(pid))
 
         def report(ok, message):
-            colour = C.TEXT_DIM if ok is None else (C.GREEN if ok else C.RED)
+            colour = C.TEXT_DIM if ok is None else (C.GREEN_TEXT if ok else C.RED_TEXT)
             mark = "" if ok is None else ("✓  " if ok else "✕  ")
             QTimer.singleShot(0, lambda: self._say(pid, mark + message, colour))
 
@@ -4753,7 +4761,7 @@ class ProvidersOverlay(_HudOverlay):
         self._gemini_key_status = self._label(
             "API key configured" if get_gemini_key() else "No Gemini API key saved",
             8,
-            C.GREEN if get_gemini_key() else C.ACC,
+            C.GREEN_TEXT if get_gemini_key() else C.ACC_TEXT,
         )
         layout.addWidget(self._gemini_key_status)
         self._gemini_key_input = QLineEdit()
@@ -4772,7 +4780,7 @@ class ProvidersOverlay(_HudOverlay):
         open_studio = QPushButton(self._tr("Open Google AI Studio"))
         open_studio.setObjectName("gemini_open_ai_studio")
         open_studio.setStyleSheet(
-            f"QPushButton {{ color:{C.PRI}; background:transparent; border:0; text-align:left; padding:2px; }}"
+            f"QPushButton {{ color:{C.ACCENT_TEXT}; background:transparent; border:0; text-align:left; padding:2px; }}"
             f"QPushButton:hover {{ color:{C.TEXT}; background:{C.PRI_GHO}; }}"
         )
         open_studio.clicked.connect(
@@ -4792,14 +4800,14 @@ class ProvidersOverlay(_HudOverlay):
         save = QPushButton(self._tr("Verify and save key"))
         save.setObjectName("gemini_key_save")
         save.setStyleSheet(
-            f"QPushButton {{ color:{C.PRI}; background:{C.PRI_GHO}; border:1px solid {C.PRI_DIM}; border-radius:6px; padding:7px 10px; font-weight:600; }}"
+            f"QPushButton {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO}; border:1px solid {C.PRI_DIM}; border-radius:6px; padding:7px 10px; font-weight:600; }}"
             f"QPushButton:hover {{ background:{C.PRI_GHO}; border-color:{C.PRI}; }}"
         )
         save.clicked.connect(self._verify_gemini_key)
         remove = QPushButton(self._tr("Remove key"))
         remove.setObjectName("gemini_key_remove")
         remove.setStyleSheet(
-            f"QPushButton {{ color:{C.RED}; background:{C.PANEL2}; border:1px solid {C.BORDER}; border-radius:6px; padding:7px 10px; }}"
+            f"QPushButton {{ color:{C.RED_TEXT}; background:{C.PANEL2}; border:1px solid {C.BORDER}; border-radius:6px; padding:7px 10px; }}"
             f"QPushButton:hover {{ background:{C.PRI_GHO}; border-color:{C.RED}; }}"
         )
         remove.setEnabled(bool(get_gemini_key()))
@@ -4813,7 +4821,7 @@ class ProvidersOverlay(_HudOverlay):
     def _verify_gemini_key(self) -> None:
         key = self._gemini_key_input.text().strip() if self._gemini_key_input else ""
         if not key:
-            self._set_gemini_key_status("Enter a new Gemini API key first.", C.RED)
+            self._set_gemini_key_status("Enter a new Gemini API key first.", C.RED_TEXT)
             return
         if self._gemini_key_worker is not None:
             return
@@ -4834,7 +4842,7 @@ class ProvidersOverlay(_HudOverlay):
         worker.deleteLater()
         if not ok:
             self._pending_gemini_key = ""
-            self._set_gemini_key_status(f"Key was not saved: {message}", C.RED)
+            self._set_gemini_key_status(f"Key was not saved: {message}", C.RED_TEXT)
             return
         try:
             from memory.config_manager import save_gemini_key
@@ -4860,7 +4868,7 @@ class ProvidersOverlay(_HudOverlay):
                 self._gemini_key_remove.setEnabled(True)
             except RuntimeError:
                 self._gemini_key_remove = None
-        self._set_gemini_key_status("Gemini API key verified and saved.", C.GREEN)
+        self._set_gemini_key_status("Gemini API key verified and saved.", C.GREEN_TEXT)
         self._update_footer()
         self.changed.emit()
 
@@ -5128,12 +5136,12 @@ class ProvidersOverlay(_HudOverlay):
                 )
             )
             status.setStyleSheet(
-                f"color:{C.ACC2}; background:transparent; border:none;"
+                f"color:{C.ACC2_TEXT}; background:transparent; border:none;"
             )
 
         brow = QHBoxLayout()
         brow.setSpacing(6)
-        brow.addWidget(self._btn("TEST", lambda _=0, p=pid: self._test(p), C.PRI))
+        brow.addWidget(self._btn("TEST", lambda _=0, p=pid: self._test(p), C.ACCENT_TEXT))
         # Not "LIST" any more: the list arrives on its own when a service is
         # chosen. This is the button for when it did not — the server was
         # starting up, or a model has just been pulled.
@@ -5453,7 +5461,7 @@ class ProvidersOverlay(_HudOverlay):
         if good:
             self._registry.refresh(pid)
             self._rebuild_body()
-        self._say(pid, message, C.GREEN if good else C.RED)
+        self._say(pid, message, C.GREEN_TEXT if good else C.RED_TEXT)
 
     def _test(self, pid: str) -> None:
         """Test a provider in a worker and report the result in its card."""
@@ -5497,7 +5505,7 @@ class ProvidersOverlay(_HudOverlay):
         current_endpoint = str(self._values(pid).get("base_url") or "").strip().rstrip("/")
         if current_endpoint != endpoint:
             return
-        self._say(pid, message, C.GREEN if ok else C.RED)
+        self._say(pid, message, C.GREEN_TEXT if ok else C.RED_TEXT)
         if not ok or seen is None:
             return
         from memory.config_manager import save_provider_config
@@ -5532,7 +5540,7 @@ class ProvidersOverlay(_HudOverlay):
                 self._say(pid, "Nothing to list for this one.", C.TEXT_DIM)
                 return
         except Exception as e:
-            self._say(pid, f"✕  {type(e).__name__}: {str(e)[:150]}", C.RED)
+            self._say(pid, f"✕  {type(e).__name__}: {str(e)[:150]}", C.RED_TEXT)
             return
 
         entry = self._edits.get(pid, {}).get(key)
@@ -5540,7 +5548,7 @@ class ProvidersOverlay(_HudOverlay):
             self._say(
                 pid,
                 f"✓  {len(items)} found." if items else "None found.",
-                C.GREEN if items else C.TEXT_DIM,
+                C.GREEN_TEXT if items else C.TEXT_DIM,
             )
             return
         box = entry[0]
@@ -5559,7 +5567,7 @@ class ProvidersOverlay(_HudOverlay):
                 C.GREEN,
             )
             return
-        self._say(pid, f"✓  {len(items)} available — pick one above.", C.GREEN)
+        self._say(pid, f"✓  {len(items)} available — pick one above.", C.GREEN_TEXT)
 
     def _install(self, pid: str) -> None:
         """Fetch a provider's optional dependency, off the Qt thread — pip takes
@@ -5667,7 +5675,7 @@ class ProvidersOverlay(_HudOverlay):
                         str(llm_cfg.get("base_url") or ""), require_local=True
                     )
                 except ValueError as exc:
-                    self._say(selected_llm, str(exc), C.RED)
+                    self._say(selected_llm, str(exc), C.RED_TEXT)
                     self._update_footer()
                     return
             missing = self._registry.missing_fields(selected_llm, llm_cfg)
@@ -5752,7 +5760,7 @@ class ClipboardPanel(QWidget):
         hdr.setSpacing(6)
         icon_lbl = QLabel("JARVIS")
         icon_lbl.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-        icon_lbl.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        icon_lbl.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         hdr.addWidget(icon_lbl)
         hdr.addStretch()
         context_lbl = QLabel("QUICK ACTIONS")
@@ -5788,7 +5796,7 @@ class ClipboardPanel(QWidget):
         _bs = (
             f"QPushButton {{ background: {C.PANEL2}; color: {C.TEXT_MED}; "
             f"border: 1px solid {C.BORDER}; border-radius: 6px; padding: 5px 7px; }}"
-            f"QPushButton:hover {{ color: {C.PRI}; background: {C.PRI_GHO}; "
+            f"QPushButton:hover {{ color: {C.ACCENT_TEXT}; background: {C.PRI_GHO}; "
             f"border-color: {C.PRI_DIM}; }}"
         )
         for label, cmd_fmt in [
@@ -6186,7 +6194,7 @@ class CursorRadialMenu(QWidget):
         header = QHBoxLayout()
         title = QLabel("JARVIS")
         title.setFont(QFont(FONT_MONO, 7, QFont.Weight.Bold))
-        title.setStyleSheet(f"color:{C.PRI};")
+        title.setStyleSheet(f"color:{C.ACCENT_TEXT};")
         header.addWidget(title)
         subtitle = QLabel("QUICK ACTIONS")
         subtitle.setFont(QFont(FONT_MONO, 6, QFont.Weight.Bold))
@@ -6230,7 +6238,7 @@ class CursorRadialMenu(QWidget):
         self.send_button.setFixedWidth(54)
         self.send_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.send_button.setStyleSheet(
-            f"QPushButton {{ background:{C.PRI_GHO}; color:{C.PRI}; "
+            f"QPushButton {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; "
             f"border:1px solid {C.PRI_DIM}; border-radius:7px; font-weight:bold; }}"
             f"QPushButton:hover {{ background:{C.PANEL2}; border-color:{C.PRI}; }}"
         )
@@ -6281,7 +6289,7 @@ class CursorRadialMenu(QWidget):
                 f"QPushButton {{ background:{C.PANEL2}; color:{C.TEXT_MED}; "
                 f"border:1px solid {C.BORDER}; border-radius:6px; padding:5px 4px; "
                 f"font: 8pt '{FONT_UI}'; }}"
-                f"QPushButton:hover {{ color:{C.PRI}; border-color:{C.PRI_DIM}; "
+                f"QPushButton:hover {{ color:{C.ACCENT_TEXT}; border-color:{C.PRI_DIM}; "
                 f"background:{C.PRI_GHO}; }}"
             )
             button.clicked.connect(lambda _checked=False, action=key: self._run(action))
@@ -6557,7 +6565,7 @@ class CursorAnswerBubble(QWidget):
         header = QHBoxLayout()
         title = QLabel("◈  SCREEN REGION")
         title.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-        title.setStyleSheet(f"color:{C.PRI}; background:transparent;")
+        title.setStyleSheet(f"color:{C.ACCENT_TEXT}; background:transparent;")
         header.addWidget(title)
         header.addStretch(1)
         close = QPushButton("×")
@@ -6566,7 +6574,7 @@ class CursorAnswerBubble(QWidget):
         close.setStyleSheet(
             f"QPushButton {{ color:{C.TEXT_DIM}; background:transparent; "
             f"border:none; font-size:16px; }}"
-            f"QPushButton:hover {{ color:{C.PRI}; }}"
+            f"QPushButton:hover {{ color:{C.ACCENT_TEXT}; }}"
         )
         header.addWidget(close)
         layout.addLayout(header)
@@ -6583,7 +6591,7 @@ class CursorAnswerBubble(QWidget):
             lambda: self.analysis_requested.emit(self._question.text().strip())
         )
         self._analyze.setStyleSheet(
-            f"QPushButton {{ background:{C.PRI_GHO}; color:{C.PRI}; "
+            f"QPushButton {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; "
             f"border:1px solid {C.BORDER_B}; border-radius:5px; padding:6px; }}"
             f"QPushButton:hover {{ border-color:{C.PRI}; }}"
         )
@@ -6605,7 +6613,7 @@ class CursorAnswerBubble(QWidget):
         self._copy.setStyleSheet(
             f"QPushButton {{ color:{C.TEXT_MED}; background:transparent; "
             f"border:1px solid {C.BORDER}; border-radius:4px; padding:4px 8px; }}"
-            f"QPushButton:hover {{ color:{C.PRI}; border-color:{C.PRI}; }}"
+            f"QPushButton:hover {{ color:{C.ACCENT_TEXT}; border-color:{C.PRI}; }}"
         )
         footer.addWidget(self._copy)
         layout.addLayout(footer)
@@ -6726,7 +6734,7 @@ class PluginSettingsOverlay(QWidget):
             save_btn.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
             save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             save_btn.setStyleSheet(f"""
-                QPushButton {{ background: transparent; color: {C.PRI};
+                QPushButton {{ background: transparent; color: {C.ACCENT_TEXT};
                     border: 1px solid {C.PRI_DIM}; border-radius: 3px; }}
                 QPushButton:hover {{ background: {C.PRI_GHO}; border: 1px solid {C.PRI}; }}
             """)
@@ -6749,7 +6757,7 @@ class PluginSettingsOverlay(QWidget):
 
     # ── helpers ───────────────────────────────────────────────────────────────
     def _lbl(
-        self, txt, fs=9, bold=False, color=C.PRI, align=Qt.AlignmentFlag.AlignLeft
+        self, txt, fs=9, bold=False, color=C.ACCENT_TEXT, align=Qt.AlignmentFlag.AlignLeft
     ):
         w = QLabel(txt)
         w.setAlignment(align)
@@ -6767,7 +6775,7 @@ class PluginSettingsOverlay(QWidget):
         values = sec.get("values") or {}
 
         form.addSpacing(4)
-        form.addWidget(self._lbl(title, 10, True, C.PRI))
+        form.addWidget(self._lbl(title, 10, True, C.ACCENT_TEXT))
 
         for field in fields:
             if not isinstance(field, dict) or not field.get("key"):
@@ -6828,7 +6836,7 @@ class PluginSettingsOverlay(QWidget):
             ab.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
             ab.setCursor(Qt.CursorShape.PointingHandCursor)
             ab.setStyleSheet(f"""
-                QPushButton {{ background: {C.PANEL2}; color: {C.PRI};
+                QPushButton {{ background: {C.PANEL2}; color: {C.ACCENT_TEXT};
                     border: 1px solid {C.PRI_DIM}; border-radius: 3px; }}
                 QPushButton:hover {{ background: {C.PRI_GHO}; border-color: {C.PRI}; }}
             """)
@@ -6849,7 +6857,7 @@ class PluginSettingsOverlay(QWidget):
         btn.setText("ON" if on else "OFF")
         if on:
             btn.setStyleSheet(
-                f"QPushButton {{ background: {C.PRI_GHO}; color: {C.PRI}; "
+                f"QPushButton {{ background: {C.PRI_GHO}; color: {C.TEXT_MED}; "
                 f"border: 1px solid {C.PRI}; border-radius: 3px; }}"
             )
         else:
@@ -6898,7 +6906,7 @@ class PluginSettingsOverlay(QWidget):
                 lbl = self._status_labels.get(ns)
                 if lbl:
                     lbl.setText("Saved ✓")
-                    lbl.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+                    lbl.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
 
     def _run_action(self, ns: str):
         sec = next(
@@ -6940,7 +6948,7 @@ class PluginSettingsOverlay(QWidget):
         if not lbl:
             return
         lbl.setText(msg)
-        color = C.PRI if ok else C.RED
+        color = C.ACCENT_TEXT if ok else C.RED_TEXT
         lbl.setStyleSheet(f"color: {color}; background: transparent;")
 
 
@@ -6980,7 +6988,7 @@ class RemoteKeyOverlay(QWidget):
         lay.setSpacing(5)
 
         def _lbl(
-            txt, fs=9, bold=False, color=C.PRI, align=Qt.AlignmentFlag.AlignCenter
+            txt, fs=9, bold=False, color=C.ACCENT_TEXT, align=Qt.AlignmentFlag.AlignCenter
         ):
             w = QLabel(txt)
             w.setAlignment(align)
@@ -7033,7 +7041,7 @@ class RemoteKeyOverlay(QWidget):
         # cannot be reached and does not explain why is the single most
         # frustrating failure this app has.
         if bind_error:
-            lay.addWidget(_lbl("?  " + bind_error, 8, color=C.ACC2))
+            lay.addWidget(_lbl("?  " + bind_error, 8, color=C.ACC2_TEXT))
 
         try:
             from dashboard.server import blocking_firewall_rules
@@ -7049,7 +7057,7 @@ class RemoteKeyOverlay(QWidget):
                 + ", ".join(sorted({n for n, _ in _blocked}))
                 + " under Windows Defender Firewall → Inbound Rules.",
                 8,
-                color="#f4b942",
+                color=C.ACC2_TEXT,
             )
             lay.addWidget(warn)
 
@@ -7079,7 +7087,7 @@ class RemoteKeyOverlay(QWidget):
         self._key_lbl = QLabel(key)
         self._key_lbl.setFont(QFont(FONT_MONO, 28, QFont.Weight.Bold))
         self._key_lbl.setStyleSheet(f"""
-            color: {C.ACC};
+            color: {C.ACC_TEXT};
             background: {C.PANEL2};
             border: 1px solid {C.BORDER_B};
             border-radius: 8px;
@@ -7103,7 +7111,7 @@ class RemoteKeyOverlay(QWidget):
         new_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         new_btn.setStyleSheet(f"""
             QPushButton {{
-                background: {C.PANEL}; color: {C.PRI};
+                background: {C.PANEL}; color: {C.ACCENT_TEXT};
                 border: 1px solid {C.PRI_DIM}; border-radius: 5px;
             }}
             QPushButton:hover {{ background: {C.PRI_GHO}; border: 1px solid {C.PRI}; }}
@@ -7172,7 +7180,7 @@ class RemoteKeyOverlay(QWidget):
             self._qr_label.setText(url[:28])
             self._qr_label.setFont(QFont(FONT_MONO, 7))
             self._qr_label.setStyleSheet(
-                f"color: {C.PRI}; background: white; border-radius: 10px; padding: 4px;"
+                f"color: {C.ACCENT_TEXT}; background: white; border-radius: 10px; padding: 4px;"
             )
 
     def _tick(self):
@@ -7187,7 +7195,7 @@ class RemoteKeyOverlay(QWidget):
         self._ctimer.stop()
         self._key_lbl.setText("CONNECTED")
         self._key_lbl.setStyleSheet(f"""
-            color: {C.GREEN};
+            color: {C.GREEN_TEXT};
             background: {C.PRI_GHO};
             border: 2px solid {C.BORDER};
             border-radius: 8px;
@@ -7197,10 +7205,10 @@ class RemoteKeyOverlay(QWidget):
         self._qr_label.setText("✓")
         self._qr_label.setFont(QFont(FONT_MONO, 54, QFont.Weight.Bold))
         self._qr_label.setStyleSheet(
-            f"color: {C.GREEN}; background: {C.PANEL2}; border-radius: 10px;"
+            f"color: {C.GREEN_TEXT}; background: {C.PANEL2}; border-radius: 10px;"
         )
         self._timer_lbl.setText("Phone connected — JARVIS ready")
-        self._timer_lbl.setStyleSheet(f"color: {C.GREEN}; background: transparent;")
+        self._timer_lbl.setStyleSheet(f"color: {C.GREEN_TEXT}; background: transparent;")
 
     def _refresh_key(self):
         if self._on_new_key:
@@ -7217,7 +7225,7 @@ class RemoteKeyOverlay(QWidget):
                 self._update_qr(auto or url)
                 self._expiry = time.time() + 600
                 self._key_lbl.setStyleSheet(f"""
-                    color: {C.ACC};
+                    color: {C.ACC_TEXT};
                     background: {C.PANEL2};
                     border: 1px solid {C.BORDER_B};
                     border-radius: 8px;
@@ -7254,14 +7262,14 @@ class CommandPalette(QWidget):
             QLabel {{ background: transparent; border: none; }}
             QLineEdit {{ background: {C.PANEL2}; color: {C.WHITE}; border: 1px solid {C.BORDER_B}; border-radius: 5px; padding: 8px; }}
             QPushButton {{ text-align: left; color: {C.TEXT_MED}; background: transparent; border: none; border-radius: 4px; padding: 7px 9px; }}
-            QPushButton:hover {{ color: {C.PRI}; background: {C.PRI_GHO}; }}
+            QPushButton:hover {{ color: {C.ACCENT_TEXT}; background: {C.PRI_GHO}; }}
         """)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(12, 10, 12, 12)
         lay.setSpacing(6)
         hdr = QLabel("COMMAND PALETTE   •   Ctrl+K")
         hdr.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-        hdr.setStyleSheet(f"color: {C.PRI};")
+        hdr.setStyleSheet(f"color: {C.ACCENT_TEXT};")
         lay.addWidget(hdr)
         self._query = QLineEdit()
         self._query.setPlaceholderText("Search actions or type a command…")
@@ -7465,18 +7473,19 @@ class MiniOrb(QWidget):
             f"QLineEdit {{ background:{C.PANEL2}; color:{C.TEXT}; "
             f"border:1px solid {C.BORDER}; border-radius:5px; padding:3px 6px; }}"
             f"QLineEdit:focus {{ border-color:{C.PRI_DIM}; }}"
-            f"QPushButton {{ background:{C.PANEL2}; color:{C.PRI}; "
+            f"QPushButton {{ background:{C.PANEL2}; color:{C.ACCENT_TEXT}; "
             f"border:1px solid {C.BORDER}; border-radius:5px; padding:0; }}"
             f"QPushButton:hover {{ background:{C.PRI_GHO}; border-color:{C.PRI_DIM}; }}"
         )
-        self.title.setStyleSheet(f"color:{C.PRI}; border:none; background:transparent;")
+        self.title.setStyleSheet(f"color:{C.ACCENT_TEXT}; border:none; background:transparent;")
         self.status.setStyleSheet(
             f"color:{C.TEXT_DIM}; border:none; background:transparent;"
         )
+        light = current_theme_mode() == "light"
         for button in self.findChildren(QPushButton):
             original = button._mini_original_icon
             button.setIcon(
-                _tint_icon(original, C.PRI) if C.PANEL == "#ffffff" else original
+                _tint_icon(original, C.ACCENT_TEXT) if light else original
             )
         self._update_mic_button(force=True)
 
@@ -7490,7 +7499,7 @@ class MiniOrb(QWidget):
         self.mic._mini_original_icon = icon
         self.mic.setIcon(
             _tint_icon(icon, C.MUTED_C if muted else C.GREEN)
-            if C.PANEL == "#ffffff"
+            if current_theme_mode() == "light"
             else icon
         )
         self.mic.setToolTip("Unmute microphone" if muted else "Mute microphone")
@@ -7600,7 +7609,7 @@ class _MiniOrbPaint(QWidget):
         center = QPointF(self.width() / 2, self.height() / 2)
         pulse = 1.0 + 0.12 * math.sin(self.mini._phase)
         p.setPen(QPen(QColor(C.PRI), 1.2))
-        p.setBrush(QColor(0, 70, 85, 150))
+        p.setBrush(qcol(C.PRI_GHO, 150))
         p.drawEllipse(center, 9 * pulse, 9 * pulse)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(C.GREEN))
@@ -7632,7 +7641,7 @@ class ContentReaderWindow(QWidget):
         head = QHBoxLayout()
         self._title = QLabel("RESULT")
         self._title.setFont(QFont(FONT_UI, 13, QFont.Weight.Bold))
-        self._title.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        self._title.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         head.addWidget(self._title, 1)
         dock = QPushButton("↙  RETURN TO JARVIS")
         dock.clicked.connect(owner._reattach_content)
@@ -7677,7 +7686,7 @@ class ContentReaderWindow(QWidget):
             QTabWidget::pane {{ border: 1px solid {C.BORDER}; background: {C.DARK}; }}
             QTabBar::tab {{ background: {C.PANEL}; color: {C.TEXT_DIM}; padding: 7px 12px;
                 border: 1px solid {C.BORDER}; }}
-            QTabBar::tab:selected {{ color: {C.PRI}; background: {C.DARK}; }}
+            QTabBar::tab:selected {{ color: {C.ACCENT_TEXT}; background: {C.DARK}; }}
         """)
         self._docs = {}
         self._syncing_tabs = False
@@ -8750,8 +8759,10 @@ class MainWindow(QMainWindow):
             self.setWindowFlags(self.windowFlags() | Qt.WindowType.FramelessWindowHint)
 
         # Load customization from config
+        from memory.config_manager import get_ui_language, migrate_qt_look
+
+        migrate_qt_look()  # before the accent is read
         _cfg = _read_full_config()
-        from memory.config_manager import get_ui_language
 
         configured_language = _cfg.get("ui_language")
         self._language_missing = not (
@@ -8812,7 +8823,7 @@ class MainWindow(QMainWindow):
         self._terminal_poll_timer.setInterval(25)
         self._terminal_poll_timer.timeout.connect(self._poll_terminal_output)
 
-        # Apply the saved UI colour BEFORE panels/stylesheets are built
+        # The saved accent, or none for the default one. BEFORE panels/stylesheets are built
         _ui_color = (_cfg.get("ui_color") or "").strip()
         if _ui_color and _ui_color.lower() != DEFAULT_UI_COLOR:
             apply_ui_accent(_ui_color)
@@ -8926,7 +8937,7 @@ class MainWindow(QMainWindow):
         _cam_hdr.setContentsMargins(8, 5, 8, 5)
         _cam_title = QLabel("◈  CAMERA FEED")
         _cam_title.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-        _cam_title.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        _cam_title.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         _cam_hdr.addWidget(_cam_title)
         _cam_hdr.addStretch()
         _cam_x = QPushButton("✕  CLOSE")
@@ -8937,7 +8948,7 @@ class MainWindow(QMainWindow):
                 color: {C.TEXT_DIM}; background: transparent;
                 border: none; padding: 2px 6px;
             }}
-            QPushButton:hover {{ color: {C.PRI}; }}
+            QPushButton:hover {{ color: {C.ACCENT_TEXT}; }}
         """)
         _cam_x.clicked.connect(self._close_camera_preview)
         _cam_hdr.addWidget(_cam_x)
@@ -8972,7 +8983,7 @@ class MainWindow(QMainWindow):
         self._video_title = QLabel("▶  VIDEO")
         self._video_title.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
         self._video_title.setText("VIDEO")
-        self._video_title.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        self._video_title.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         _vid_hdr.addWidget(self._video_title)
         _vid_hdr.addStretch()
 
@@ -8985,7 +8996,7 @@ class MainWindow(QMainWindow):
                     color: {C.TEXT_DIM}; background: transparent;
                     border: none; padding: 2px 6px;
                 }}
-                QPushButton:hover {{ color: {C.PRI}; }}
+                QPushButton:hover {{ color: {C.ACCENT_TEXT}; }}
             """)
             return b
 
@@ -8995,7 +9006,7 @@ class MainWindow(QMainWindow):
         self._video_mute_btn = _vid_btn("🔇  SOUND OFF")
         self._video_mute_btn.setText("SOUND OFF")
         self._video_mute_btn.setIcon(
-            _accent_icon(BASE_DIR / "assets" / "icons" / "volume-off.svg", C.PRI)
+            _accent_icon(BASE_DIR / "assets" / "icons" / "volume-off.svg", C.ACCENT_TEXT)
         )
         self._video_mute_btn.setIconSize(QSize(14, 14))
         self._video_mute_btn.setToolTip("Turn video sound on")
@@ -9004,7 +9015,7 @@ class MainWindow(QMainWindow):
 
         _vid_x = _vid_btn("✕  CLOSE")
         _vid_x.setText("CLOSE")
-        _vid_x.setIcon(_accent_icon(BASE_DIR / "assets" / "icons" / "close.svg", C.PRI))
+        _vid_x.setIcon(_accent_icon(BASE_DIR / "assets" / "icons" / "close.svg", C.ACCENT_TEXT))
         _vid_x.setIconSize(QSize(12, 12))
         _vid_x.clicked.connect(self.stop_video)
         _vid_hdr.addWidget(_vid_x)
@@ -9104,7 +9115,7 @@ class MainWindow(QMainWindow):
         self._video_back_btn.setText("")
         self._video_back_btn.setFixedSize(28, 26)
         self._video_back_btn.setIcon(
-            _accent_icon(BASE_DIR / "assets" / "icons" / "rewind.svg", C.PRI)
+            _accent_icon(BASE_DIR / "assets" / "icons" / "rewind.svg", C.ACCENT_TEXT)
         )
         self._video_back_btn.setIconSize(QSize(16, 16))
         self._video_back_btn.setToolTip("Back 10 seconds")
@@ -9117,7 +9128,7 @@ class MainWindow(QMainWindow):
         self._video_play_btn.setText("")
         self._video_play_btn.setFixedSize(28, 26)
         self._video_play_btn.setIcon(
-            _accent_icon(BASE_DIR / "assets" / "icons" / "play.svg", C.PRI)
+            _accent_icon(BASE_DIR / "assets" / "icons" / "play.svg", C.ACCENT_TEXT)
         )
         self._video_play_btn.setIconSize(QSize(16, 16))
         self._video_play_btn.clicked.connect(self._toggle_video_playback)
@@ -9129,7 +9140,7 @@ class MainWindow(QMainWindow):
         self._video_forward_btn.setText("")
         self._video_forward_btn.setFixedSize(28, 26)
         self._video_forward_btn.setIcon(
-            _accent_icon(BASE_DIR / "assets" / "icons" / "fast-forward.svg", C.PRI)
+            _accent_icon(BASE_DIR / "assets" / "icons" / "fast-forward.svg", C.ACCENT_TEXT)
         )
         self._video_forward_btn.setIconSize(QSize(16, 16))
         self._video_forward_btn.setToolTip("Forward 10 seconds")
@@ -9280,7 +9291,7 @@ class MainWindow(QMainWindow):
             QTabBar::tab {{ color:{C.TEXT_DIM}; background:transparent; padding:5px 10px;
                 border:1px solid transparent; border-radius:8px; margin:0 3px 2px 0; }}
             QTabBar::tab:hover {{ color:{C.TEXT}; background:{C.PANEL2}; }}
-            QTabBar::tab:selected {{ color:{C.PRI}; background:{C.PRI_GHO};
+            QTabBar::tab:selected {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO};
                 border:1px solid {C.BORDER}; }}
         """)
         self._bottom_tabs.addTab(self._debug_panel, self._tr("DEBUG CONSOLE"))
@@ -9654,7 +9665,7 @@ class MainWindow(QMainWindow):
             button.setToolTip("Previous tabs" if direction == "left" else "More tabs")
             button.setStyleSheet(f"""
                 QToolButton {{
-                    background: {C.PANEL2}; color: {C.PRI};
+                    background: {C.PANEL2}; color: {C.ACCENT_TEXT};
                     border: 1px solid {C.BORDER}; border-radius: 4px; padding: 1px;
                 }}
                 QToolButton:hover {{
@@ -9683,10 +9694,10 @@ class MainWindow(QMainWindow):
                 QPalette.ColorRole.Button: C.PANEL,
                 QPalette.ColorRole.ButtonText: C.TEXT,
                 QPalette.ColorRole.BrightText: C.PRI,
-                QPalette.ColorRole.Highlight: C.PRI,
-                QPalette.ColorRole.HighlightedText: C.DARK,
-                QPalette.ColorRole.Link: C.PRI,
-                QPalette.ColorRole.LinkVisited: C.PRI,
+                QPalette.ColorRole.Highlight: primary_fill(),
+                QPalette.ColorRole.HighlightedText: C.ON_PRI,
+                QPalette.ColorRole.Link: C.ACCENT_TEXT,
+                QPalette.ColorRole.LinkVisited: C.ACCENT_TEXT,
             }
             for role, color in role_colors.items():
                 palette.setColor(role, QColor(color))
@@ -9716,7 +9727,7 @@ class MainWindow(QMainWindow):
             button.setAccessibleName(self._tr(hint))
             button.setFixedSize(30, 30)
 
-        # All interface icons follow the monochrome foreground in both modes.
+        # All interface icons have one colour in both themes.
         # Preserve each original icon once so repeated theme changes never tint
         # an already-tinted pixmap and gradually damage its alpha mask.
         for widget in QApplication.allWidgets():
@@ -9726,7 +9737,7 @@ class MainWindow(QMainWindow):
             if original is None:
                 original = widget.icon()
                 widget._theme_original_icon = original
-            widget.setIcon(_tint_icon(original, C.PRI))
+            widget.setIcon(_tint_icon(original, C.ACCENT_TEXT))
 
         def put(widget, css):
             try:
@@ -9757,10 +9768,10 @@ class MainWindow(QMainWindow):
                 border: 1px solid {C.BORDER}; border-radius: 8px; padding: 1px;
             }}
             QWidget#TerminalPanel QPushButton:hover {{
-                color: {C.PRI}; background: {C.PRI_GHO}; border-color: {C.PRI_DIM};
+                color: {C.ACCENT_TEXT}; background: {C.PRI_GHO}; border-color: {C.PRI_DIM};
             }}
             QWidget#TerminalPanel QPushButton:pressed {{
-                color: {C.PRI}; background: {C.DARK}; border-color: {C.PRI};
+                color: {C.ACCENT_TEXT}; background: {C.DARK}; border-color: {C.PRI};
             }}
         """,
         )
@@ -9820,7 +9831,7 @@ class MainWindow(QMainWindow):
             QTabBar::tab {{ color:{C.TEXT_DIM}; background:transparent; padding:7px 11px;
                 border:1px solid transparent; border-radius:8px; margin-right:3px; }}
             QTabBar::tab:hover {{ color:{C.TEXT}; background:{C.PANEL2}; }}
-            QTabBar::tab:selected {{ color:{C.PRI}; background:{C.PRI_GHO}; border:1px solid {C.BORDER}; }}
+            QTabBar::tab:selected {{ color:{C.WHITE}; background:{C.PANEL3}; border:1px solid {C.BORDER_B}; }}
         """,
         )
         self._style_tab_scrollers(self._work_tabs)
@@ -9832,8 +9843,8 @@ class MainWindow(QMainWindow):
             QTabBar::tab {{ color:{C.TEXT_DIM}; background:transparent; padding:5px 10px;
                 border:1px solid transparent; border-radius:8px; margin:0 3px 2px 0; }}
             QTabBar::tab:hover {{ color:{C.TEXT}; background:{C.PANEL2}; }}
-            QTabBar::tab:selected {{ color:{C.PRI}; background:{C.PRI_GHO};
-                border:1px solid {C.BORDER}; }}
+            QTabBar::tab:selected {{ color:{C.WHITE}; background:{C.PANEL3};
+                border:1px solid {C.BORDER_B}; }}
         """,
         )
         self._style_tab_scrollers(self._bottom_tabs)
@@ -9849,9 +9860,7 @@ class MainWindow(QMainWindow):
         )
         put(
             self._log,
-            _inset_qss("QTextEdit").replace(
-                "border-radius: 5px;", "border-radius: 10px;"
-            ),
+            _inset_qss("QTextEdit"),
         )
         put(self._terminal_tabs, _tabs_qss())
         self._style_tab_scrollers(self._terminal_tabs)
@@ -9876,13 +9885,13 @@ class MainWindow(QMainWindow):
         self._chat_add_button.setStyleSheet(
             f"QToolButton {{ background:transparent; color:{C.TEXT_MED}; "
             f"border:1px solid transparent; border-radius:10px; font-size:18px; padding-right:7px; }}"
-            f"QToolButton:hover {{ background:{C.PRI_GHO}; color:{C.PRI}; border-color:{C.BORDER}; }}"
+            f"QToolButton:hover {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; border-color:{C.BORDER}; }}"
             f'QToolButton::menu-indicator {{ image:url("{self._chat_menu_chevron}"); '
             f"subcontrol-origin:padding; subcontrol-position:right center; width:9px; height:9px; right:4px; }}"
         )
         put(
             self._chat_send_btn,
-            f"QPushButton {{ background:{C.PRI_GHO}; color:{C.PRI}; border:1px solid {C.PRI_DIM}; "
+            f"QPushButton {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; border:1px solid {C.PRI_DIM}; "
             f"border-radius:10px; padding:0; }}"
             f"QPushButton:hover {{ background:{C.PRI_DIM}; border-color:{C.PRI}; }}"
             f"QPushButton:pressed {{ background:{C.PRI}; }}",
@@ -9901,11 +9910,11 @@ class MainWindow(QMainWindow):
                     f"QPushButton {{ background:transparent; color:{C.TEXT_MED}; border:1px solid transparent; "
                     f"border-radius:9px; padding:5px 10px; }}"
                     f"QPushButton:hover {{ background:{C.PANEL2}; color:{C.TEXT}; border-color:{C.BORDER}; }}"
-                    f"QPushButton:pressed {{ background:{C.PRI_GHO}; color:{C.PRI}; }}",
+                    f"QPushButton:pressed {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; }}",
                 )
         put(
             self._interrupt_btn,
-            f"QPushButton {{ background: {C.PANEL2}; color: {C.MUTED_C};"
+            f"QPushButton {{ background: {C.PANEL2}; color: {C.MUTED_C_TEXT};"
             f" border: 1px solid {C.MUTED_C}; border-radius: 5px; }}"
             f"QPushButton:hover {{ background: {C.DARK}; border-color: {C.MUTED_C}; }}",
         )
@@ -9916,7 +9925,7 @@ class MainWindow(QMainWindow):
             QTabWidget::pane {{ border: 1px solid {C.BORDER}; background: {C.DARK}; }}
             QTabBar::tab {{ background: {C.PANEL}; color: {C.TEXT_DIM};
                 padding: 3px 8px; border: 1px solid {C.BORDER}; }}
-            QTabBar::tab:selected {{ color: {C.PRI}; background: {C.DARK};
+            QTabBar::tab:selected {{ color: {C.ACCENT_TEXT}; background: {C.DARK};
                 border-bottom-color: {C.DARK}; }}
             QTabBar::tab:hover {{ color: {C.TEXT}; }}
         """)
@@ -10173,7 +10182,7 @@ class MainWindow(QMainWindow):
         self._video_play_btn.setText("")
         icon_name = "pause.svg" if playing else "play.svg"
         self._video_play_btn.setIcon(
-            _accent_icon(BASE_DIR / "assets" / "icons" / icon_name, C.PRI)
+            _accent_icon(BASE_DIR / "assets" / "icons" / icon_name, C.ACCENT_TEXT)
         )
         self._video_play_btn.setToolTip("Pause (Space)" if playing else "Play (Space)")
 
@@ -10253,7 +10262,7 @@ class MainWindow(QMainWindow):
         self._video_mute_btn.setText("SOUND OFF" if sound_muted else "SOUND ON")
         icon_name = "volume-off.svg" if sound_muted else "volume-on.svg"
         self._video_mute_btn.setIcon(
-            _accent_icon(BASE_DIR / "assets" / "icons" / icon_name, C.PRI)
+            _accent_icon(BASE_DIR / "assets" / "icons" / icon_name, C.ACCENT_TEXT)
         )
         self._video_mute_btn.setToolTip(
             "Turn video sound on" if sound_muted else "Turn video sound off"
@@ -11228,8 +11237,8 @@ class MainWindow(QMainWindow):
                 background: transparent; color: {C.TEXT_DIM};
                 border: 1px solid {C.BORDER}; border-radius: 8px;
             }}
-            QPushButton:hover {{ color: {C.PRI}; border-color: {C.PRI_DIM}; }}
-            QPushButton:checked {{ color: {C.PRI}; border-color: {C.PRI}; background: {C.PRI_GHO}; }}
+            QPushButton:hover {{ color: {C.ACCENT_TEXT}; border-color: {C.PRI_DIM}; }}
+            QPushButton:checked {{ color: {C.ACCENT_TEXT}; border-color: {C.PRI}; background: {C.PRI_GHO}; }}
         """)
         self._drawer_btn.clicked.connect(self._toggle_settings_center)
         nav.addWidget(self._drawer_btn)
@@ -11352,8 +11361,8 @@ class MainWindow(QMainWindow):
                 font-size: 13px; font-weight: 700; padding: 0;
             }}
             QToolButton::menu-indicator {{ image: none; width: 0px; }}
-            QToolButton:hover {{ color: {C.PRI}; border-color: {C.PRI_DIM}; }}
-            QToolButton:pressed {{ color: {C.PRI}; border-color: {C.PRI}; background: {C.PRI_GHO}; }}
+            QToolButton:hover {{ color: {C.ACCENT_TEXT}; border-color: {C.PRI_DIM}; }}
+            QToolButton:pressed {{ color: {C.ACCENT_TEXT}; border-color: {C.PRI}; background: {C.PRI_GHO}; }}
         """)
         self._header_overflow_menu = QMenu(self._header_overflow_btn)
         self._header_overflow_menu.aboutToShow.connect(
@@ -11404,7 +11413,7 @@ class MainWindow(QMainWindow):
         self._title_lbl.setMargin(0)
         self._title_lbl.setFont(QFont(FONT_MONO, 17, QFont.Weight.Bold))
         self._title_lbl.setStyleSheet(
-            f"color: {C.PRI}; background: {C.DARK}; border: none; padding: 0;"
+            f"color: {C.ACCENT_TEXT}; background: {C.DARK}; border: none; padding: 0;"
         )
         self._title_lbl.setToolTip(header_name)
         self._title_lbl.raise_()
@@ -11424,7 +11433,7 @@ class MainWindow(QMainWindow):
         right_col.setSpacing(2)
         self._clock_lbl = QLabel("00:00:00")
         self._clock_lbl.setFont(QFont(FONT_MONO, 12, QFont.Weight.Bold))
-        self._clock_lbl.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        self._clock_lbl.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         self._clock_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         right_col.addWidget(self._clock_lbl)
         self._date_lbl = QLabel("")
@@ -11456,14 +11465,14 @@ class MainWindow(QMainWindow):
                     padding:0;
                 }}
                 QPushButton:hover {{
-                    color:{C.PRI}; background:{C.PRI_GHO};
+                    color:{C.ACCENT_TEXT}; background:{C.PRI_GHO};
                     border-color:{C.BORDER_B};
                 }}
             """
             close_style = button_style + f"""
                 QPushButton:hover {{
-                    color:#ffffff; background:#c94050;
-                    border-color:#c94050;
+                    color:{C.ON_STATUS}; background:{C.RED};
+                    border-color:{C.RED};
                 }}
             """
             for label, icon_name, tooltip, callback in (
@@ -11570,8 +11579,8 @@ class MainWindow(QMainWindow):
                 border: 1px solid {C.BORDER}; border-radius: 6px;
                 padding: 5px 8px; font-size: 9pt;
             }}
-            QPushButton:hover {{ color: {C.PRI}; border-color: {C.PRI_DIM}; }}
-            QPushButton:checked {{ color: {C.PRI}; border-color: {C.PRI}; background: {C.PRI_GHO}; }}
+            QPushButton:hover {{ color: {C.ACCENT_TEXT}; border-color: {C.PRI_DIM}; }}
+            QPushButton:checked {{ color: {C.ACCENT_TEXT}; border-color: {C.PRI}; background: {C.PRI_GHO}; }}
         """)
         orig_hide = popover.hideEvent
 
@@ -11848,7 +11857,7 @@ class MainWindow(QMainWindow):
         self._connection_lbl.setText(f"● {text}")
         self._connection_lbl.setToolTip("" if connected else self._tr("Connecting…"))
         self._connection_lbl.setStyleSheet(
-            f"color:{C.GREEN if connected else C.ACC2}; background:{C.PRI_GHO}; "
+            f"color:{C.GREEN_TEXT if connected else C.ACC2_TEXT}; background:{C.PRI_GHO}; "
             f"border:1px solid {C.BORDER}; border-radius:8px; padding:3px 5px;"
         )
 
@@ -11876,7 +11885,7 @@ class MainWindow(QMainWindow):
                 padding:5px 8px; min-width:48px; max-width:120px;
                 font-size:8pt; border:1px solid {C.BORDER}; border-bottom:0;
                 margin-right:1px; }}
-            QTabBar::tab:selected {{ color:{C.PRI}; background:{C.PANEL};
+            QTabBar::tab:selected {{ color:{C.ACCENT_TEXT}; background:{C.PANEL};
                 border-color:{C.BORDER_B}; }}
             QTabBar::tab:hover {{ color:{C.TEXT}; background:{C.PRI_GHO}; }}
         """)
@@ -11921,7 +11930,7 @@ class MainWindow(QMainWindow):
             self._tr("Live resource indicators; hover over a metric for details.")
         )
         hdr.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
-        hdr.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        hdr.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         hdr.setMinimumWidth(1)  # a long translation must not widen the panel
         head_row.addWidget(hdr, 1)
         self._connection_lbl = QLabel()
@@ -12026,7 +12035,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(details_rule)
         info_title = QLabel(self._tr("SYSTEM DETAILS"))
         info_title.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-        info_title.setStyleSheet(f"color:{C.PRI}; background:transparent;")
+        info_title.setStyleSheet(f"color:{C.ACCENT_TEXT}; background:transparent;")
         lay.addWidget(info_title)
 
         info_panel = QWidget()
@@ -12040,7 +12049,7 @@ class MainWindow(QMainWindow):
         self._uptime_lbl = QLabel(f"{self._tr('UPTIME')}     --:--:--")
         self._uptime_lbl.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
         self._uptime_lbl.setStyleSheet(
-            f"color: {C.GREEN}; background: transparent; border: none;"
+            f"color: {C.GREEN_TEXT}; background: transparent; border: none;"
         )
         ip_lay.addWidget(self._uptime_lbl)
 
@@ -12096,7 +12105,7 @@ class MainWindow(QMainWindow):
         advanced_title = QLabel(self._tr("ADVANCED TELEMETRY"))
         advanced_title.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
         advanced_title.setStyleSheet(
-            f"color:{C.PRI}; background:transparent; letter-spacing:1px;"
+            f"color:{C.ACCENT_TEXT}; background:transparent; letter-spacing:1px;"
         )
         advanced_layout.addWidget(advanced_title)
 
@@ -12130,7 +12139,7 @@ class MainWindow(QMainWindow):
             caption = QLabel(self._tr(caption_text))
             caption.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
             caption.setStyleSheet(
-                f"color:{C.PRI}; background:transparent; border:none; "
+                f"color:{C.ACCENT_TEXT}; background:transparent; border:none; "
                 f"letter-spacing:1px;"
             )
             card_layout.addWidget(caption)
@@ -12200,7 +12209,7 @@ class MainWindow(QMainWindow):
         project_row.setSpacing(4)
         project_title = QLabel(self._tr("PROJECT FILES"))
         project_title.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
-        project_title.setStyleSheet(f"color:{C.PRI}; background:transparent;")
+        project_title.setStyleSheet(f"color:{C.ACCENT_TEXT}; background:transparent;")
         project_row.addWidget(project_title, 1)
 
         def small_tool(text, tooltip, callback, target_row=None):
@@ -12213,7 +12222,7 @@ class MainWindow(QMainWindow):
             button.setStyleSheet(
                 f"QToolButton {{ color:{C.TEXT_MED}; background:transparent; "
                 f"border:1px solid transparent; border-radius:7px; }}"
-                f"QToolButton:hover {{ color:{C.PRI}; background:{C.PRI_GHO}; "
+                f"QToolButton:hover {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO}; "
                 f"border-color:{C.BORDER}; }}"
             )
             button.clicked.connect(callback)
@@ -12298,7 +12307,7 @@ class MainWindow(QMainWindow):
             f"border-radius:9px; padding:4px; }}"
             f"QTreeView::item {{ min-height:22px; }}"
             f"QTreeView::item:hover {{ background:{C.PRI_GHO}; }}"
-            f"QTreeView::item:selected {{ background:{C.PRI_GHO}; color:{C.PRI}; }}"
+            f"QTreeView::item:selected {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; }}"
             + _scroll_qss()
         )
         self._file_tree.clicked.connect(self._open_project_file)
@@ -12447,7 +12456,7 @@ class MainWindow(QMainWindow):
             QTabBar::tab {{ color:{C.TEXT_DIM}; background:transparent; padding:7px 11px;
                 border:1px solid transparent; border-radius:8px; margin-right:3px; }}
             QTabBar::tab:hover {{ color:{C.TEXT}; background:{C.PANEL2}; }}
-            QTabBar::tab:selected {{ color:{C.PRI}; background:{C.PRI_GHO}; border:1px solid {C.BORDER}; }}
+            QTabBar::tab:selected {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO}; border:1px solid {C.BORDER}; }}
         """)
         chat_page = QWidget()
         chat_lay = QVBoxLayout(chat_page)
@@ -12484,7 +12493,7 @@ class MainWindow(QMainWindow):
         self._clear_chat_btn.setStyleSheet(
             f"QPushButton {{ background:transparent; color:{C.TEXT_MED}; "
             f"border:1px solid {C.BORDER}; border-radius:5px; }}"
-            f"QPushButton:hover {{ color:{C.RED}; border-color:{C.RED}; }}"
+            f"QPushButton:hover {{ color:{C.RED_TEXT}; border-color:{C.RED}; }}"
         )
         self._clear_chat_btn.clicked.connect(self._clear_chat)
         chat_tools.addWidget(self._clear_chat_btn)
@@ -12508,7 +12517,7 @@ class MainWindow(QMainWindow):
             f"QListWidget {{ background:{C.PANEL2}; color:{C.TEXT}; "
             f"border:0; border-radius:5px; }}"
             f"QListWidget::item {{ padding:6px; border-bottom:1px solid {C.BORDER}; }}"
-            f"QListWidget::item:selected {{ background:{C.PRI_GHO}; color:{C.PRI}; }}"
+            f"QListWidget::item:selected {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; }}"
         )
         self._chat_switcher_list.itemClicked.connect(self._switch_chat_item)
         switcher_layout.addWidget(self._chat_switcher_list)
@@ -12544,7 +12553,7 @@ class MainWindow(QMainWindow):
         self._chat_latest_btn.setIconSize(QSize(14, 14))
         self._chat_latest_btn.setToolTip(self._tr("Scroll to the latest message"))
         self._chat_latest_btn.setStyleSheet(f"""
-            QPushButton {{ background:{C.PANEL}; color:{C.PRI};
+            QPushButton {{ background:{C.PANEL}; color:{C.ACCENT_TEXT};
                 border:1px solid {C.BORDER_B}; border-radius:15px;
                 padding:0 8px; text-align:left; }}
             QPushButton:hover {{ background:{C.PRI_GHO}; border-color:{C.PRI_DIM}; }}
@@ -12923,7 +12932,7 @@ class MainWindow(QMainWindow):
         self._composer_goal_label.setObjectName("ChatGoalLabel")
         self._composer_goal_label.setWordWrap(True)
         self._composer_goal_label.setStyleSheet(
-            f"QLabel {{ color:{C.PRI}; background:transparent; border:0; }}"
+            f"QLabel {{ color:{C.ACCENT_TEXT}; background:transparent; border:0; }}"
         )
         goal_row.addWidget(self._composer_goal_label, 1)
         self._composer_goal_edit = QToolButton()
@@ -12933,7 +12942,7 @@ class MainWindow(QMainWindow):
         self._composer_goal_edit.setToolTip(self._tr("Edit active chat goal"))
         self._composer_goal_edit.setStyleSheet(
             f"QToolButton {{ color:{C.TEXT_MED}; background:transparent; border:0; padding:3px 5px; }}"
-            f"QToolButton:hover {{ color:{C.PRI}; }}"
+            f"QToolButton:hover {{ color:{C.ACCENT_TEXT}; }}"
         )
         self._composer_goal_edit.clicked.connect(self._set_chat_goal)
         goal_row.addWidget(self._composer_goal_edit)
@@ -12946,7 +12955,7 @@ class MainWindow(QMainWindow):
         self._composer_goal_clear.setStyleSheet(
             f"QToolButton {{ color:{C.TEXT_MED}; background:transparent; border:0; "
             f"font-size:16px; padding:1px 5px; }}"
-            f"QToolButton:hover {{ color:{C.RED}; }}"
+            f"QToolButton:hover {{ color:{C.RED_TEXT}; }}"
         )
         self._composer_goal_clear.clicked.connect(self._clear_chat_goal)
         goal_row.addWidget(self._composer_goal_clear)
@@ -12968,7 +12977,7 @@ class MainWindow(QMainWindow):
         self._interrupt_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._interrupt_btn.setStyleSheet(f"""
             QPushButton {{
-                background: {C.PRI_GHO}; color: {C.MUTED_C};
+                background: {C.PRI_GHO}; color: {C.MUTED_C_TEXT};
                 border: 1px solid {C.MUTED_C}; border-radius: 9px;
                 padding: 0 7px; text-align: left;
             }}
@@ -12990,7 +12999,7 @@ class MainWindow(QMainWindow):
             f"QPushButton {{ background:{C.PANEL2}; color:{C.TEXT_MED}; "
             f"border:1px solid {C.BORDER}; border-radius:9px; "
             f"padding:0 7px; text-align:left; }}"
-            f"QPushButton:hover {{ color:{C.MUTED_C}; border-color:{C.MUTED_C}; }}"
+            f"QPushButton:hover {{ color:{C.MUTED_C_TEXT}; border-color:{C.MUTED_C}; }}"
         )
         self._stop_all_btn.setIconSize(QSize(14, 14))
         self._stop_all_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -13017,7 +13026,7 @@ class MainWindow(QMainWindow):
         self._lecture_btn.setStyleSheet(
             f"QPushButton {{ background:{C.PANEL2}; color:{C.TEXT_MED}; border:1px solid {C.BORDER}; "
             f"border-radius:9px; padding:0 7px; text-align:left; }} "
-            f"QPushButton:hover {{ color:{C.PRI}; background:{C.PRI_GHO}; border-color:{C.PRI_DIM}; }}"
+            f"QPushButton:hover {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO}; border-color:{C.PRI_DIM}; }}"
         )
         self._lecture_btn.clicked.connect(self._toggle_lecture_recording)
         action_row.addWidget(self._lecture_btn)
@@ -13046,7 +13055,7 @@ class MainWindow(QMainWindow):
         """Floating overlay panel shown when the ⚙ header button is toggled."""
         _BTN_STYLE_PRI = f"""
             QPushButton {{
-                background: {C.PANEL2}; color: {C.PRI};
+                background: {C.PANEL2}; color: {C.ACCENT_TEXT};
                 border: 1px solid {C.PRI_DIM}; border-radius: 3px;
                 text-align: left; padding: 0 8px;
             }}
@@ -13058,7 +13067,7 @@ class MainWindow(QMainWindow):
                 border: 1px solid {C.BORDER}; border-radius: 3px;
                 text-align: left; padding: 0 8px;
             }}
-            QPushButton:hover {{ color: {C.PRI}; border-color: {C.BORDER_B}; }}
+            QPushButton:hover {{ color: {C.ACCENT_TEXT}; border-color: {C.BORDER_B}; }}
         """
 
         self._BTN_PRI, self._BTN_DIM = _BTN_STYLE_PRI, _BTN_STYLE_DIM
@@ -13239,7 +13248,7 @@ class MainWindow(QMainWindow):
         hdr = QLabel(self._tr("CONTROLS"))
         hdr.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
         hdr.setStyleSheet(
-            f"color:{C.PRI}; background:transparent; padding:2px 2px 7px;"
+            f"color:{C.ACCENT_TEXT}; background:transparent; padding:2px 2px 7px;"
             f"border-bottom:1px solid {C.BORDER}; letter-spacing:1px;"
         )
         outer.addWidget(hdr)
@@ -13271,7 +13280,7 @@ class MainWindow(QMainWindow):
             title_label = QLabel(self._tr(title))
             title_label.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
             title_label.setStyleSheet(
-                f"color:{C.PRI}; background:transparent; letter-spacing:.5px;"
+                f"color:{C.ACCENT_TEXT}; background:transparent; letter-spacing:.5px;"
             )
             section_lay.addWidget(title_label)
             if description:
@@ -13294,7 +13303,7 @@ class MainWindow(QMainWindow):
                     text-align:left; padding:0 10px;
                 }}
                 QPushButton:hover {{
-                    background:{C.PRI_GHO}; color:{C.PRI};
+                    background:{C.PRI_GHO}; color:{C.ACCENT_TEXT};
                     border-color:{C.PRI_DIM};
                 }}
             """)
@@ -13378,7 +13387,7 @@ class MainWindow(QMainWindow):
                 background:{C.PANEL}; color:{C.WHITE};
                 border:1px solid {C.BORDER_B};
                 selection-background-color:{C.PRI_GHO};
-                selection-color:{C.PRI}; outline:0; padding:4px;
+                selection-color:{C.ACCENT_TEXT}; outline:0; padding:4px;
             }}
         """
         self._ui_language_combo.setStyleSheet(combo_style)
@@ -13754,7 +13763,7 @@ class MainWindow(QMainWindow):
             f"QCheckBox {{ spacing:6px; color:{C.TEXT}; }}"
             f"QCheckBox::indicator {{ width:18px; height:18px; border:1px solid {C.BORDER_B}; border-radius:5px; background:{C.PANEL2}; }}"
             f"QCheckBox::indicator:checked {{ background:{C.PRI}; border-color:{C.PRI}; }}"
-            f"QCheckBox:focus {{ color:{C.PRI}; }}"
+            f"QCheckBox:focus {{ color:{C.ACCENT_TEXT}; }}"
         )
         background_toggle.setChecked(self._background_mode)
         hide_button = QPushButton(self._tr("Hide JARVIS to system tray"))
@@ -14524,7 +14533,7 @@ class MainWindow(QMainWindow):
         self._computer_control_note = QLabel()
         self._computer_control_note.setWordWrap(True)
         self._computer_control_note.setStyleSheet(
-            f"color:{C.ACC2}; background:{C.PANEL2}; "
+            f"color:{C.ACC2_TEXT}; background:{C.PANEL2}; "
             f"border:1px solid {C.ACC2}; border-radius:7px; padding:8px;"
         )
         section._layout.addWidget(self._computer_control_note)
@@ -14557,7 +14566,7 @@ class MainWindow(QMainWindow):
             ),
         ):
             warning = QLabel("CONFIRM")
-            warning.setStyleSheet(f"color:{C.ACC2}; font-weight:700;")
+            warning.setStyleSheet(f"color:{C.ACC2_TEXT}; font-weight:700;")
             future.add_row(SettingRow(self._tr(title), self._tr(description), warning))
         layout.addWidget(future)
 
@@ -15212,9 +15221,12 @@ class MainWindow(QMainWindow):
                 current.get("ui_color", "") or DEFAULT_UI_COLOR
             ).lower()
             changes = {"ui_opacity": opacity}
-            if color:
-                changes["ui_color"] = color
-            update_json(API_FILE, lambda data: data.update(changes))
+
+            def store(data: dict) -> None:
+                data.update(changes)
+                _store_accent(data, color)
+
+            update_json(API_FILE, store)
         except Exception as exc:
             self._log.append_log(f"ERR: Appearance save failed — {exc}")
             return False
@@ -15486,7 +15498,7 @@ class MainWindow(QMainWindow):
         shell_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         shell_button.setCursor(Qt.CursorShape.PointingHandCursor)
         shell_button.setStyleSheet(
-            f"QToolButton {{ color:{C.PRI}; background:transparent; border:1px solid {C.BORDER}; border-radius:8px; }}"
+            f"QToolButton {{ color:{C.ACCENT_TEXT}; background:transparent; border:1px solid {C.BORDER}; border-radius:8px; }}"
             f"QToolButton:hover {{ background:{C.PRI_GHO}; border-color:{C.PRI_DIM}; }}"
         )
         shell_menu = QMenu(shell_button)
@@ -16719,7 +16731,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self._pending_image_button.setToolTip("Remove the pasted screenshot")
         self._pending_image_button.setStyleSheet(f"""
             QPushButton {{
-                background: {C.PRI_GHO}; color: {C.PRI};
+                background: {C.PRI_GHO}; color: {C.ACCENT_TEXT};
                 border: 1px solid {C.PRI_DIM}; border-radius: 8px; padding: 0 7px;
             }}
             QPushButton:hover {{ border-color: {C.PRI}; }}
@@ -16742,7 +16754,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             QToolButton {{ background:{C.PANEL}; color:{C.TEXT_MED};
                 border:1px solid {C.BORDER}; border-radius:8px;
                 padding:0 7px; font-size:8pt; }}
-            QToolButton:hover {{ color:{C.PRI}; border-color:{C.PRI_DIM};
+            QToolButton:hover {{ color:{C.ACCENT_TEXT}; border-color:{C.PRI_DIM};
                 background:{C.PRI_GHO}; }}
             QToolButton::menu-indicator {{ image:none; }}
         """)
@@ -16765,7 +16777,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self._chat_add_button.setStyleSheet(
             f"QToolButton {{ background:transparent; color:{C.TEXT_MED}; "
             f"border:1px solid transparent; border-radius:10px; font-size:18px; padding-right:7px; }}"
-            f"QToolButton:hover {{ background:{C.PRI_GHO}; color:{C.PRI}; border-color:{C.BORDER}; }}"
+            f"QToolButton:hover {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; border-color:{C.BORDER}; }}"
             f'QToolButton::menu-indicator {{ image:url("{menu_chevron}"); '
             f"subcontrol-origin:padding; subcontrol-position:right center; width:9px; height:9px; right:4px; }}"
         )
@@ -16774,7 +16786,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             f"QMenu {{ background:{C.PANEL}; color:{C.TEXT}; "
             f"border:1px solid {C.BORDER_B}; padding:5px; }}"
             f"QMenu::item {{ padding:7px 22px 7px 25px; border-radius:5px; }}"
-            f"QMenu::item:selected {{ color:{C.PRI}; background:{C.PRI_GHO}; }}"
+            f"QMenu::item:selected {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO}; }}"
             f"QMenu::separator {{ height:1px; background:{C.BORDER}; margin:4px 7px; }}"
         )
         file_action = add_menu.addAction(
@@ -16835,7 +16847,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self._chat_send_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._chat_send_btn.setToolTip(self._tr("Send message · Enter"))
         self._chat_send_btn.setStyleSheet(f"""
-            QPushButton {{ background:{C.PRI_GHO}; color:{C.PRI};
+            QPushButton {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT};
                 border:1px solid {C.PRI_DIM}; border-radius:10px; padding:0; }}
             QPushButton:hover {{ background:{C.PRI_DIM}; border-color:{C.PRI}; }}
         """)
@@ -16880,7 +16892,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             f"border:1px solid {C.BORDER}; border-radius:7px; padding:0 12px; }}"
         )
         save.setStyleSheet(
-            f"QPushButton {{ color:{C.PRI}; background:{C.PRI_GHO}; "
+            f"QPushButton {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO}; "
             f"border:1px solid {C.PRI_DIM}; border-radius:7px; padding:0 12px; }}"
             f"QPushButton:hover {{ border-color:{C.PRI}; }}"
         )
@@ -17044,13 +17056,13 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
         dot = QLabel("◈")
         dot.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
-        dot.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        dot.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         hdr.addWidget(dot)
 
         self._content_title_lbl = QLabel("BRIEFING")
         self._content_title_lbl.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
         self._content_title_lbl.setStyleSheet(
-            f"color: {C.PRI}; background: transparent; letter-spacing: 1px;"
+            f"color: {C.ACCENT_TEXT}; background: transparent; letter-spacing: 1px;"
         )
         hdr.addWidget(self._content_title_lbl)
         hdr.addStretch()
@@ -17154,7 +17166,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             QTabWidget::pane {{ border: 1px solid {C.BORDER}; background: {C.DARK}; }}
             QTabBar::tab {{ background: {C.PANEL}; color: {C.TEXT_DIM};
                 padding: 3px 8px; border: 1px solid {C.BORDER}; }}
-            QTabBar::tab:selected {{ color: {C.PRI}; background: {C.DARK};
+            QTabBar::tab:selected {{ color: {C.ACCENT_TEXT}; background: {C.DARK};
                 border-bottom-color: {C.DARK}; }}
             QTabBar::tab:hover {{ color: {C.TEXT}; }}
         """)
@@ -17184,7 +17196,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         browser.setHtml(
             f'<div style="margin:24px auto; max-width:520px; text-align:center; '
             f'color:{C.TEXT_MED}; font-family:{FONT_UI};">'
-            f'<div style="font-size:18px; color:{C.PRI}; font-weight:600;">No results yet</div>'
+            f'<div style="font-size:18px; color:{C.ACCENT_TEXT}; font-weight:600;">No results yet</div>'
             f'<div style="margin-top:6px; color:{C.TEXT_DIM};">Search results, news, and documents will appear here.</div>'
             f"</div>"
         )
@@ -17363,13 +17375,13 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             body = " ".join(item["body"])
             links = "".join(
                 f'<a href="{_html.escape(url, quote=True)}" '
-                f'style="color:{C.PRI};">Open source ↗</a> '
+                f'style="color:{C.ACCENT_TEXT};">Open source ↗</a> '
                 for url in item["links"]
             )
             cards.append(
                 f'<div style="background:{C.PANEL}; border:1px solid {C.BORDER}; '
                 f'border-radius:8px; padding:12px 14px; margin:0 0 10px 0;">'
-                f'<h3 style="color:{C.PRI}; margin:0 0 7px 0;">'
+                f'<h3 style="color:{C.ACCENT_TEXT}; margin:0 0 7px 0;">'
                 f'{item["number"]}. {_html.escape(item["title"])}</h3>'
                 f'<p style="color:{C.TEXT}; margin:0 0 8px 0;">{_html.escape(body)}</p>'
                 f"<div>{links}</div></div>"
@@ -17820,7 +17832,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 )
             if f.get("suggestion"):
                 parts.append(
-                    f'<div style="margin-left:12px; color:{C.PRI};">'
+                    f'<div style="margin-left:12px; color:{C.ACCENT_TEXT};">'
                     f'&rarr; {e(f["suggestion"])}</div>'
                 )
             parts.append("</div>")
@@ -17874,7 +17886,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         b.setCursor(Qt.CursorShape.PointingHandCursor)
         b.setMinimumHeight(24)
         edge = C.BORDER_B if primary else C.BORDER
-        col = C.PRI if primary else C.TEXT_MED
+        col = C.ACCENT_TEXT if primary else C.TEXT_MED
         b.setStyleSheet(f"""
             QPushButton {{
                 background: {C.PANEL2}; color: {col};
@@ -17905,13 +17917,13 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         hdr.setSpacing(6)
         dot = QLabel("◈")
         dot.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
-        dot.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        dot.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         hdr.addWidget(dot)
 
         self._quiz_title_lbl = QLabel("QUIZ")
         self._quiz_title_lbl.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
         self._quiz_title_lbl.setStyleSheet(
-            f"color: {C.PRI}; background: transparent; letter-spacing: 1px;"
+            f"color: {C.ACCENT_TEXT}; background: transparent; letter-spacing: 1px;"
         )
         hdr.addWidget(self._quiz_title_lbl)
         hdr.addStretch()
@@ -18309,7 +18321,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._autostart_btn.setText(self._tr("Auto-start: On"))
             self._autostart_btn.setStyleSheet(f"""
                 QPushButton {{
-                    background: {C.PANEL2}; color: {C.GREEN};
+                    background: {C.PANEL2}; color: {C.GREEN_TEXT};
                     border: 1px solid {C.GREEN_D}; border-radius: 3px;
                     text-align: left; padding: 0 8px;
                 }}
@@ -18365,7 +18377,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             return
         st = self._wake_state()
         _on = f"""
-            QPushButton {{ background: {C.PRI_GHO}; color: {C.GREEN};
+            QPushButton {{ background: {C.PRI_GHO}; color: {C.GREEN_TEXT};
                 border: 1px solid {C.GREEN_D}; border-radius: 6px;
                 text-align: left; padding: 0 10px; }}
             QPushButton:hover {{ background: {C.PANEL2}; }}"""
@@ -18373,7 +18385,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             QPushButton {{ background: {C.PANEL2}; color: {C.TEXT_MED};
                 border: 1px solid {C.BORDER}; border-radius: 6px;
                 text-align: left; padding: 0 10px; }}
-            QPushButton:hover {{ color: {C.PRI}; border-color: {C.BORDER_B}; }}"""
+            QPushButton:hover {{ color: {C.ACCENT_TEXT}; border-color: {C.BORDER_B}; }}"""
         self._wake_btn.setEnabled(True)
         if not st["ready"]:
             self._wake_btn.setText(self._tr("Download wake word"))
@@ -18400,15 +18412,15 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         from memory.config_manager import get_push_to_talk_enabled
 
         _on = f"""
-            QPushButton {{ background: rgba(0,255,136,18); color: {C.GREEN};
+            QPushButton {{ background: {C.GREEN_GHO}; color: {C.GREEN_TEXT};
                 border: 1px solid {C.GREEN_D}; border-radius: 6px;
                 text-align: left; padding: 0 10px; }}
-            QPushButton:hover {{ background: rgba(0,255,136,30); }}"""
+            QPushButton:hover {{ border-color: {C.GREEN}; }}"""
         _off = f"""
             QPushButton {{ background: {C.PANEL2}; color: {C.TEXT_MED};
                 border: 1px solid {C.BORDER}; border-radius: 6px;
                 text-align: left; padding: 0 10px; }}
-            QPushButton:hover {{ color: {C.PRI}; border-color: {C.BORDER_B}; }}"""
+            QPushButton:hover {{ color: {C.ACCENT_TEXT}; border-color: {C.BORDER_B}; }}"""
 
         ptt = get_push_to_talk_enabled()
         self._ptt_btn.setText(
@@ -18543,7 +18555,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._brief_btn.setText(self._tr("Morning brief: On"))
             self._brief_btn.setStyleSheet(f"""
                 QPushButton {{
-                    background: {C.PANEL2}; color: {C.GREEN};
+                    background: {C.PANEL2}; color: {C.GREEN_TEXT};
                     border: 1px solid {C.GREEN_D}; border-radius: 3px;
                     text-align: left; padding: 0 8px;
                 }}
@@ -18594,12 +18606,8 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self._apply_theme_state(accent=hex_color)
 
     def _preview_ui_theme(self, mode: str):
-        """Apply a monochrome Black/White preset as one atomic theme transition."""
-        selected = str(mode or "").strip().lower()
-        if selected in {"dark", "black"}:
-            self._apply_theme_state(mode="dark", accent="#ffffff")
-        elif selected in {"light", "white"}:
-            self._apply_theme_state(mode="light", accent="#000000")
+        """Show Dark or Light; the accent stays."""
+        self._apply_theme_state(mode=mode)
 
     def _preview_ui_opacity(self, opacity: int):
         value = max(60, min(100, int(opacity)))
@@ -18658,13 +18666,16 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 data["assistant_custom_instructions"] = str(
                     identity_preferences.get("assistant_custom_instructions", "")
                 ).strip()[:1500]
-            if color:
-                data["ui_color"] = color
             if voice:
                 selected_voice = voice if voice in AVAILABLE_VOICES else DEFAULT_VOICE
                 data["voice_name"] = selected_voice
                 voice_changed = selected_voice != previous_voice
-            update_json(API_FILE, lambda current: current.update(data))
+
+            def store(current: dict) -> None:
+                current.update(data)
+                _store_accent(current, color)
+
+            update_json(API_FILE, store)
         except Exception as exc:
             self._log.append_log(f"ERR: Config save failed — {exc}")
             return False
@@ -19163,7 +19174,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             )
             self._lecture_btn.setToolTip(f"Stop lecture recording - {elapsed}")
             self._lecture_btn.setStyleSheet(f"""
-                QPushButton {{ background:{C.PRI_GHO}; color:{C.MUTED_C};
+                QPushButton {{ background:{C.PRI_GHO}; color:{C.MUTED_C_TEXT};
                     border:1px solid {C.MUTED_C}; border-radius:9px;
                     padding:0 7px; text-align:left; }}
                 QPushButton:hover {{ background:{C.PRI_GHO}; border-color:{C.MUTED_C}; }}
@@ -19178,7 +19189,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 QPushButton {{ background:{C.PANEL2}; color:{C.TEXT_MED};
                     border:1px solid {C.BORDER}; border-radius:9px;
                     padding:0 7px; text-align:left; }}
-                QPushButton:hover {{ color:{C.PRI}; background:{C.PRI_GHO};
+                QPushButton:hover {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO};
                     border-color:{C.PRI_DIM}; }}
             """)
 
@@ -19212,7 +19223,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._mute_btn.setToolTip("Microphone muted · click to unmute · F4")
             self._mute_btn.setStyleSheet(f"""
                 QPushButton {{
-                    background: {C.PANEL2}; color: {C.MUTED_C};
+                    background: {C.PANEL2}; color: {C.MUTED_C_TEXT};
                     border: 1px solid {C.MUTED_C}; border-radius: 9px;
                     padding: 0 7px; text-align: left;
                 }}
@@ -19229,7 +19240,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._mute_btn.setToolTip("Microphone active · click to mute · F4")
             self._mute_btn.setStyleSheet(f"""
                 QPushButton {{
-                    background: {C.PANEL2}; color: {C.GREEN};
+                    background: {C.PANEL2}; color: {C.GREEN_TEXT};
                     border: 1px solid {C.GREEN}; border-radius: 9px;
                     padding: 0 7px; text-align: left;
                 }}
@@ -19304,7 +19315,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         if not hasattr(self, "_dev_mode_btn"):
             return
         state = "ON" if self._development_mode else "OFF"
-        color = C.GREEN if self._development_mode else C.TEXT_DIM
+        color = C.GREEN_TEXT if self._development_mode else C.TEXT_DIM
         self._dev_mode_btn.setText(
             self._tr(
                 "Developer mode: On"
@@ -19315,7 +19326,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self._dev_mode_btn.setStyleSheet(
             f"QPushButton {{ background: transparent; color: {color}; "
             f"border: 1px solid {C.BORDER}; border-radius: 3px; text-align: left; padding: 0 8px; }}"
-            f"QPushButton:hover {{ border-color: {C.PRI_DIM}; color: {C.PRI}; }}"
+            f"QPushButton:hover {{ border-color: {C.PRI_DIM}; color: {C.ACCENT_TEXT}; }}"
         )
 
     def _toggle_development_mode(self, enabled: bool | None = None) -> bool:
@@ -19456,7 +19467,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                     )
                     request_more = (
                         f'<div style="margin-top:4px;"><a href="expand-turn:{turn_id}" '
-                        f'style="color:{C.PRI};text-decoration:none;font-size:9pt;">Show more</a></div>'
+                        f'style="color:{C.ACCENT_TEXT};text-decoration:none;font-size:9pt;">Show more</a></div>'
                     )
             status = _html.escape(str(row.get("status", "pending")).upper())
             status_label = (
@@ -19487,7 +19498,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 f'</td></tr></table></td></tr><tr><td height="5"></td></tr>'
                 f'<tr><td align="left"><table width="96%" cellspacing="0" cellpadding="0">'
                 f'<tr><td style="padding:3px 8px 1px 8px;background:transparent;">'
-                f'<div style="color:{C.PRI};font-size:8pt;font-weight:bold;margin-bottom:3px;">JARVIS'
+                f'<div style="color:{C.ACCENT_TEXT};font-size:8pt;font-weight:bold;margin-bottom:3px;">JARVIS'
                 f'{(" · " + status_label) if status_label else ""}</div>'
                 f'<div style="color:{answer_color};font-size:10pt;line-height:1.4;">{answer}</div>'
                 f'<div style="margin-top:3px;"><a href="copy-answer:{turn_id}" title="Copy response · {stamp_title}" '
@@ -19742,7 +19753,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 item = QListWidgetItem(label)
                 item.setData(Qt.ItemDataRole.UserRole, chat_id)
                 if chat_id == self._active_chat_id:
-                    item.setForeground(QColor(C.PRI))
+                    item.setForeground(QColor(C.ACCENT_TEXT))
                     item.setToolTip("Current chat")
                 else:
                     item.setToolTip("Select to switch to this chat")
@@ -20221,7 +20232,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             f"QDialog {{ background-color: {C.DARK}; color: {C.TEXT}; }}"
             f"QFrame#authCard {{ background: {C.PANEL}; border: 1px solid {C.BORDER}; border-radius: 16px; }}"
             f"QLineEdit {{ background: {C.PANEL2}; color: {C.TEXT}; border: 1px solid {C.BORDER}; "
-            f"border-radius: 8px; padding: 13px 14px; selection-background-color: {C.PRI}; }}"
+            f"border-radius: 8px; padding: 13px 14px; selection-background-color: {C.PRI_GHO}; }}"
             f"QLineEdit:focus {{ border: 1px solid {C.PRI}; }}"
             f"QPushButton {{ min-height: 42px; border-radius: 8px; font-weight: 600; }}"
         )
@@ -20238,7 +20249,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         brand = QLabel("J.A.R.V.I.S.")
         brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
         brand.setStyleSheet(
-            f"color: {C.PRI}; font-size: 13px; font-weight: bold; letter-spacing: 2px;"
+            f"color: {C.ACCENT_TEXT}; font-size: 13px; font-weight: bold; letter-spacing: 2px;"
         )
         card_layout.addWidget(brand)
         title = QLabel("Please verify your identity")
@@ -20267,7 +20278,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         unlock = QPushButton("UNLOCK")
         unlock.setMinimumHeight(46)
         unlock.setStyleSheet(
-            f"QPushButton {{ background: {C.PRI}; color: {C.DARK}; border: none; }} QPushButton:hover {{ background: {C.WHITE}; }} QPushButton:disabled {{ background: {C.PANEL2}; color: {C.TEXT_DIM}; }}"
+            f"QPushButton {{ background: {primary_fill()}; color: {C.ON_PRI}; border: 1px solid {C.PRI_DIM}; }} QPushButton:hover {{ border-color: {C.WHITE}; }} QPushButton:disabled {{ background: {C.PANEL2}; color: {C.TEXT_DIM}; }}"
         )
         card_layout.addWidget(unlock)
 
@@ -20277,7 +20288,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             face_btn = QPushButton("VERIFY FACE")
             face_btn.setMinimumHeight(42)
             face_btn.setStyleSheet(
-                f"QPushButton {{ background: transparent; color: {C.PRI}; border: 1px solid {C.BORDER}; }} QPushButton:hover {{ background: {C.PRI_GHO}; border-color: {C.PRI}; }} QPushButton:disabled {{ color: {C.TEXT_DIM}; }}"
+                f"QPushButton {{ background: transparent; color: {C.ACCENT_TEXT}; border: 1px solid {C.BORDER}; }} QPushButton:hover {{ background: {C.PRI_GHO}; border-color: {C.PRI}; }} QPushButton:disabled {{ color: {C.TEXT_DIM}; }}"
             )
             card_layout.addWidget(face_btn)
         layout.addWidget(card, 0, Qt.AlignmentFlag.AlignCenter)

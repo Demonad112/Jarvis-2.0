@@ -97,7 +97,7 @@ class TaskPanel(QWidget):
         self.active_summary.setWordWrap(True)
         self.active_summary.setMaximumHeight(68)
         self.active_summary.setStyleSheet(
-            f"color: {C.PRI}; background: {C.PANEL2}; border: 1px solid {C.BORDER}; "
+            f"color: {C.ACCENT_TEXT}; background: {C.PANEL2}; border: 1px solid {C.BORDER}; "
             "border-radius: 6px; padding: 7px;"
         )
         root.addWidget(self.active_summary)
@@ -337,7 +337,7 @@ class TaskPanel(QWidget):
         self.setStyleSheet(self._panel_stylesheet())
         if hasattr(self, "active_summary"):
             self.active_summary.setStyleSheet(
-                f"color: {C.PRI}; background: {C.PANEL2}; border: 1px solid {C.BORDER}; "
+                f"color: {C.ACCENT_TEXT}; background: {C.PANEL2}; border: 1px solid {C.BORDER}; "
                 "border-radius: 6px; padding: 7px;"
             )
         self.update()

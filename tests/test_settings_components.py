@@ -709,8 +709,8 @@ class SettingsComponentTests(unittest.TestCase):
     def test_appearance_presets_have_readable_touch_targets(self):
         panel = CustomizeOverlay(embedded=True, appearance_only=True)
         for object_name in (
-            "AppearanceBlackPreset",
-            "AppearanceWhitePreset",
+            "AppearanceDarkPreset",
+            "AppearanceLightPreset",
             "AppearanceDefaultPreset",
         ):
             button = panel.findChild(QPushButton, object_name)
