@@ -25,7 +25,7 @@ Settings → Appearance: dark or light, any accent colour, window opacity (60–
 |---|---|
 | Colours | `gui/themes/tokens.py`: `_DARK_SURFACES`, `_LIGHT_SURFACES`, `_DARK_ACCENT_BASE`, `_LIGHT_ACCENT_BASE`; status colours in class `C` |
 | Spacing, corners, motion, focus | `Space`, `Radius`, `Motion`, `Focus` in the same file |
-| Fonts | `gui/themes/typography.py` (Inter, JetBrains Mono, with system fallbacks) |
+| Fonts | `gui/themes/typography.py` (Inter, JetBrains Mono, with system fallbacks); the files are in `assets/fonts/` and `load_fonts()` registers them |
 | Buttons, fields, lists, tabs, scrollbars, menus | `gui/themes/styles.py` |
 | Live theme switching | `gui/themes/manager.py` |
 | Centrepiece | `HudCanvas` in `gui/app/main_window.py` |
@@ -63,6 +63,15 @@ Renders four states, sample controls and the palette to `design/out/`, without o
 ```
 
 A variant is a file in `design/variants/` with `tokens(C)`, `paint(hud, p, cx, cy, r, W, H)` or both; `reactor_core.py` is an example. The preview does not show the real panels or layout, so the final design still needs a look in the app.
+
+The whole window, with sample readings and a sample conversation, and the painting time of the centrepiece:
+
+```powershell
+.\.venv\Scripts\python.exe design\preview_window.py --state listening
+.\.venv\Scripts\python.exe design\preview_look.py --time
+```
+
+`design/graphite/` holds the specification of the Graphite look, which is being built in phases. Its pictures are the target, not the present state.
 
 ## Check after a change
 

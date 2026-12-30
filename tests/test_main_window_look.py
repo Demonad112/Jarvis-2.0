@@ -174,3 +174,29 @@ def test_dim_text_can_be_read_on_every_panel():
             light(_DARK_SURFACES[name]) + 0.05
         )
         assert ratio >= 4.5, (name, round(ratio, 2))
+
+
+def test_a_new_centrepiece_and_the_showcase_reach_the_real_window(window):
+    # Both looked for an attribute that only the stand-in of a test had.
+    with patch("memory.config_manager.save_hud_style"):
+        window._set_hud_style("orbital")
+        assert window.hud.hud_style == "orbital"
+        window._set_hud_style("helix")
+        assert window.hud.hud_style == "helix"
+    window._apply_showcase_state("SPEAKING")
+    assert window.hud.speaking
+    window._apply_showcase_state("MUTED")
+    assert window.hud.muted and not window._muted
+    window._reset_showcase_state()
+    assert not window.hud.muted and not window.hud.speaking
+
+
+def test_the_fonts_of_the_window_come_with_jarvis(app):
+    from PyQt6.QtGui import QFontInfo
+
+    from gui.themes.typography import load_fonts, mono_font, ui_font
+
+    families = load_fonts()
+    assert "Inter" in families and "JetBrains Mono" in families
+    assert QFontInfo(ui_font(14)).family() == "Inter"
+    assert QFontInfo(mono_font(14)).family() == "JetBrains Mono"

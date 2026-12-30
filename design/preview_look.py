@@ -3,6 +3,7 @@
     .venv\\Scripts\\python.exe design\\preview_look.py --out design\\out --name current
     .venv\\Scripts\\python.exe design\\preview_look.py --accent "#ff8a3d" --mode light
     .venv\\Scripts\\python.exe design\\preview_look.py --variant reactor_core --low
+    .venv\\Scripts\\python.exe design\\preview_look.py --variant reactor_core --time
 
 One sheet per run: four states of the HUD, sample controls and the palette.
 A variant is design/variants/<name>.py with any of
@@ -12,6 +13,7 @@ A variant is design/variants/<name>.py with any of
 so ideas can be compared before the app itself is changed.
 It uses a temporary profile and never calls apply_ui_theme(), which would save
 the theme of the real app. No window is shown.
+--time measures how long one picture takes to paint instead of drawing a sheet.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ import random
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +41,49 @@ STATES = (
 )
 HUD = 440
 STRIP = 210
+TIME_SIZE = (640, 650)
+TIME_FRAMES = 200
+
+
+def measure(HudCanvas, styles: list[str], low: bool) -> None:
+    """Print the painting time per style, state and display scale."""
+    from PyQt6.QtGui import QImage
+
+    print(f"{TIME_SIZE[0]}x{TIME_SIZE[1]}, {TIME_FRAMES} pictures each, in ms")
+    print(f"{'style':<10} {'scale':>5}  {'state':<10} {'median':>7} {'95%':>7}")
+    for style in styles:
+        for scale in (1.0, 1.5):
+            image = QImage(
+                *(round(side * scale) for side in TIME_SIZE),
+                QImage.Format.Format_ARGB32_Premultiplied,
+            )
+            image.setDevicePixelRatio(scale)
+            for state, level, muted in STATES:
+                random.seed(7)
+                hud = HudCanvas("", "JARVIS")
+                hud.hud_style = "orbital" if style == "variant" else style
+                hud._low_resource_visuals = low
+                hud.resize(*TIME_SIZE)
+                hud.muted = muted
+                hud.set_activity_state(state)
+                hud._tmr.stop()
+                hud._amp_disp = level
+                times = []
+                for frame in range(TIME_FRAMES + 5):
+                    hud._tick = frame
+                    hud._core_phase = 1.2 + frame / 30
+                    hud._orb_rot = 0.6 + frame / 60
+                    started = time.perf_counter()
+                    hud.render(image)
+                    times.append((time.perf_counter() - started) * 1000)
+                hud.deleteLater()
+                times = sorted(times[5:])  # the first pictures fill the caches
+                name = "MUTED" if muted else state
+                print(
+                    f"{style:<10} {scale:>5}  {name:<10} "
+                    f"{times[len(times) // 2]:>7.2f} "
+                    f"{times[int(len(times) * 0.95)]:>7.2f}"
+                )
 
 
 def main() -> int:
@@ -48,6 +94,7 @@ def main() -> int:
     parser.add_argument("--low", action="store_true", help="as in Low-resource mode")
     parser.add_argument("--accent", default="", help="hex colour, e.g. #ff8a3d")
     parser.add_argument("--mode", choices=("dark", "light"), default="dark")
+    parser.add_argument("--time", action="store_true", help="measure painting")
     args = parser.parse_args()
 
     from PyQt6.QtCore import QCoreApplication, QRectF, Qt
@@ -66,7 +113,9 @@ def main() -> int:
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     app = QApplication.instance() or QApplication([])
     from gui.themes import tokens
+    from gui.themes.typography import load_fonts
 
+    load_fonts()
     tokens.THEME_MODE = args.mode  # in memory only
     if not tokens.apply_ui_accent(args.accent or tokens.DEFAULT_UI_COLOR):
         parser.error(f"not a colour: {args.accent}")
@@ -90,6 +139,10 @@ def main() -> int:
             HudCanvas._paint_orb3d = variant.paint  # in this process only
         if hasattr(variant, "setup"):
             variant.setup(HudCanvas, styles)
+    if args.time:
+        shown = ["variant"] if args.variant else ["orbital", "core"]
+        measure(HudCanvas, ["helix", *shown], args.low)
+        return 0
     sheet = QImage(HUD * len(STATES), HUD + STRIP, QImage.Format.Format_ARGB32)
     sheet.fill(QColor(C.BG))
     painter = QPainter(sheet)

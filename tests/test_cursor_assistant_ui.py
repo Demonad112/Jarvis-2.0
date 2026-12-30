@@ -741,7 +741,7 @@ class CursorAssistantUiTests(unittest.TestCase):
                 self._custom_chrome_enabled = False
                 self._development_mode = False
                 self._settings_center = None
-                self._hud = HudCanvas("", "JARVIS")
+                self.hud = HudCanvas("", "JARVIS")
                 self._muted = False
 
             def _tr(self, text, **_kwargs):
@@ -796,24 +796,24 @@ class CursorAssistantUiTests(unittest.TestCase):
 
             # Showcase previews states without muting live _muted flag
             host._muted = False
-            host._hud.state = "IDLE"
+            host.hud.state = "IDLE"
             host._apply_showcase_state("MUTED")
-            self.assertTrue(host._hud.muted)
+            self.assertTrue(host.hud.muted)
             self.assertFalse(host._muted)
             host._apply_showcase_state("SPEAKING")
-            self.assertTrue(host._hud.speaking)
-            self.assertFalse(host._hud.muted)
+            self.assertTrue(host.hud.speaking)
+            self.assertFalse(host.hud.muted)
             host._apply_showcase_state("THINKING")
-            self.assertEqual(host._hud.state, "THINKING")
+            self.assertEqual(host.hud.state, "THINKING")
             host._apply_showcase_state("LISTENING")
-            self.assertEqual(host._hud.state, "LISTENING")
+            self.assertEqual(host.hud.state, "LISTENING")
             host._reset_showcase_state()
             self.assertFalse(host._showcase_active)
-            self.assertFalse(host._hud.muted)
-            self.assertEqual(host._hud.state, "IDLE")
+            self.assertFalse(host.hud.muted)
+            self.assertEqual(host.hud.state, "IDLE")
         finally:
-            host._hud._tmr.stop()
-            host._hud.close()
+            host.hud._tmr.stop()
+            host.hud.close()
             host.close()
 
 

@@ -228,7 +228,7 @@ _RIGHT_W = 400
 _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
 
 
-from gui.themes.typography import FONT_MONO, FONT_UI, R_L, R_S
+from gui.themes.typography import FONT_MONO, FONT_UI, R_L, R_S, load_fonts
 from gui.themes.styles import (
     glass_rgba,
     menu_qss,
@@ -11676,7 +11676,7 @@ class MainWindow(QMainWindow):
         return popover
 
     def _sync_showcase_popover_state(self) -> None:
-        hud = getattr(self, "_hud", None)
+        hud = getattr(self, "hud", None)
         if hud is None:
             return
         style = getattr(hud, "hud_style", "orbital")
@@ -11695,7 +11695,7 @@ class MainWindow(QMainWindow):
 
     def _apply_showcase_state(self, state: str) -> None:
         """Preview a HUD visual state without muting or interrupting live voice sessions."""
-        hud = getattr(self, "_hud", None)
+        hud = getattr(self, "hud", None)
         if hud is None:
             return
         if not getattr(self, "_showcase_active", False):
@@ -11737,7 +11737,7 @@ class MainWindow(QMainWindow):
 
     def _reset_showcase_state(self) -> None:
         """Restore the live HUD state after a Showcase preview."""
-        hud = getattr(self, "_hud", None)
+        hud = getattr(self, "hud", None)
         saved = getattr(self, "_showcase_saved_state", None)
         self._showcase_active = False
         self._showcase_saved_state = None
@@ -11757,7 +11757,7 @@ class MainWindow(QMainWindow):
         s = str(style or "").strip().lower()
         normalized = s if s in HUD_STYLES else "helix"
         save_hud_style(normalized)
-        hud = getattr(self, "_hud", None)
+        hud = getattr(self, "hud", None)
         if hud is not None:
             hud.set_hud_style(normalized)
         combo = getattr(self, "_appearance_hud_style_combo", None)
@@ -14119,7 +14119,7 @@ class MainWindow(QMainWindow):
             ("core", "Reactor Core"),
         ):
             style_combo.addItem(self._tr(label), key)
-        current_style = getattr(getattr(self, "_hud", None), "hud_style", None) or get_hud_style()
+        current_style = getattr(getattr(self, "hud", None), "hud_style", None) or get_hud_style()
         idx = style_combo.findData(current_style)
         if idx >= 0:
             style_combo.setCurrentIndex(idx)
@@ -20478,6 +20478,7 @@ class JarvisUI:
     def __init__(self, face_path: str, size=None):
         self._app = QApplication.instance() or QApplication(sys.argv)
         self._app.setStyle("Fusion")
+        load_fonts()
         self._win = MainWindow(face_path)
         self._win._jarvis_ui = self
         self._console_streams = (sys.stdout, sys.stderr)
