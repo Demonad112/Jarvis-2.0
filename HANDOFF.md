@@ -3,7 +3,9 @@
 - Goal: the look in `design/graphite/` replaces the present one in `gui/`; no change in behaviour. The plan has phases 0 to 9 and was approved by the user on 2026-12-30.
 - Pull requests: one for phase 0, the next one for phase 1 (user: "Merge on green and start phase 1 in the next"). That replaces the plan's single pull request. Every merge publishes a release, so a phase must leave the window complete.
 - Phase 0: the Style and Showcase fault is fixed, fonts, icons and the specification are in the repository, `design/preview_window.py` and `preview_look.py --time` exist.
-- Phase 1 next: the sphere as `design/variants/graphite.py`, painted by `gui/components/sphere.py`. Limit at 640x650, scale 1: median 8 ms, 95% 12 ms, at most 1.3 times Helix. Phase 2 waits for the user's own measurement on their laptop.
+- Phase 1: the sphere is `gui/components/sphere.py` (with `ground.py` for the grid), shown only by `design/variants/graphite.py`. In a cloud container at 640x650 it takes 4.7 ms (95%: 5.2) at scale 1 and 7.5 ms (8.1) at 1.5; Helix takes 4.1 and 5.4. Nothing of the plan's drop list was needed.
+- Phase 2 (colours, type, migration) waits for the user's own measurement: `design\preview_look.py --variant graphite --time`. Limit at scale 1: median 8 ms, 95% 12 ms, at most 1.3 times Helix.
+- "Resting" (asleep, starting, idle) is not in the specification: a dim ice core without a ring.
 - Not verified: painting time on the user's laptop; Russian and Uzbek wording of the coming texts.
 
 ---
