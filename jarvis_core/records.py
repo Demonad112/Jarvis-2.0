@@ -19,17 +19,20 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, get_args
 
+from core import cards, work_list
 from jarvis_core.setting import Refused, _t
 
-Page = Literal["chats", "tasks", "reminders", "activity"]
+Page = Literal["chats", "tasks", "items", "reminders", "activity", "meter"]
 Mark = Literal["none", "running", "waiting", "done", "warning", "failed"]
 PAGES: tuple[Page, ...] = get_args(Page)
 # How often an open page is looked at again, in seconds.
 _AGAIN: dict[Page, float] = {
     "chats": 5.0,
     "tasks": 1.5,
+    "items": 15.0,
     "reminders": 15.0,
     "activity": 1.0,
+    "meter": 15.0,
 }
 _MOST = 200
 _KEPT_ACTIVITY = 500
@@ -138,6 +141,38 @@ _STATUS: dict[str, tuple[str, Mark]] = {
 }
 
 
+_WORK_OVER = (work_list.FINISHED, work_list.STOPPED)
+
+
+def _work_record(work: work_list.WorkList) -> Record:
+    over = work.state in _WORK_OVER
+    if over:
+        question = _t("Delete this work list?")
+        buttons = (Button("delete", _t("Delete"), question),)
+        mark: Mark = "done" if work.all_done else "warning"
+    else:
+        paused = work.state == work_list.PAUSED
+        go_on = (Button("continue", _t("Continue")),) if paused else ()
+        buttons = (*go_on, Button("stop", _t("Stop")))
+        mark = "waiting" if paused else "running"
+    step = work.steps[work.next() - 1].what if not over and work.next() else ""
+    return Record(
+        f"work:{work.id}",
+        _short(work.title),
+        _short(
+            _joined(
+                work_list.label(work.state),
+                _stamp(work.created),
+                work_list.progress(work),
+                step,
+            )
+        ),
+        mark,
+        buttons,
+        opens=True,
+    )
+
+
 class Records:
     """What the lists hold. `ui` is the interface in jarvis_core/remote.py. All calls but `note` come
     from one thread."""
@@ -237,10 +272,20 @@ class Records:
                 return engine, task
         raise Refused(_gone())
 
+    def _work(self, id: str) -> work_list.WorkList | None:
+        """The work list with this id of the page of tasks, if it is one."""
+        kind, _, id = id.partition(":")
+        if kind != "work":
+            return None
+        if work := work_list.lists().find(id):
+            return work
+        raise Refused(_gone())
+
     def _tasks_list(self) -> tuple[tuple[Record, ...], tuple[Button, ...]]:
         from core.tasks.engine import ACTIVE
 
-        found, finished = [], False
+        found = [_work_record(work) for work in work_list.lists().all()]
+        finished = any(work.state in _WORK_OVER for work in work_list.lists().all())
         tasks = [
             (engine, task)
             for engine in self._engines()
@@ -302,6 +347,23 @@ class Records:
         return tuple(found), tuple(above)
 
     def _tasks_parts(self, id: str) -> tuple[Part, ...]:
+        if work := self._work(id):
+            return tuple(
+                Part(
+                    f"{number}. {step.what}",
+                    "\n".join(
+                        filter(
+                            None,
+                            (
+                                work_list.label(step.state),
+                                _t("Checked by: {check}", check=step.check),
+                                step.note,
+                            ),
+                        )
+                    ),
+                )
+                for number, step in enumerate(work.steps, 1)
+            )
         _, task = self._task(id)
         steps = [
             _joined(_stamp(event.get("t")), str(event.get("text") or ""))
@@ -347,6 +409,38 @@ class Records:
         )
         return tuple(found[:_MOST]), (add,)
 
+    def _items_list(self) -> tuple[tuple[Record, ...], tuple[Button, ...]]:
+        from core import open_items
+
+        found, now = [], datetime.now()
+        for item in open_items.listing():
+            late = open_items.is_overdue(item, now)
+            due = item.get("due", "").replace("T", " ")
+            buttons = (
+                Button("done", _t("Done")),
+                Button("snooze", _t("Snooze 1 hour")),
+                Button(
+                    "move",
+                    _t("Move"),
+                    when=_t("18:30, 25.12 18:30 or +10 for ten minutes from now"),
+                ),
+                Button("drop", _t("Drop"), _t("Drop this open item?")),
+            )
+            found.append(
+                Record(
+                    item["id"],
+                    _short(item["text"]),
+                    _joined(
+                        _t("Overdue") if late else "",
+                        _t("Due: {when}", when=due) if due else "",
+                        item.get("person", ""),
+                    ),
+                    "warning" if late else "waiting",
+                    buttons,
+                )
+            )
+        return tuple(found[:_MOST]), ()
+
     def _activity_list(self) -> tuple[tuple[Record, ...], tuple[Button, ...]]:
         from core import undo
 
@@ -364,6 +458,69 @@ class Records:
             found.append(Record(str(number), _short(title), note, mark))
         clear = (Button("clear", _t("Empty the list")),)
         return tuple(found), clear if rows else ()
+
+    def _meter_list(self) -> tuple[tuple[Record, ...], tuple[Button, ...]]:
+        from core import day_meter
+        from memory import config_manager as c
+
+        month = day_meter.METER.month()
+
+        def seconds(kind: str) -> str:
+            kept = sorted(month.get(kind) or [])
+            if not kept:
+                return _t("Nothing measured yet")
+            return _t(
+                "Half within {median} s, 95 of 100 within {most} s",
+                median=f"{kept[(len(kept) - 1) // 2]:.1f}",
+                most=f"{kept[math.ceil(len(kept) * 0.95) - 1]:.1f}",
+            )
+
+        usd, unknown = day_meter.spending(month)
+        money = _t("unknown") if usd is None else f"${usd:.2f}"
+        if limit := c.get_month_limit():
+            money = _t("{spent} of ${limit}", spent=money, limit=limit)
+        if unknown:
+            money = _joined(
+                money, _t("requests of unknown cost: {count}", count=unknown)
+            )
+        tools = month.get("tools", {}).values()
+        handovers, minutes = month.get("handovers", 0), c.get_saved_minutes()
+        saved = (
+            _t(
+                "{minutes} minutes (an estimate)",
+                minutes=handovers * minutes,
+            )
+            if minutes
+            else _t("Set the minutes per task in the settings")
+        )
+        rows = [
+            ("word", _t("First words of a reply"), seconds("first_word")),
+            ("sound", _t("First sound of a reply"), seconds("first_sound")),
+            ("start", _t("From start to ready"), seconds("start")),
+            ("money", _t("Spent this month"), money),
+            (
+                "tools",
+                _t("Tools used and failed"),
+                f"{sum(row['n'] for row in tools)} / {sum(row['failed'] for row in tools)}",
+            ),
+            ("reconnects", _t("Reconnects"), str(month.get("reconnects", 0))),
+            ("unasked", _t("Spoke without being asked"), str(month.get("unasked", 0))),
+            ("saved", _t("Time saved"), saved),
+        ]
+        for key, title, unit in (
+            ("cpu", _t("Processor"), "%"),
+            ("memory", _t("Memory"), "MB"),
+        ):
+            if month.get(key):
+                n, total, most = month[key]
+                note = _t(
+                    "On average {average} {unit}, at most {most} {unit}",
+                    average=f"{total / n:.0f}",
+                    most=f"{most:.0f}",
+                    unit=unit,
+                )
+                rows.append((key, title, note))
+        return tuple(Record(*row) for row in rows), ()
 
     # ── what the buttons do ──────────────────────────────────────────────────
 
@@ -413,6 +570,8 @@ class Records:
 
     def _tasks_page_clear(self) -> str:
         count = sum(engine.delete_history() for engine in self._engines())
+        lists = work_list.lists()
+        count += sum(lists.forget(w.id) for w in lists.all() if w.state in _WORK_OVER)
         return _t("Deleted: {count}.", count=count)
 
     def _tasks_one_steer(self, id: str, text: str) -> str:
@@ -427,13 +586,28 @@ class Records:
             raise Refused(_t("This task is already over."))
         return _t("It will write up what it has.")
 
+    def _tasks_one_continue(self, id: str) -> str:
+        work = self._work(id)
+        if not work or not work_list.lists().press_continue(work.id):
+            raise Refused(_gone())
+        cards.board().drop(id)
+        return ""
+
     def _tasks_one_stop(self, id: str) -> str:
+        if work := self._work(id):
+            if not work_list.lists().end(work.id):
+                raise Refused(_t("This task is already over."))
+            cards.board().drop(id)
+            return ""
         engine, _ = self._task(id)
         if not engine.cancel(id):
             raise Refused(_t("This task is already over."))
         return ""
 
     def _tasks_one_delete(self, id: str) -> str:
+        if work := self._work(id):
+            work_list.lists().forget(work.id)
+            return ""
         engine, _ = self._task(id)
         if not engine.delete_task(id):
             raise Refused(_t("This could not be deleted."))
@@ -495,6 +669,40 @@ class Records:
         if not ok:
             print(f"[Reminders] {told}")
             raise Refused(_t("The reminder is still there: the system kept it."))
+        from core import open_items
+
+        for item in open_items.listing():
+            if item.get("alarm") == id:
+                open_items.change(item["id"], state="dropped")
+        return ""
+
+    def _items_one_done(self, id: str) -> str:
+        from actions.open_items import close
+
+        if not close(id, "done"):
+            raise Refused(_gone())
+        return ""
+
+    def _items_one_drop(self, id: str) -> str:
+        from actions.open_items import close
+
+        if not close(id, "dropped"):
+            raise Refused(_gone())
+        return ""
+
+    def _items_one_snooze(self, id: str) -> str:
+        from actions.open_items import snooze
+
+        if not snooze(id):
+            raise Refused(_gone())
+        return ""
+
+    def _items_one_move(self, id: str, when: str) -> str:
+        from actions.open_items import move
+
+        due = parse_when(when)
+        if not move(id, f"{due:%Y-%m-%dT%H:%M}"):
+            raise Refused(_gone())
         return ""
 
     def _activity_one_undo(self, _id: str) -> str:

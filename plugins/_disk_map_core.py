@@ -60,7 +60,7 @@ try:
 except ImportError:  # loaded outside the package
     import _live_panels_core as lb  # type: ignore
 
-_q, _mix, _once = lb._q, lb._mix, lb._once
+_q, _mix, _once, say, head = lb._q, lb._mix, lb._once, lb.say, lb.head
 BG, TEXT, DIM, WARN, HOT = lb.BG, lb.TEXT, lb.DIM, lb.WARN, lb.HOT
 
 # Same order as the scanner's extension table below.
@@ -98,8 +98,30 @@ def fmt_size(b: float) -> str:
     return f"{b:.0f} TB"
 
 
+def told_size(b: float) -> str:
+    """The same on the board, with the unit in the person's language."""
+    number, unit = fmt_size(b).split(" ")
+    return f"{number} {say(unit)}"
+
+
+def number(n: int) -> str:
+    """With thousands apart; in Russian and Uzbek a comma would mean a fraction."""
+    text = f"{n:,}"
+    return text if say("{count} files") == "{count} files" else text.replace(",", "\u00a0")
+
+
+def told_kind(kind: str) -> str:
+    """The name of a kind of file; the old look has it in capitals."""
+    return say(kind.capitalize()) if lb.PLAIN else kind
+
+
+def _pulse(now: float, speed: float = 3) -> float:
+    """What waits breathes a little; in low-resource mode it stands still."""
+    return 1.0 if lb.LOW else 0.5 + 0.5 * math.sin(now * speed)
+
+
 def _ease(t: float) -> float:
-    t = max(0.0, min(1.0, t))
+    t = 1.0 if lb.LOW else max(0.0, min(1.0, t))
     return 1 - (1 - t) ** 3
 
 
@@ -891,9 +913,11 @@ def _colour(k: list):
 
 def _label(k: list) -> str:
     if k[KIND] == 2:
-        return f"{k[COUNT]:,} smaller items" if k[COUNT] else "Smaller items"
+        if k[COUNT]:
+            return say("{count} smaller items", count=number(k[COUNT]))
+        return say("Smaller items")
     if k[KIND] == 3:
-        return "System & hidden"
+        return say("System & hidden")
     return k[NAME] or "?"
 
 
@@ -922,6 +946,8 @@ def _locate(items: list, node: list) -> Optional[QRectF]:
 
 
 class DiskBoard(lb.Board):
+    few_sizes = True
+
     def __init__(self, acc, parent=None):
         super().__init__(acc, parent)
         self.idle_ms = 250
@@ -985,13 +1011,14 @@ class DiskBoard(lb.Board):
     # Nesting: a folder big enough on the map shows what is inside it, down to
     # three levels, each with a strip for its name. HEAD = that strip's height.
     HEAD = (28.0, 22.0, 19.0)
+    PLAIN_HEAD = (32.0, 28.0, 28.0)
     DEPTH = 3
 
     def _nest(self, r: QRectF, k: list, level: int) -> list:
         """[(rect, child, nested)] for what is inside `k`, drawn in `r`."""
         if level >= self.DEPTH or k[KIND] != 0 or not k[KIDS]:
             return []
-        head = self.HEAD[level]
+        head = (self.PLAIN_HEAD if lb.PLAIN else self.HEAD)[level]
         if r.width() < (70 if level == 0 else 96) or r.height() < head + (
             36 if level == 0 else 46
         ):
@@ -1026,6 +1053,14 @@ class DiskBoard(lb.Board):
 
     def block(self, p: QPainter, r: QRectF, k: list, level: int) -> None:
         col = _colour(k)
+        if lb.PLAIN:  # one flat colour, on which the names can be read
+            share = 0.34 if k[KIND] == 1 else min(0.34, 0.22 + 0.06 * level)
+            if lb.lightness(BG) > 0.5:
+                share += 0.1
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(_q(_mix(BG, col, share)))
+            p.drawRoundedRect(r, 6, 6)
+            return
         base = _mix(BG, col, min(0.66, 0.30 + 0.17 * level) if k[KIND] != 1 else 0.74)
         g = QLinearGradient(r.topLeft(), r.bottomRight())
         g.setColorAt(0.0, _q(_mix(base, (255, 255, 255), 0.16)))
@@ -1043,7 +1078,10 @@ class DiskBoard(lb.Board):
     def label(
         self, p: QPainter, r: QRectF, k: list, level: int, has_inner: bool
     ) -> None:
-        name, size = _label(k), fmt_size(k[SIZE])
+        name, size = _label(k), told_size(k[SIZE])
+        if lb.PLAIN:
+            self._plain_label(p, r, name, size, level, has_inner)
+            return
         if has_inner:  # the name in the strip above the contents
             if r.width() < 60:
                 return
@@ -1113,6 +1151,30 @@ class DiskBoard(lb.Board):
                 _mix(_colour(k), TEXT, 0.3),
             )
 
+    def _plain_label(
+        self, p: QPainter, r: QRectF, name: str, size: str, level: int, strip: bool
+    ) -> None:
+        """The name, and the size where there is room. A name that does not fit
+        is not cut: pointing at the block and the list beside it tell it."""
+        big = not strip and level == 0 and r.width() > 160 and r.height() > 110
+        fn = self.font("display" if big or strip and level == 0 else "body", 22)
+        if level or not (big or strip):
+            fn = self.font("body", 18)
+        fs = self.font("body", 18)
+        wide, small = self.fm(fn).horizontalAdvance(name), self.fm(fs)
+        room, side = r.width() - 20, small.horizontalAdvance(size)
+        if wide > room and r.width() > 400:  # a very long name of a very large block
+            name, wide = self.elide(name, fn, room), room
+        if wide > room or r.height() < 30:
+            return
+        x, y = r.left() + 10, r.top() + (8 if big else 6)
+        self.text(p, x, y, name, fn, TEXT)
+        if strip:
+            if wide + side + 16 <= room:
+                self.text(p, r.right() - 10, y, size, fs, TEXT, align="r")
+        elif side <= room and r.height() > 62:
+            self.text(p, x, y + (31 if big else 26), size, fs, TEXT)
+
     def _paint_tree(self, p: QPainter, items: list, level: int) -> None:
         for r, k, nested in items:
             self.block(p, r, k, level)
@@ -1136,7 +1198,7 @@ class DiskBoard(lb.Board):
         pix.fill(Qt.GlobalColor.transparent)
         qp = QPainter(pix)
         try:
-            qp.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+            qp.setRenderHint(QPainter.RenderHint.Antialiasing, lb.PLAIN)
             qp.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
             qp.scale(sc, sc)
             qp.translate(-AREA.left(), -AREA.top())
@@ -1317,9 +1379,10 @@ class DiskBoard(lb.Board):
             path = self.path_of(self.stack)
         try:
             show_in_folder(path)
-            self.flash = (f"Opened {path}", time.time())
+            self.flash = (say("Opened {path}", path=path), time.time())
         except Exception as exc:
-            self.flash = (f"Could not open {path}: {exc}", time.time())
+            told = say("Could not open {path}: {error}", path=path, error=exc)
+            self.flash = (told, time.time())
 
     def rescan(self) -> None:
         if self.scan is not None and self.scan.state != "running":
@@ -1376,17 +1439,20 @@ class DiskBoard(lb.Board):
     # ── painting ─────────────────────────────────────────────────────────────
     def title(self):
         sc = self.scan
+        name = say("Disk map")
         if sc is None:
-            return "Disk map", ""
+            return name, ""
         if sc.state == "running":
-            return "Disk map", f"SCANNING  {sc.root}"
+            return name, f"{head('Scanning')}  {sc.root}"
         if sc.state == "failed":
-            return "Disk map", f"{sc.root}  ·  SCAN FAILED"
+            return name, f"{sc.root}  ·  {head('Scan failed')}"
         s = sc.sum
-        return "Disk map", (
-            f"{s.get('root')}  ·  {fmt_size(s.get('scanned', 0))}  ·  "
-            f"{s.get('files', 0):,} FILES  ·  {s.get('dirs', 0):,} FOLDERS"
-        )
+        files = say("{count} files", count=number(s.get("files", 0)))
+        folders = say("{count} folders", count=number(s.get("dirs", 0)))
+        if not lb.PLAIN:
+            files, folders = files.upper(), folders.upper()
+        size = told_size(s.get("scanned", 0))
+        return name, f"{s.get('root')}  ·  {size}  ·  {files}  ·  {folders}"
 
     def draw(self, p: QPainter, dt: float, now: float) -> None:
         sc = self.scan
@@ -1398,7 +1464,8 @@ class DiskBoard(lb.Board):
             self.stack = [tree]
             self.reveal_t0 = now
         self._sub_step()
-        self.idle_ms = 90 if (state == "running" or self.sub is not None) else 250
+        moving = state == "running" or self.sub is not None
+        self.idle_ms = 90 if moving else 250
         self._breadcrumb(p, state)
         if state == "running":
             self._scanning(p, now, prog, sc)
@@ -1407,7 +1474,7 @@ class DiskBoard(lb.Board):
                 p,
                 AREA.center().x(),
                 AREA.center().y(),
-                "SCAN FAILED",
+                head("Scan failed"),
                 self.font("display", 44),
                 HOT,
                 align="c",
@@ -1518,7 +1585,7 @@ class DiskBoard(lb.Board):
                 p,
                 AREA.center().x(),
                 AREA.center().y(),
-                "EMPTY FOLDER",
+                head("Empty folder"),
                 self.font("display", 40),
                 DIM,
                 align="c",
@@ -1552,14 +1619,14 @@ class DiskBoard(lb.Board):
             sc = self.sub["scan"]
             with sc.lock:
                 n = sc.prog.get("files", 0)
-            p.fillRect(AREA, _q(BG, 170))
-            pulse = 0.5 + 0.5 * math.sin(now * 4)
+            p.fillRect(AREA, _q(BG, 235 if lb.PLAIN else 170))
+            pulse = _pulse(now, 4)
             self.text(
                 p,
                 AREA.center().x(),
                 AREA.center().y() - 20,
                 self.elide(
-                    f"SCANNING  {self.sub['chain'][-1][NAME]}",
+                    f"{head('Scanning')}  {self.sub['chain'][-1][NAME]}",
                     self.font("display", 34),
                     900,
                 ),
@@ -1573,7 +1640,7 @@ class DiskBoard(lb.Board):
                 p,
                 AREA.center().x(),
                 AREA.center().y() + 26,
-                f"{n:,} FILES",
+                say("{count} files", count=number(n)) if lb.PLAIN else f"{n:,} FILES",
                 self.font("mono", 18),
                 DIM,
                 align="c",
@@ -1590,12 +1657,12 @@ class DiskBoard(lb.Board):
             items.append((rem, None))
         items.sort(key=lambda x: -x[0])
         if not items:
-            pulse = 0.5 + 0.5 * math.sin(now * 3)
+            pulse = _pulse(now)
             self.text(
                 p,
                 AREA.center().x(),
                 AREA.center().y(),
-                "SCANNING",
+                head("Scanning"),
                 self.font("display", 52),
                 _mix(DIM, self.acc, pulse),
                 align="c",
@@ -1603,7 +1670,7 @@ class DiskBoard(lb.Board):
                 glow=True,
             )
             return
-        pulse = 0.5 + 0.5 * math.sin(now * 3)
+        pulse = _pulse(now)
         for r, (size, t) in zip(squarify([s for s, _ in items], AREA), items):
             r = r.adjusted(1.5, 1.5, -1.5, -1.5)
             if r.width() < 1 or r.height() < 1:
@@ -1613,13 +1680,13 @@ class DiskBoard(lb.Board):
                     QPen(_q(self.acc, int(60 + 120 * pulse)), 1.5, Qt.PenStyle.DashLine)
                 )
                 p.setBrush(_q(_mix(BG, self.acc, 0.05)))
-                p.drawRect(r)
+                p.drawRoundedRect(r, *((6, 6) if lb.PLAIN else (0, 0)))
                 if r.width() > 120 and r.height() > 60:
                     self.text(
                         p,
                         r.center().x(),
                         r.center().y() - 14,
-                        "READING…",
+                        say("Reading") if lb.PLAIN else "READING…",
                         self.font("display", 26),
                         _mix(DIM, self.acc, pulse),
                         align="c",
@@ -1629,7 +1696,9 @@ class DiskBoard(lb.Board):
                         p,
                         r.center().x(),
                         r.center().y() + 18,
-                        fmt_size(size) + " TO GO",
+                        say("{size} to go", size=told_size(size))
+                        if lb.PLAIN
+                        else fmt_size(size) + " TO GO",
                         self.font("mono", 16),
                         DIM,
                         align="c",
@@ -1706,9 +1775,9 @@ class DiskBoard(lb.Board):
                 p,
                 cx,
                 cy + 30,
-                "SCANNING",
+                head("Scanning"),
                 self.font("mono", 14),
-                self.acc,
+                DIM if lb.PLAIN else self.acc,
                 align="c",
                 valign="mid",
             )
@@ -1717,29 +1786,25 @@ class DiskBoard(lb.Board):
                 p,
                 x,
                 236,
-                fmt_size(prog.get("bytes", 0)),
+                told_size(prog.get("bytes", 0)),
                 self.font("display", 32),
                 TEXT,
             )
-            self.text(
-                p, x, 280, f"{prog.get('files', 0):,} files", self.font("mono", 17), DIM
-            )
-            self.text(
-                p,
-                x,
-                306,
-                f"{prog.get('dirs', 0):,} folders",
-                self.font("mono", 17),
-                DIM,
-            )
-            self.text(p, x, 332, f"{now - sc.t0:.0f} s", self.font("mono", 17), DIM)
+            f = self.font("mono", 17)
+            files = say("{count} files", count=number(prog.get("files", 0)))
+            folders = say("{count} folders", count=number(prog.get("dirs", 0)))
+            self.text(p, x, 280, files, f, DIM)
+            self.text(p, x, 306, folders, f, DIM)
+            took = say("{seconds} s", seconds=f"{now - sc.t0:.0f}")
+            self.text(p, x, 332, took, f, DIM)
             return
         if state != "done":
             return
         if s.get("mount") and s.get("total"):
-            pct, label = s["used"] / s["total"] * 100, "USED"
-            line1, line2 = fmt_size(s["used"]), f"of {fmt_size(s['total'])}"
-            line3 = f"FREE {fmt_size(s['free'])}"
+            pct, label = s["used"] / s["total"] * 100, head("Used")
+            line1 = told_size(s["used"])
+            line2 = say("of {size}", size=told_size(s["total"]))
+            line3 = f"{head('Free')} {told_size(s['free'])}"
         else:
             try:
                 du = shutil.disk_usage(sc.root)
@@ -1747,11 +1812,12 @@ class DiskBoard(lb.Board):
             except OSError:
                 pct = 0.0
             label, line1, line2 = (
-                "OF DRIVE",
-                fmt_size(s.get("scanned", 0)),
-                "in this folder",
+                head("Of drive"),
+                told_size(s.get("scanned", 0)),
+                say("in this folder"),
             )
-            line3 = f"{s.get('files', 0):,} FILES"
+            line3 = say("{count} files", count=number(s.get("files", 0)))
+            line3 = line3 if lb.PLAIN else line3.upper()
         self.ring(p, cx, cy, rad, pct, label, f"{pct:.0f}%")
         x = SX + 176
         self.text(p, x, 240, line1, self.font("display", 32), TEXT, glow=True)
@@ -1762,12 +1828,16 @@ class DiskBoard(lb.Board):
             318,
             line3,
             self.font("mono", 18),
-            lb._level(pct, self.acc) if s.get("mount") else self.acc,
+            DIM
+            if lb.PLAIN and pct < 70
+            else lb._level(pct, self.acc)
+            if s.get("mount")
+            else self.acc,
         )
 
         # file types, over the whole scan
-        y = 404
-        self.text(p, SX, y, "FILE TYPES", self.font("mono", 15), DIM)
+        y = 386 if lb.PLAIN else 404
+        self.text(p, SX, y, head("File types"), self.font("mono", 15), DIM)
         cats = s.get("cats") or [0] * len(CATS)
         tot = max(1, sum(cats))
         x0, bw = SX, SR - SX
@@ -1781,6 +1851,15 @@ class DiskBoard(lb.Board):
         order = sorted(range(len(CATS)), key=lambda i: -cats[i])
         for n, i in enumerate(order):
             cx2 = SX + (n % 2) * (bw / 2 + 6)
+            if lb.PLAIN:  # larger letters: the size under the name
+                cy2 = y + 56 + (n // 2) * 52
+                f = self.font("mono", 18)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(_q(CATS[i][1]))
+                p.drawEllipse(QRectF(cx2, cy2 + 4, 11, 11))
+                self.text(p, cx2 + 20, cy2, told_kind(CATS[i][0]), f, TEXT)
+                self.text(p, cx2 + 20, cy2 + 21, told_size(cats[i]), f, DIM)
+                continue
             cy2 = y + 60 + (n // 2) * 26
             p.setBrush(_q(CATS[i][1]))
             p.drawRect(QRectF(cx2, cy2 + 2, 11, 11))
@@ -1806,15 +1885,15 @@ class DiskBoard(lb.Board):
         view = self.view()
         if view is None:
             return
-        y = 590
+        y, most = (660, 5) if lb.PLAIN else (590, 7)
         name = view[NAME] if len(self.stack) > 1 else (s.get("root") or "")
         f = self.font("mono", 15)
-        self.text(
-            p, SX, y, self.elide(f"LARGEST IN {name}".upper(), f, SR - SX), f, DIM
-        )
+        largest = say("Largest in {name}", name=name)
+        largest = largest if lb.PLAIN else largest.upper()
+        self.text(p, SX, y, self.elide(largest, f, SR - SX), f, DIM)
         lay = self.layout(view)
-        top = max((k[SIZE] for _r, k, _i in lay[:7]), default=1) or 1
-        for i, (r, k, _inner) in enumerate(lay[:7]):
+        top = max((k[SIZE] for _r, k, _i in lay[:most]), default=1) or 1
+        for i, (r, k, _inner) in enumerate(lay[:most]):
             ry = y + 30 + i * 37
             row = QRectF(SX - 6, ry - 4, SR - SX + 12, 35)
             over = self.trans is None and self.hit(row, f"t:{i}")
@@ -1824,11 +1903,11 @@ class DiskBoard(lb.Board):
                 p.drawRect(row)
             col = _colour(k)
             fs = self.font("mono", 14)
-            size = fmt_size(k[SIZE])
+            size = told_size(k[SIZE])
             sw = self.fm(fs).horizontalAdvance(size)
             fb = self.font("body", 16)
             self.text(p, SX, ry, self.elide(_label(k), fb, SR - SX - sw - 16), fb, TEXT)
-            self.text(p, SR, ry + 2, size, fs, col, align="r")
+            self.text(p, SR, ry + 2, size, fs, DIM if lb.PLAIN else col, align="r")
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(_q(_mix(BG, col, 0.25)))
             p.drawRect(QRectF(SX, ry + 25, SR - SX, 4))
@@ -1839,13 +1918,15 @@ class DiskBoard(lb.Board):
         bw3 = (SR - SX - 24) / 3
         for n, (key, text, enabled) in enumerate(
             (
-                ("up", "◂ BACK", len(self.stack) > 1),
-                ("explorer", "EXPLORER", True),
-                ("rescan", "RESCAN", True),
+                ("up", say("Back") if lb.PLAIN else "◂ BACK", len(self.stack) > 1),
+                ("explorer", say("Show") if lb.PLAIN else "EXPLORER", True),
+                ("rescan", head("Rescan"), True),
             )
         ):
             r = QRectF(SX + n * (bw3 + 12), 878, bw3, 40)
             over = enabled and self.hit(r, key)
+            if lb.PLAIN and not enabled:  # nowhere to go back to
+                continue
             self.panel(p, r, 0.28 if over else 0.10, active=over)
             self.text(
                 p,
@@ -1891,17 +1972,22 @@ class DiskBoard(lb.Board):
         if state != "done" or self.scan is None:
             return
         s = self.scan.sum
-        bits = [f"SCANNED IN {s.get('secs')} S"]
+        bits = [say("Scanned in {seconds} s", seconds=s.get("secs"))]
         if s.get("errors"):
-            bits.append(f"{s['errors']:,} FOLDERS UNREADABLE")
+            bits.append(say("{count} folders unreadable", count=number(s["errors"])))
         if s.get("cloud"):
-            bits.append(f"{fmt_size(s['cloud'])} IN THE CLOUD")
-        bits.append("CLICK: OPEN  ·  RIGHT-CLICK: BACK")
+            bits.append(say("{size} in the cloud", size=told_size(s["cloud"])))
+        bits.append(say("Click: open  ·  Right-click: back"))
+        room = AREA.width()
+        if lb.PLAIN:  # nothing stands beside it
+            room = SR - AREA.left()
+        else:
+            bits = [bit.upper() for bit in bits]
         self.text(
             p,
             AREA.left(),
             y,
-            self.elide("   ·   ".join(bits), f, AREA.width()),
+            self.elide("   ·   ".join(bits), f, room),
             f,
             DIM,
             valign="mid",
@@ -1922,23 +2008,34 @@ class DiskBoard(lb.Board):
         )
         lines.append(
             (
-                f"{fmt_size(node[SIZE])}  ·  {node[SIZE] / whole * 100:.1f}% of {where}",
+                f"{told_size(node[SIZE])}  ·  "
+                + say(
+                    "{percent}% of {name}",
+                    percent=f"{node[SIZE] / whole * 100:.1f}",
+                    name=where,
+                ),
                 self.font("mono", 15),
-                _colour(node),
+                TEXT if lb.PLAIN else _colour(node),
             )
         )
         if node[KIND] == 0:
-            hint = f"{node[COUNT]:,} files  ·  " + (
+            count = say("{count} files", count=number(node[COUNT]))
+            hint = f"{count}  ·  " + say(
                 "click to scan inside" if node[KIDS] is None else "click to open"
             )
         elif node[KIND] == 1:
-            hint = CATS[node[CAT]][0].lower() + " file  ·  click to select"
+            kind = CATS[node[CAT]][0]
+            kind = told_kind(kind) if lb.PLAIN else kind.lower() + " file"
+            hint = f"{kind}  ·  {say('click to select')}"
         elif node[KIND] == 2:
-            hint = "too small to draw one by one"
+            hint = say("too small to draw one by one")
+        elif lb.PLAIN:
+            hint = say("not readable: system files, other users, restore points")
         else:
             hint = "space the scan could not read: system files, other users, restore points"
         lines.append((hint, self.font("mono", 14), DIM))
-        w = min(560.0, max(self.fm(f).horizontalAdvance(s) for s, f, _c in lines) + 28)
+        most = 700.0 if lb.PLAIN else 560.0
+        w = min(most, max(self.fm(f).horizontalAdvance(s) for s, f, _c in lines) + 28)
         h = 18 + 30 + 24 + 22
         x = self.mouse.x() + 20
         y = self.mouse.y() + 22
@@ -1948,8 +2045,8 @@ class DiskBoard(lb.Board):
             y = self.mouse.y() - h - 16
         box = QRectF(x, y, w, h)
         p.setPen(QPen(_q(_colour(node)), 1.5))
-        p.setBrush(_q(_mix(BG, _colour(node), 0.14), 240))
-        p.drawRoundedRect(box, 6, 6)
+        p.setBrush(_q(_mix(BG, _colour(node), 0.14), 255 if lb.PLAIN else 240))
+        p.drawRoundedRect(box, *((9, 9) if lb.PLAIN else (6, 6)))
         ty = y + 10
         for s, f, c in lines:
             self.text(p, x + 14, ty, self.elide(s, f, w - 28), f, c)

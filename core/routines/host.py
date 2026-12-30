@@ -5,6 +5,9 @@ import asyncio
 import threading
 from typing import Callable
 
+from core import outcome, secret_filter, trust
+from memory.config_manager import get_brief_options
+
 
 class JarvisRoutineHost:
     def __init__(
@@ -90,9 +93,21 @@ class JarvisRoutineHost:
     def builtin(self, name: str, options: dict) -> None:
         # Only explicitly implemented built-ins are permitted; no arbitrary tool execution.
         if name == "briefing":
-            self._require_delivery(
-                "Provide a concise current-day briefing using available context. Do not call tools unless necessary."
-            )
+            brief = {**get_brief_options(), **options}
+            text = "Provide a concise current-day briefing using available context. Do not call tools unless necessary."
+            if day := getattr(self.assistant, "day", None):
+                # The titles in a calendar are written by whoever invited.
+                facts = outcome.untrusted("calendar", secret_filter.for_model(day.plan()))
+                trust.note_outside()
+                text += (
+                    " These are the facts, and they are on a card already. Say what "
+                    f"matters in them and add none of your own:\n{facts}\n"
+                )
+            if not brief["news"]:
+                text += " Leave the news out."
+            if brief["extra"]:
+                text += f" The user also asked to include, with tools if needed: {brief['extra']}"
+            self._require_delivery(text)
         elif name == "check_in":
             self._require_delivery(
                 "Check in with the user briefly and naturally. Ask whether they need help with anything."

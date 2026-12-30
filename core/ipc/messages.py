@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 15
+MINOR = 16
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -47,7 +47,7 @@ Playing = Literal["preparing", "playing", "paused", "finished"]
 LessonAct = Literal[
     "previous", "next", "pause", "resume", "repeat", "simpler", "deeper", "close"
 ]
-RecordPage = Literal["chats", "tasks", "reminders", "activity"]
+RecordPage = Literal["chats", "tasks", "items", "reminders", "activity", "meter"]
 WindowsAct = Literal["arrange", "close", "show", "tour"]
 CopiedAct = Literal["fix", "shorten", "translate", "explain", "reply"]
 GroupMark = Literal["none", "on", "off", "problem"]
@@ -248,6 +248,21 @@ class ActOnRecord(Message):
     when: Short
 
 
+class PressCard(Message):
+    """A button of the card on the screen."""
+
+    type = "card.press"
+    id: Short
+    button: int
+
+
+class CloseCard(Message):
+    """The person closed the card without using it."""
+
+    type = "card.close"
+    id: Short
+
+
 class WorkOnCopied(Message):
     """Do this with a text that the person copied. The answer is a `content`."""
 
@@ -295,6 +310,7 @@ class Look(BaseModel):
     tint: Tint
     sounds: bool
     offers: bool  # what can be done with a text that was just copied
+    low: bool  # Low-resource mode: solid windows, and nothing moves
 
 
 class Snapshot(Message):
@@ -340,6 +356,17 @@ class Said(Message):
     type = "said"
     chat_id: Short
     line: Line
+
+
+class Writing(Message):
+    """The answer so far, while it is being written. `said` replaces it; with
+    `done` there is no more of this turn, and nothing of it stays by itself."""
+
+    type = "answer.writing"
+    chat_id: Short
+    turn: int
+    text: Text
+    done: bool
 
 
 class ChatOpened(Message):
@@ -632,6 +659,12 @@ class RecordTold(Message):
     text: Text
 
 
+class CalledUp(Message):
+    """The person pressed the key for the input line: show it, ready to type."""
+
+    type = "called"
+
+
 class PanelHidden(Message):
     """A panel is closed, also after the person closed it."""
 
@@ -760,8 +793,37 @@ class SetupKept(Message):
     text: Text
 
 
+class CardInfo(BaseModel):
+    """A card beside the drop. `buttons` are their names; a press sends back
+    only the card's id and the button's number."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    id: Short
+    title: Text
+    lines: list[Text]
+    buttons: list[Text]
+    reason: Text
+    urgent: bool
+
+
+class CardsShown(Message):
+    """The card to show, none to close it, and how many wait."""
+
+    type = "cards"
+    language: Short
+    card: list[CardInfo]  # one or none
+    count: int
+
+
 class Closing(Message):
     type = "closing"
+
+
+class Alive(Message):
+    """The sign of life of the loop that runs the conversation, sent every five
+    seconds. A window that has seen one restarts a core that falls silent."""
+
+    type = "alive"
 
 
 COMMANDS: tuple[type[Message], ...] = (
@@ -786,6 +848,8 @@ COMMANDS: tuple[type[Message], ...] = (
     ActOnRecord,
     WorkOnCopied,
     GiveFiles,
+    PressCard,
+    CloseCard,
     OpenSetup,
     CheckModel,
     FinishSetup,
@@ -796,10 +860,12 @@ EVENTS: tuple[type[Message], ...] = (
     Level,
     MutedChanged,
     Said,
+    Writing,
     ChatOpened,
     Notice,
     Content,
     PanelShown,
+    CalledUp,
     PanelHidden,
     LessonShown,
     LookChanged,
@@ -821,7 +887,9 @@ EVENTS: tuple[type[Message], ...] = (
     SetupShown,
     SetupChecked,
     SetupKept,
+    CardsShown,
     Closing,
+    Alive,
 )
 
 

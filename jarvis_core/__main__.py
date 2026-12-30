@@ -31,12 +31,13 @@ def main() -> int:
     if sys.argv[1:] and not connect:
         print("Usage: python -m jarvis_core [--connect]", file=sys.stderr)
         return 64
-    invitation = None
+    invitation = resume = None
     if connect:
-        from jarvis_core.remote import read_invitation
+        from jarvis_core.remote import read_invitation, read_resume
 
         try:
-            invitation = read_invitation(given.readline())
+            line = given.readline()
+            invitation, resume = read_invitation(line), read_resume(line)
         except (ValueError, KeyError, TypeError):
             print("--connect needs an invitation on stdin.", file=sys.stderr)
             return 64
@@ -50,7 +51,7 @@ def main() -> int:
         print("JARVIS is already running with this profile.", file=sys.stderr)
         return 3
     try:
-        return _run(PATHS, invitation, given)
+        return _run(PATHS, invitation, resume, given)
     finally:
         lock.release()
 
@@ -65,7 +66,7 @@ def _take_stdin() -> TextIO:
     return open(mine, encoding="utf-8", errors="replace")
 
 
-def _run(paths, invitation, given: TextIO) -> int:
+def _run(paths, invitation, resume, given: TextIO) -> int:
     from memory.config_manager import (
         migrate_computer_control,
         protect_stored_secrets,
@@ -94,10 +95,10 @@ def _run(paths, invitation, given: TextIO) -> int:
         from main import JarvisLive
 
         return _in_terminal(JarvisLive, chat_file, ready_to_start, given)
-    return _connected(chat_file, ready_to_start, invitation, given)
+    return _connected(chat_file, ready_to_start, invitation, resume, given)
 
 
-def _connected(chat_file, ready, invitation, given: TextIO) -> int:
+def _connected(chat_file, ready, invitation, resume, given: TextIO) -> int:
     from core import appidentity, guithread
     from jarvis_core.remote import RemoteUi
 
@@ -105,7 +106,11 @@ def _connected(chat_file, ready, invitation, given: TextIO) -> int:
     # JARVIS must not press the buttons of its own window.
     appidentity.interface_pid = invitation.interface_pid
     ui = RemoteUi(
-        chat_file, ready, endpoint=invitation.endpoint, secret=invitation.secret
+        chat_file,
+        ready,
+        endpoint=invitation.endpoint,
+        secret=invitation.secret,
+        resume=resume,
     )
 
     def watch_parent() -> None:
@@ -123,15 +128,18 @@ def _connected(chat_file, ready, invitation, given: TextIO) -> int:
         from main import JarvisLive
 
         jarvis = JarvisLive(ui)
+        if ui.restarted:  # no second greeting or briefing
+            jarvis._briefing_sent = jarvis._clap_welcome_sent = True
         ui.core_started()
         jarvis.listen_for_stop_shortcut()
+        ui.listen_for_call_up(invitation.interface_pid)
 
         def end_when_asked() -> None:
             ui.closed.wait()
             jarvis.request_shutdown()
 
         threading.Thread(target=end_when_asked, daemon=True, name="closing").start()
-        _beside_qt(jarvis)
+        _beside_qt(jarvis, ui.keep_alive)
     finally:
         ui.close()
     return 4 if jarvis.left_on_request else 0
@@ -154,7 +162,7 @@ def _settle_in() -> None:
         print(f"[CLI] The jarvis command was not installed: {type(exc).__name__}: {exc}")
 
 
-def _beside_qt(jarvis) -> None:
+def _beside_qt(jarvis, beat) -> None:
     """The conversation on a thread of its own: Qt must have the main one."""
     from core import guithread
 
@@ -162,7 +170,7 @@ def _beside_qt(jarvis) -> None:
 
     def live() -> None:
         try:
-            _until_done(jarvis)
+            _until_done(jarvis, beat)
         except BaseException as exc:
             failed.append(exc)
         finally:
@@ -200,9 +208,17 @@ def _in_terminal(core, chat_file, ready, given: TextIO) -> int:
     return 0
 
 
-def _until_done(jarvis) -> None:
+async def _with_sign_of_life(jarvis, beat) -> None:
+    beating = asyncio.create_task(beat())
     try:
-        asyncio.run(jarvis.run())
+        await jarvis.run()
+    finally:
+        beating.cancel()
+
+
+def _until_done(jarvis, beat=None) -> None:
+    try:
+        asyncio.run(_with_sign_of_life(jarvis, beat) if beat else jarvis.run())
     except KeyboardInterrupt:
         pass
     finally:

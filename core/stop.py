@@ -19,6 +19,7 @@ SHORTCUT = "Ctrl+Alt+F9"
 
 _stoppers: dict[str, Callable[[], object]] = {}
 _lock = threading.Lock()
+_count = 0
 
 _PHRASES = frozenset(
     {
@@ -47,9 +48,17 @@ def register(name: str, stop: Callable[[], object]) -> None:
         _stoppers[name] = stop
 
 
+def count() -> int:
+    """How often all was stopped. A tool that needs a moment before it begins, and
+    is not registered yet, sees by this that it must not begin any more."""
+    return _count
+
+
 def everything() -> list[str]:
     """Stop all of it. Returns the names of what could not be stopped."""
+    global _count
     with _lock:
+        _count += 1
         stoppers = list(_stoppers.items())
     failed = []
     for name, stop in stoppers:

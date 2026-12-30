@@ -14,7 +14,7 @@ use jarvis_protocol::State;
 
 use crate::arrange::Area;
 use crate::glass::{Canvas, between, film};
-use crate::look::dp;
+use crate::look::{dp, text};
 use crate::orb::{self, Look, Orb};
 use crate::platform;
 use crate::sound::{self, Sound};
@@ -486,7 +486,7 @@ impl Render for Intro {
                     .right_0()
                     .bottom(dp(72.0))
                     .text_center()
-                    .text_size(dp(14.0))
+                    .text_size(dp(text::CARD))
                     .text_color(white().opacity(hint))
                     .child(Word::SkipIntro.say(language)),
             )

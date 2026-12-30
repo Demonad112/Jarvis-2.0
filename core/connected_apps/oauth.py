@@ -394,6 +394,10 @@ def exchange_code(
     return data
 
 
+class AccessLost(RuntimeError):
+    """The sign-in no longer works; only the person can renew it."""
+
+
 def refresh_tokens(config: OAuthConfig, refresh_token: str) -> dict[str, Any]:
     """Refresh OAuth tokens when the provider supports refresh_token grants."""
     _validate_metadata_url(config.token_url)
@@ -417,8 +421,12 @@ def refresh_tokens(config: OAuthConfig, refresh_token: str) -> dict[str, Any]:
             headers={"Accept": "application/json"},
             timeout=30,
         )
+        if response.status_code == 400 and response.json()["error"] == "invalid_grant":
+            raise AccessLost("OAuth authorization required; access was withdrawn")
         response.raise_for_status()
         data = response.json()
+    except AccessLost:
+        raise
     except Exception:
         raise RuntimeError(
             "OAuth token refresh failed; reauthorize if the problem persists"

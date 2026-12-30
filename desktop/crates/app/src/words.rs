@@ -86,13 +86,18 @@ words! {
     Pin: "Keep above other windows", "Держать поверх других окон", "Boshqa oynalar ustida ushlash";
     Unpin: "Let other windows cover it", "Не держать поверх других окон", "Boshqa oynalar ustida ushlamaslik";
     Arrange: "Arrange the windows", "Разложить окна по местам", "Oynalarni joy-joyiga qoʻyish";
+    CloseCard: "Close this card", "Закрыть карточку", "Kartani yopish";
     Close: "Close this window", "Закрыть это окно", "Bu oynani yopish";
     Settings: "Settings", "Настройки", "Sozlamalar";
     Book: "Chats and tasks", "Чаты и задачи", "Suhbatlar va vazifalar";
     Chats: "Chats", "Чаты", "Suhbatlar";
     Tasks: "Tasks", "Задачи", "Vazifalar";
+    OpenItems: "Open items", "Открытые дела", "Ochiq ishlar";
+    NoOpenItems: "Nothing is open.", "Открытых дел нет.", "Ochiq ishlar yoʻq.";
     Reminders: "Reminders", "Напоминания", "Eslatmalar";
     Activity: "Activity", "Журнал", "Jurnal";
+    Meter: "How I am doing", "Как я справляюсь", "Ishlarim qanday";
+    NoMeter: "Nothing has been measured yet.", "Пока ничего не измерено.", "Hozircha hech narsa oʻlchanmagan.";
     NoChats: "No chats yet.", "Чатов пока нет.", "Hozircha suhbatlar yoʻq.";
     NoTasks: "No tasks yet. Give JARVIS something longer to do and carry on with your work.",
         "Задач пока нет. Поручите JARVIS что-нибудь долгое и занимайтесь своим делом.",
@@ -191,9 +196,15 @@ words! {
     AlreadyRunning: "JARVIS is already open in another window. Close it there first.",
         "JARVIS уже открыт в другом окне. Сначала закройте его там.",
         "JARVIS boshqa oynada ochiq. Avval uni oʻsha yerda yoping.";
-    Failed: "The JARVIS core stopped and could not be started again.",
-        "Ядро JARVIS остановилось, и запустить его снова не удалось.",
-        "JARVIS yadrosi toʻxtadi va uni qayta ishga tushirib boʻlmadi.";
+    Failed: "The JARVIS core stopped and could not be started again. I try again every 5 minutes.",
+        "Ядро JARVIS остановилось, и запустить его снова не удалось. Пробую ещё раз каждые 5 минут.",
+        "JARVIS yadrosi toʻxtadi va uni qayta ishga tushirib boʻlmadi. Har 5 daqiqada qayta urinaman.";
+    NotAnswering: "I am not answering. If this goes on, I start again.",
+        "Я не отвечаю. Если так будет дальше, я перезапущусь.",
+        "Javob bermayapman. Shunday davom etsa, qayta ishga tushaman.";
+    StartedAgain: "I was stuck and started again.",
+        "Я завис и запустился снова.",
+        "Qotib qoldim va qayta ishga tushdim.";
     KeyNeeded: "The model does not accept the key. Enter a new one in Settings, under Assistant.",
         "Модель не принимает ключ. Введите новый в настройках, раздел «Ассистент».",
         "Model kalitni qabul qilmayapti. Yangisini sozlamalarda, “Yordamchi” boʻlimida kiriting.";

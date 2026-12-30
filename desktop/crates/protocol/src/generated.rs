@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 15;
+pub const MINOR: i64 = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -253,10 +253,14 @@ pub enum RecordPage {
     Chats,
     #[serde(rename = "tasks")]
     Tasks,
+    #[serde(rename = "items")]
+    Items,
     #[serde(rename = "reminders")]
     Reminders,
     #[serde(rename = "activity")]
     Activity,
+    #[serde(rename = "meter")]
+    Meter,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -322,6 +326,18 @@ pub struct ChatInfo {
     pub id: String,
     pub title: String,
     pub updated: String,
+}
+
+/// A card beside the drop. `buttons` are their names; a press sends back
+/// only the card's id and the button's number.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CardInfo {
+    pub id: String,
+    pub title: String,
+    pub lines: Vec<String>,
+    pub buttons: Vec<String>,
+    pub reason: String,
+    pub urgent: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -414,6 +430,7 @@ pub struct Look {
     pub tint: Tint,
     pub sounds: bool,
     pub offers: bool,
+    pub low: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -654,6 +671,17 @@ pub enum Command {
         paths: Vec<String>,
         text: String,
     },
+    /// A button of the card on the screen.
+    #[serde(rename = "card.press")]
+    PressCard {
+        id: String,
+        button: i64,
+    },
+    /// The person closed the card without using it.
+    #[serde(rename = "card.close")]
+    CloseCard {
+        id: String,
+    },
     /// Ask for the first start, in this language. The answer is `setup.shown`.
     #[serde(rename = "setup.open")]
     OpenSetup {
@@ -721,6 +749,15 @@ pub enum Event {
         chat_id: String,
         line: Line,
     },
+    /// The answer so far, while it is being written. `said` replaces it; with
+    /// `done` there is no more of this turn, and nothing of it stays by itself.
+    #[serde(rename = "answer.writing")]
+    Writing {
+        chat_id: String,
+        turn: i64,
+        text: String,
+        done: bool,
+    },
     #[serde(rename = "chat")]
     ChatOpened {
         chat_id: String,
@@ -750,6 +787,10 @@ pub enum Event {
         curves: Vec<Curve>,
         rows: Vec<Row>,
         source: String,
+    },
+    /// The person pressed the key for the input line: show it, ready to type.
+    #[serde(rename = "called")]
+    CalledUp {
     },
     /// A panel is closed, also after the person closed it.
     #[serde(rename = "panel.closed")]
@@ -899,7 +940,19 @@ pub enum Event {
         ok: bool,
         text: String,
     },
+    /// The card to show, none to close it, and how many wait.
+    #[serde(rename = "cards")]
+    CardsShown {
+        language: String,
+        card: Vec<CardInfo>,
+        count: i64,
+    },
     #[serde(rename = "closing")]
     Closing {
+    },
+    /// The sign of life of the loop that runs the conversation, sent every five
+    /// seconds. A window that has seen one restarts a core that falls silent.
+    #[serde(rename = "alive")]
+    Alive {
     },
 }

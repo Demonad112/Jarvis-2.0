@@ -23,6 +23,8 @@ pub struct Look {
     density: f32,
     corners: Corners,
     tint: Tint,
+    /// Low-resource mode: solid windows, and nothing moves.
+    pub low: bool,
 }
 
 impl Look {
@@ -33,17 +35,24 @@ impl Look {
 
     /// What lies behind a window shows through it, blurred by the system.
     pub fn glass(&self) -> bool {
-        self.surface == Surface::Glass && !self.sharp() && platform::has_glass()
+        self.surface == Surface::Glass && !self.sharp() && !self.low && platform::has_glass()
     }
 
     /// Of a card. The system cuts the corners of glass and knows three sizes.
     pub fn corner(&self) -> Pixels {
-        match (self.glass(), self.corners) {
-            (_, Corners::Square) => px(0.0),
-            (true, Corners::Round) => px(8.0),
-            (true, Corners::Soft) => px(4.0),
-            (false, Corners::Round) => dp(18.0),
-            (false, Corners::Soft) => dp(9.0),
+        match self.corners {
+            Corners::Round if self.glass() => px(8.0),
+            Corners::Soft if self.glass() => px(4.0),
+            _ => self.solid_corner(),
+        }
+    }
+
+    /// Of a card that is never glass.
+    pub fn solid_corner(&self) -> Pixels {
+        match self.corners {
+            Corners::Square => px(0.0),
+            Corners::Round => dp(18.0),
+            Corners::Soft => dp(9.0),
         }
     }
 
@@ -61,6 +70,7 @@ const FIRST: Look = Look {
     density: 0.72,
     corners: Corners::Round,
     tint: Tint::Neutral,
+    low: false,
 };
 
 const SURFACES: [(&str, Surface); 2] = [("glass", Surface::Glass), ("solid", Surface::Solid)];
@@ -92,6 +102,46 @@ const ACCENTS: [(&str, Accent, u32, u32); 6] = [
     ("orange", Accent::Orange, 0xffab5e, 0x9a4f00),
     ("pink", Accent::Pink, 0xff96bd, 0xad2a62),
 ];
+
+/// The sizes of text in the windows, for `dp`. Other sizes are not used; the
+/// rules and the reasons are in design/LOOK.md.
+pub mod text {
+    /// Signs of a state, sources, reasons.
+    pub const SMALL: f32 = 12.0;
+    /// What explains the line above it.
+    pub const NOTE: f32 = 13.0;
+    /// The line with the drop, and every card beside it.
+    pub const CARD: f32 = 14.0;
+    /// Windows that are read or worked in.
+    pub const BODY: f32 = 15.0;
+    /// The heading of a part.
+    pub const LEAD: f32 = 18.0;
+    /// The heading of a window.
+    pub const TITLE: f32 = 22.0;
+}
+
+/// Corners inside a window, for `dp`. Those of the window itself are the
+/// person's choice: `Look::corner`.
+pub mod round {
+    /// In something that is round itself.
+    pub const INNER: f32 = 6.0;
+    /// Buttons, fields, lines that can be pressed.
+    pub const PART: f32 = 8.0;
+    /// A box with something in it.
+    pub const BOX: f32 = 12.0;
+}
+
+/// Room between things, for `dp`.
+pub mod space {
+    /// Lines that belong together.
+    pub const LINES: f32 = 4.0;
+    /// Things of one kind, such as buttons.
+    pub const THINGS: f32 = 8.0;
+    /// Parts of a card.
+    pub const PARTS: f32 = 12.0;
+    /// From the edge of a card to what is in it.
+    pub const EDGE: f32 = 16.0;
+}
 
 thread_local! {
     static LOOK: Cell<Look> = const { Cell::new(FIRST) };
@@ -233,6 +283,7 @@ pub fn learn(told: &Told) -> bool {
         density: told.density.clamp(30, 100) as f32 / 100.0,
         corners: told.corners,
         tint: told.tint,
+        low: told.low,
     };
     let new = LOOK.replace(look) != look;
     if new && let Err(error) = keep(&look) {
@@ -277,7 +328,7 @@ fn write(look: &Look) -> String {
     let corners = CORNERS.iter().find(|one| one.1 == look.corners);
     let tint = TINTS.iter().find(|one| one.1 == look.tint);
     format!(
-        "{} {} {} {} {} {} {} {}\n",
+        "{} {} {} {} {} {} {} {} {}\n",
         theme.map_or("system", |one| one.0),
         accent.map_or("cyan", |one| one.0),
         (look.scale * 100.0).round() as i64,
@@ -286,6 +337,7 @@ fn write(look: &Look) -> String {
         (look.density * 100.0).round() as i64,
         corners.map_or("round", |one| one.0),
         tint.map_or("neutral", |one| one.0),
+        look.low,
     )
 }
 
@@ -309,6 +361,9 @@ fn read(text: &str) -> Option<Look> {
     let (corners, tint) = (parts.next()?, parts.next()?);
     look.corners = CORNERS.iter().find(|one| one.0 == corners)?.1;
     look.tint = TINTS.iter().find(|one| one.0 == tint)?.1;
+    if let Some(low) = parts.next() {
+        look.low = low.parse().ok()?;
+    }
     Some(look)
 }
 
@@ -328,6 +383,7 @@ pub mod tests {
             tint: Tint::Neutral,
             offers: true,
             sounds: true,
+            low: false,
         }
     }
 
@@ -380,6 +436,7 @@ pub mod tests {
                     density: 0.4,
                     corners: Corners::Soft,
                     tint: Tint::Warm,
+                    low: true,
                 };
                 assert_eq!(read(&write(&look)), Some(look));
             }
@@ -389,6 +446,9 @@ pub mod tests {
         }
         // As a version without glass wrote it.
         assert!(read("dark pink 100 true").is_some());
+        // As a version without the Low-resource mode wrote it.
+        let older = read("dark pink 100 true solid 60 round warm").unwrap();
+        assert!(!older.low);
         let huge = read("dark pink 90000 false").unwrap();
         assert_eq!(huge.scale, 2.0);
     }
