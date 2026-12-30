@@ -27,6 +27,7 @@ databases/
 codex-promt.md
 
 **/token*.json
+!design/graphite/tokens.json
 **/client_secret*.json
 *credentials*.json
 .env

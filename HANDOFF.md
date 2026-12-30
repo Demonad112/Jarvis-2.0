@@ -1,3 +1,13 @@
+# Handoff: Graphite look of the Qt window (2026-12-30)
+
+- Goal: the look in `design/graphite/` replaces the present one in `gui/`; no change in behaviour. The plan has phases 0 to 9 and was approved by the user on 2026-12-30.
+- Pull requests: one for phase 0, the next one for phase 1 (user: "Merge on green and start phase 1 in the next"). That replaces the plan's single pull request. Every merge publishes a release, so a phase must leave the window complete.
+- Phase 0: the Style and Showcase fault is fixed, fonts, icons and the specification are in the repository, `design/preview_window.py` and `preview_look.py --time` exist.
+- Phase 1 next: the sphere as `design/variants/graphite.py`, painted by `gui/components/sphere.py`. Limit at 640x650, scale 1: median 8 ms, 95% 12 ms, at most 1.3 times Helix. Phase 2 waits for the user's own measurement on their laptop.
+- Not verified: painting time on the user's laptop; Russian and Uzbek wording of the coming texts.
+
+---
+
 # Handoff: JARVIS, approval fixes and first CI runs (2026-12-29)
 
 ## Goal

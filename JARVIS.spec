@@ -6,10 +6,11 @@ from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_sub
 
 root = Path(SPECPATH)
 datas = []
-# Ship only runtime assets. Fonts are not registered or used by the UI, while
+# Ship only runtime assets. The fonts are registered by gui/themes/typography.py;
 # the banner and desktop PNG are documentation/source artwork (the app icon is
 # already embedded as config/jarvis.ico).
 for folder in (
+    "assets/fonts",
     "assets/icons",
     "assets/vendor",
     "agents",
