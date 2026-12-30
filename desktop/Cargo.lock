@@ -3869,11 +3869,9 @@ version = "0.1.0"
 dependencies = [
  "async-channel",
  "gpui-kit",
- "gpui_platform_apple",
  "image",
  "jarvis-protocol",
  "raw-window-handle",
- "serde_json",
  "velopack",
  "windows-sys 0.61.2",
  "winresource",

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from core import chores, skills
+from core import skills
 from jarvis_core.setting import Group, Refused, Setting, _t, _text, _toggle
 from jarvis_core.settings_apps import Typed
 from jarvis_core.shelf import ADD, SKILL
@@ -16,21 +16,6 @@ def _try(work: Callable[[], Any]) -> Any:
         return work()
     except skills.SkillError as exc:
         raise Refused(_t(str(exc))) from None
-
-
-def _still_a_chore(old: str, new: str) -> None:
-    """The steps of a saved chore are read by JARVIS, not only by the model."""
-    if not (chores.holds_steps(old) and chores.holds_steps(new)):
-        return
-    try:
-        chores.read(new)
-    except ValueError:
-        raise Refused(
-            _t(
-                "JARVIS could no longer read the steps. Change only what stands after "
-                "the colons."
-            )
-        ) from None
 
 
 class Skills(Typed):
@@ -47,8 +32,6 @@ class Skills(Typed):
 
         def change(part: str):
             def write(text: str) -> None:
-                if part == "text":
-                    _still_a_chore(skill.text, text)
                 _try(lambda: skills.change(skill.id, **{part: text}))
                 self._changed()
 

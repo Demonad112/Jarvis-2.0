@@ -14,7 +14,7 @@ use jarvis_protocol::State;
 use crate::assistant::Escape;
 use crate::desk::Desk;
 use crate::drop::OPENING;
-use crate::look::{self, Colors, dp, round, text};
+use crate::look::{Colors, dp};
 use crate::orb::{Look, Orb};
 use crate::platform::{self, Hold};
 use crate::style::{
@@ -331,7 +331,7 @@ impl Tour {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(dp(text::NOTE))
+                    .text_size(dp(13.0))
                     .text_color(colors.soft)
                     .child(format!("{}  {count}", Word::Tour.say(language))),
             )
@@ -368,7 +368,7 @@ impl Tour {
             .gap(dp(10.0))
             .px(dp(12.0))
             .py(dp(8.0))
-            .rounded(dp(round::BOX))
+            .rounded(dp(10.0))
             .border_1()
             .border_color(if tried { live.opacity(0.6) } else { rule })
             .when(ready, |one| {
@@ -392,7 +392,7 @@ impl Tour {
         let small = |text: &'static str| {
             div()
                 .w_full()
-                .text_size(dp(text::NOTE))
+                .text_size(dp(13.0))
                 .text_color(colors.soft)
                 .child(text)
         };
@@ -420,7 +420,7 @@ impl Tour {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(dp(text::TITLE))
+                    .text_size(dp(20.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(page.title.say(language)),
             );
@@ -446,7 +446,7 @@ impl Tour {
                     .child(img(picture).size(dp(SMALL_ORB)))
                     .child(
                         div()
-                            .text_size(dp(text::NOTE))
+                            .text_size(dp(13.0))
                             .text_color(colors.soft)
                             .child(word.say(language)),
                     )
@@ -479,7 +479,7 @@ impl Tour {
     /// One after another, from below. The room they take does not change, so the
     /// window keeps its size meanwhile.
     fn come(&self, parts: Vec<AnyElement>) -> Vec<AnyElement> {
-        if self.still || look::now().low {
+        if self.still {
             return parts;
         }
         // The first page waits until the drop has become the window.
@@ -638,7 +638,7 @@ impl Render for Tour {
             .flex_col()
             .items_center()
             .pt(margin())
-            .text_size(dp(text::BODY))
+            .text_size(dp(15.0))
             .text_color(colors.ink)
             .on_children_prepainted(move |cards, window, cx| {
                 if let Some(&card) = cards.first() {

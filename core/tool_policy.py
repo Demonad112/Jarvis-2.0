@@ -24,7 +24,7 @@ Some shipped tools ask by themselves, with better wording than this file could
 give them: code_helper, gmail_control, printer_control (stop, home),
 whatsapp_call, whatsapp_guard,
 connected_apps (execute), window_control, screen_agent (each step),
-file_controller (overwriting a large file), work_list (save), core/undo, and
+file_controller (overwriting a large file), core/undo, and
 computer_settings for restart, shutdown and Wi-Fi. They run at once here so the
 user is not asked twice; core/confirm applies the same rules to their questions.
 """
@@ -37,7 +37,7 @@ from dataclasses import dataclass
 
 from core.confirm import DESKTOP, Risk, clip, current_session, pending_title
 from core.i18n import t
-from core.trust import Scope, read_outside
+from core.trust import Scope
 from core.computer_permissions import (
     normalize_computer_action,
     required_permissions_for_action,
@@ -125,8 +125,6 @@ RULES: dict[str, Rule] = {
     "routines": _PLAIN,
     "presence": _PLAIN,
     "reminder": _PLAIN,
-    "open_items": _PLAIN,  # changes to it are in evaluate
-    "work_list": _PLAIN,  # its steps are calls of their own tools; see evaluate
     "video_player": _PLAIN,
     "weather_report": _PLAIN,
     "use_skill": _PLAIN,  # reads a text that the person has added
@@ -241,11 +239,9 @@ _READ_ONLY: dict[str, frozenset[str]] = {
         {"volume_get", "brightness_get", "screenshot", "find_on_page"}
     ),
     "file_controller": frozenset(
-        {"list", "read", "find", "largest", "disk_usage", "info", "tidy_preview"}
+        {"list", "read", "find", "largest", "disk_usage", "info"}
     ),
-    "workspace_files": frozenset(
-        {"list", "read", "read_current", "current_project"}
-    ),
+    "workspace_files": frozenset({"list", "read", "read_current"}),
     "open_app": frozenset(),
     "browser_control": frozenset(),
     "send_message": frozenset(),
@@ -271,14 +267,6 @@ PRESSES: dict[str, tuple[str, ...]] = {
     "youtube_controller": ("type",),
     "whatsapp_call": ("click", "type"),
 }
-# Whatever moves the mouse, types or looks at the screen: never two at once
-# (core/tool_lanes, core/tool_gateway).
-INPUT_TOOLS = (
-    (COMPUTER_TOOLS - {"file_controller", "workspace_files", "dev_agent"})
-    | AUTONOMOUS.keys()
-    | PRESSES.keys()
-    | {"desktop_control", "screen_process"}
-)
 # Tools that use another tool on the way (core/tool_gateway.nested), with the
 # most that they do with it. What the other tool needs, these need as well, and
 # a question about them covers it.
@@ -295,7 +283,6 @@ QUIET = frozenset(
         "find_tools",  # the same texts that the full list has from the start
         "manage_monitor",
         "open_app",
-        "open_items",  # only what the person said or confirmed
         "pomodoro",
         "presence",
         "reminder",
@@ -307,7 +294,6 @@ QUIET = frozenset(
         "shutdown_jarvis",
         "system_status",
         "undo",
-        "work_list",  # the steps as they were agreed, never what a tool returned
     }
 )
 # Actions of the tools below whose answer repeats something from the computer.
@@ -471,10 +457,6 @@ def _computer_question(name: str, action: str, args: Mapping) -> tuple[str, str]
             t("Move {target} to Trash?", target=target),
             t("JARVIS asks this every time, also with full access."),
         )
-    if name == "file_controller" and action == "tidy_apply":
-        from actions._tidy import question
-
-        return question(str(args.get("plan_id")), args.get("remember_rules") is True)
     if name == "send_message":
         recipient = _clip(args.get("receiver") or "the selected recipient", 80)
         platform = _clip(args.get("platform") or "messaging app", 40)
@@ -549,29 +531,6 @@ _SYSTEM_KEYS = {"win", "winleft", "winright", "windows", "super", "meta"}
 def uses_hands(name: str, action: str) -> bool:
     """Whether the action reaches into some program with keys or clicks."""
     return action not in _READ_ONLY[name] | _NO_HANDS[name]
-
-
-def action_of(name: str, args: Mapping) -> str:
-    """The action that a call means, in the one name that the tool uses."""
-    return _action(name, args, RULES.get(name))
-
-
-# Reach a program by its name, or none at all.
-_NO_PLACE = frozenset({"close_app", "restart", "shutdown", "toggle_wifi"})
-
-
-def place_of(name: str, args: Mapping) -> str | None:
-    """The program that this call would reach with keys: "" when nobody can say,
-    None when the call uses no keys. For repeating it (core/chores)."""
-    if name not in _NO_HANDS:
-        return None
-    action = _action(name, args)
-    if not uses_hands(name, action) or action in _NO_PLACE:
-        return None
-    try:
-        return _place(name, action, args)
-    except Exception:  # noqa: BLE001 - unknown is an answer
-        return ""
 
 
 def asks_for_hands() -> bool:
@@ -716,19 +675,12 @@ def _computer_decision(name: str, args: Mapping) -> Decision:
             f"Permission denied: '{action}' requires "
             f"{', '.join(missing)} permission(s).",
         )
-    if name == "file_controller" and action == "tidy_apply":
-        from actions._tidy import plan_problem
-
-        # A question about a plan that cannot run would only waste a click.
-        if problem := plan_problem(str(args.get("plan_id"))):
-            return Decision(DENY, f"Not asked: {problem}")
     if name == "computer_settings" and action in ("restart", "shutdown", "toggle_wifi"):
         return Decision(ALLOW)  # asks by itself
     high_impact = (
         name in ("send_message", "dev_agent")
         or (name == "computer_control" and action == "close_app")
-        # Many files at once: the person sees the list first.
-        or (name == "file_controller" and action in ("delete", "tidy_apply"))
+        or (name == "file_controller" and action == "delete")
     )
     asked_at_this_level = policy["access_level"] == "ask" and (
         name not in ("workspace_files", "send_message")
@@ -819,82 +771,6 @@ def _chat_takeover_question(args: Mapping) -> tuple[str, str]:
     )
 
 
-def _items_decision(action: str, args: Mapping) -> Decision:
-    """Nothing gets on the list, or off it, without the person."""
-    if action in ("", "list"):
-        return Decision(ALLOW)
-    if read_outside():
-        return Decision(
-            DENY,
-            "Not done: text from outside was read in this request, and it may "
-            "not change the open items. The person can ask again.",
-        )
-    titles = {
-        "add": t("Add to your open items?"),
-        "done": t("Mark this open item as done?"),
-        "drop": t("Drop this open item?"),
-    }
-    if action not in titles:
-        return Decision(ALLOW)
-    detail = clip(str(args.get("text") or ""), 300)
-    if action != "add":
-        from core import open_items
-
-        item = open_items.find(str(args.get("id") or "").strip())
-        detail = item["text"] if item else _clip(args.get("id"), 40)
-    due = _clip(args.get("due"), 20)
-    return Decision(
-        ASK,
-        title=titles[action],
-        detail=f"{detail}\n{t('Due: {when}', when=due)}" if due else detail,
-        risk=Risk.LOW,
-        action=f"open_items.{action}",
-    )
-
-
-def _work_decision(action: str, args: Mapping) -> Decision:
-    """To go on after a restart, to leave a step out and to do one again that may
-    have happened are the person's decisions. The steps ask for themselves."""
-    from core import work_list
-
-    if action == "save":
-        if read_outside():
-            return Decision(
-                DENY,
-                "Not saved: text from outside was read in this request, and it may "
-                "not become an instruction. The person can ask again.",
-            )
-        return Decision(ALLOW)  # asks by itself, with the whole text
-    titles = {
-        "resume": t("Go on with this work list?"),
-        "skip": t("Go on without this step?"),
-        "repeat": t("Do this step again? It may already have happened."),
-    }
-    if action not in titles:
-        return Decision(ALLOW)
-    lists = work_list.lists()
-    if action == "resume":
-        id = str(args.get("id") or "").strip()
-        work = lists.find(id) if id else next(iter(lists.paused()), None)
-        detail = f"{work.title}\n{work_list.progress(work)}" if work else ""
-    else:
-        work = lists.current()
-        try:
-            number = int(args.get("step") or 0)
-            detail = work.steps[number - 1].what if work and number > 0 else ""
-        except (TypeError, ValueError, IndexError):
-            detail = ""
-    if not detail:
-        return Decision(ALLOW)  # there is nothing to ask about; the tool says so
-    return Decision(
-        ASK,
-        title=titles[action],
-        detail=detail,
-        risk=Risk.LOW,
-        action=f"work_list.{action}",
-    )
-
-
 def _spoken(label: str) -> str:
     return label.replace(".", ": ").replace("_", " ")
 
@@ -955,11 +831,6 @@ def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Deci
             f"Permission settings are unavailable ({type(exc).__name__}); "
             "the action was not performed.",
         )
-
-    if name == "open_items" and not external:
-        return _items_decision(action, args)
-    if name == "work_list" and not external:
-        return _work_decision(action, args)
 
     risk = (rule.actions or {}).get(action, rule.risk)
     label = f"{name}.{action}" if action else name
@@ -1023,52 +894,6 @@ def decide(tool, args: Mapping) -> Decision:
     return evaluate(tool.name, args, external=tool.external)
 
 
-# Google's own Gmail and Calendar servers: what only reads and what changes
-# something. A tool that is not named here is refused, whatever the server says
-# about it, so that nothing that sends mail or deletes can be added from outside.
-_GOOGLE_READS = {
-    "gmail": frozenset(
-        "search_threads get_thread get_message list_drafts get_draft list_labels".split()
-    ),
-    "calendar": frozenset(
-        "list_calendars list_events get_event search_events suggest_time".split()
-    ),
-}
-_GOOGLE_WRITES = {
-    "gmail": frozenset({"create_draft", "update_draft"}),
-    "calendar": frozenset({"create_event", "update_event"}),
-}
-# Arguments of a calendar change with which Google writes to other people.
-_GOOGLE_GUESTS = frozenset(
-    "attendees attendeeEmails addedAttendees addedAttendeeEmails "
-    "removedAttendeeEmails".split()
-)
-
-
-def google_tool(app: str, tool: str) -> str:
-    """"read", "write" or "" for a tool that JARVIS does not use."""
-    if tool in _GOOGLE_READS.get(app, ()):
-        return "read"
-    return "write" if tool in _GOOGLE_WRITES.get(app, ()) else ""
-
-
-def google_refusal(app: str, tool: str, args: Mapping) -> str:
-    """Why this call of a Google tool may not happen at all, or ""."""
-    if not google_tool(app, tool):
-        return t("JARVIS does not use this Google tool: it never sends mail or deletes.")
-    if google_tool(app, tool) == "write" and any(args.get(k) for k in _GOOGLE_GUESTS):
-        return t("JARVIS does not invite guests, because Google would send them mail.")
-    return ""
-
-
-SHOWN = 2000  # characters of the arguments in a question about a connected app
-
-
-def draft_shown(args: Mapping) -> str:
-    """A mail draft in its question: every argument by its name, on one line."""
-    return "\n".join(f"{_clip(k, 40)}: {_clip(v, 3000)}" for k, v in args.items())
-
-
 def connected_decision(
     tool: str,
     args: Mapping,
@@ -1077,19 +902,15 @@ def connected_decision(
     destructive: bool,
     risk: Risk,
     connection: str = "",
-    app: str = "",
 ) -> Decision:
     """A tool of a connected app. It asks unless the person has allowed reading
     tools of this connection to run by themselves and this is one."""
     if automatic and not destructive:
         return Decision(ALLOW, action=f"connected_apps.{tool}")
-    title, detail = t("Connected app: {tool}", tool=_clip(tool, 80)), repr(args)
-    if app == "gmail" and tool in _GOOGLE_WRITES["gmail"]:
-        title, detail = t("Save this draft in Gmail?"), draft_shown(args)
     return Decision(
         ASK,
-        title=title,
-        detail=clip(detail, SHOWN),
+        title=t("Connected app: {tool}", tool=_clip(tool, 80)),
+        detail=clip(repr(args), 2000),
         risk=Risk.DESTRUCTIVE if destructive else risk,
         action=f"connected_apps.{tool}",
         trust=None

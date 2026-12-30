@@ -1,6 +1,6 @@
 //! What the window knows. No drawing here, so it can be tested on its own.
 
-use jarvis_protocol::{CardInfo, Command, Danger, ErrorCode, Event, Role, Severity, State};
+use jarvis_protocol::{Command, Danger, ErrorCode, Event, Role, Severity, State};
 
 use crate::link::{Reason, Update};
 use crate::orb::Look;
@@ -17,8 +17,6 @@ enum Core {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Body {
     Answer(String),
-    /// The answer so far; the finished line takes its place.
-    Writing(String),
     Problem(String),
     /// Fixed text, and what it is about.
     Told(Word, String),
@@ -54,14 +52,9 @@ pub struct Talk {
     pub question: Option<Question>,
     /// What runs without a question now.
     pub trusted: Vec<String>,
-    /// A quiet card, and how many there are with it.
-    pub card: Option<CardInfo>,
-    pub cards: i64,
     waiting: bool,
     /// Something was approved; how it went is told in a remark.
     approved: bool,
-    /// The turn whose words are being shown.
-    turn: i64,
     core: Core,
     chat: String,
     /// There is no model yet; the core waits for the setup.
@@ -78,11 +71,8 @@ impl Talk {
             note: String::new(),
             question: None,
             trusted: vec![],
-            card: None,
-            cards: 0,
             waiting: false,
             approved: false,
-            turn: 0,
             core: Core::Starting,
             chat: String::new(),
             new: false,
@@ -92,25 +82,12 @@ impl Talk {
     pub fn learn(&mut self, update: Update) {
         match update {
             Update::Starting => self.core = Core::Starting,
-            Update::Quiet(true) => {
-                self.body = Some(Body::Told(Word::NotAnswering, String::new()));
-            }
-            Update::Quiet(false) => {
-                if matches!(self.body, Some(Body::Told(Word::NotAnswering, _))) {
-                    self.body = None;
-                }
-            }
-            Update::StartedAgain => {
-                self.answered(Body::Told(Word::StartedAgain, String::new()));
-            }
             Update::Left => {}                        // the window closes
             Update::Version(_) | Update::Called => {} // see assistant.rs
             Update::Stopped(reason) => {
                 self.core = Core::Stopped(reason);
                 self.question = None;
                 self.trusted.clear();
-                self.card = None;
-                self.cards = 0;
                 self.answered(Body::Told(words::of_reason(reason), String::new()));
             }
             Update::Refused(command, problem) => {
@@ -137,12 +114,7 @@ impl Talk {
                 configured,
                 ..
             } => {
-                if matches!(self.core, Core::Stopped(_))
-                    || matches!(
-                        self.body,
-                        Some(Body::Told(Word::NotAnswering | Word::Failed, _))
-                    )
-                {
+                if matches!(self.core, Core::Stopped(_)) {
                     self.body = None;
                 }
                 self.language = Language::from_code(&language);
@@ -155,10 +127,6 @@ impl Talk {
                     self.body = None;
                 }
                 self.new = !configured;
-                // What was being written may have ended unseen.
-                if matches!(self.body, Some(Body::Writing(_))) {
-                    self.body = None;
-                }
                 // The core withdrew what an earlier connection was asked and given.
                 self.question = None;
                 self.trusted.clear();
@@ -185,22 +153,7 @@ impl Talk {
                 }
                 Role::Assistant => self.answered(Body::Answer(line.text)),
             },
-            Event::Writing {
-                chat_id,
-                turn,
-                text,
-                done,
-            } if chat_id == self.chat => self.writing(turn, text, done),
-            Event::Writing { .. }
-            | Event::Said { .. }
-            | Event::Level { .. }
-            | Event::Closing {}
-            | Event::Alive {}
-            | Event::CalledUp {} => {}
-            Event::CardsShown { card, count, .. } => {
-                self.card = card.into_iter().next();
-                self.cards = count;
-            }
+            Event::Said { .. } | Event::Level { .. } | Event::Closing {} => {}
             Event::Notice { severity, text } => match severity {
                 Severity::Error => self.answered(Body::Problem(text)),
                 Severity::Warning => self.body = Some(Body::Problem(text)),
@@ -262,20 +215,6 @@ impl Talk {
             Event::SetupShown { .. } | Event::SetupChecked { .. } | Event::SetupKept { .. } => {}
             Event::SetupNeeded {} => {
                 self.answered(Body::Told(Word::KeyNeeded, String::new()));
-            }
-        }
-    }
-
-    fn writing(&mut self, turn: i64, text: String, done: bool) {
-        match &self.body {
-            // What was refused stays; the finished answer joins it.
-            Some(Body::Told(Word::NeedsApproval, _)) => {}
-            Some(Body::Writing(_)) if done && turn == self.turn => self.body = None,
-            _ if done => {}
-            _ => {
-                self.turn = turn;
-                self.body = Some(Body::Writing(text));
-                self.note.clear();
             }
         }
     }
@@ -464,36 +403,6 @@ mod tests {
         assert_eq!(talk.body, None);
     }
 
-    fn writing(talk: &mut Talk, chat: &str, turn: i64, text: &str, done: bool) {
-        talk.learn(Update::Event(Event::Writing {
-            chat_id: chat.into(),
-            turn,
-            text: text.into(),
-            done,
-        }));
-    }
-
-    #[test]
-    fn words_appear_as_they_are_written_and_the_line_replaces_them() {
-        let mut talk = running(State::Listening);
-        said(&mut talk, "a", Role::You, "hi");
-        writing(&mut talk, "a", 1, "Hel", false);
-        writing(&mut talk, "b", 7, "from elsewhere", false);
-        writing(&mut talk, "a", 1, "Hello", false);
-        assert_eq!(talk.body, Some(Body::Writing("Hello".into())));
-        said(&mut talk, "a", Role::Assistant, "Hello there");
-        writing(&mut talk, "a", 1, "", true);
-        assert_eq!(talk.body, Some(Body::Answer("Hello there".into())));
-    }
-
-    #[test]
-    fn an_answer_that_was_cut_off_leaves_nothing() {
-        let mut talk = running(State::Listening);
-        writing(&mut talk, "a", 1, "Hel", false);
-        writing(&mut talk, "a", 1, "", true);
-        assert_eq!(talk.body, None);
-    }
-
     #[test]
     fn another_conversation_does_not_appear_here() {
         let mut talk = running(State::Listening);
@@ -605,25 +514,6 @@ mod tests {
             Some(Body::Told(Word::AlreadyRunning, String::new()))
         );
         assert_eq!(talk.press().unwrap().0, Word::TryAgain);
-    }
-
-    #[test]
-    fn a_silent_core_is_told_and_so_is_the_new_start() {
-        let mut talk = running(State::Listening);
-        talk.learn(Update::Quiet(true));
-        assert_eq!(
-            talk.body,
-            Some(Body::Told(Word::NotAnswering, String::new()))
-        );
-        talk.learn(Update::Quiet(false));
-        assert_eq!(talk.body, None);
-        talk.learn(Update::Quiet(true));
-        talk.learn(Update::Starting);
-        talk.learn(Update::StartedAgain);
-        assert_eq!(
-            talk.body,
-            Some(Body::Told(Word::StartedAgain, String::new()))
-        );
     }
 
     #[test]

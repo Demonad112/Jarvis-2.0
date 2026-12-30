@@ -41,7 +41,6 @@ _OS = platform.system()
 _NS = "pc_electricity_cost"
 
 PLUGIN = {
-    "load_at_start": True,  # it measures from the start on
     "name": "pc_electricity_cost",
     "label": "PC Electricity & Power Cost",
     "level": "basic",

@@ -60,7 +60,6 @@ def safe_discover_plugins(
     core_tool_names: set[str] | None = None,
     logger: Callable[[str], None] = print,
     notify: Callable[[str], None] | None = None,
-    descriptions=None,
 ):
     """Load the optional plugin loader lazily and fail closed.
 
@@ -76,7 +75,6 @@ def safe_discover_plugins(
             core_tool_names=core_tool_names or set(),
             logger=logger,
             notify=notify,
-            descriptions=descriptions,
         )
         registry.status = PluginSubsystemStatus(enabled=True, available=True)
         global _active_registry
@@ -107,8 +105,6 @@ def shutdown_optional_plugin_services(
     This cleanup therefore targets the bundled services that expose explicit
     stop/shutdown APIs and isolates every failure.
     """
-    if _active_registry is not None:
-        _active_registry.stop_loading()
     try:
         from core.plugin_isolation import shutdown_plugin_workers
 

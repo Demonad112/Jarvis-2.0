@@ -8,7 +8,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use jarvis_protocol::{GroupMark, SettingGroup, SettingPage};
 
-use crate::look::{Colors, dp, round, text};
+use crate::look::{Colors, dp};
 use crate::settings::{Settings, small};
 use crate::words::Word;
 
@@ -115,7 +115,7 @@ impl Settings {
             .border_1()
             .border_color(transparent_black())
             .focus_visible(move |style| style.border_color(live))
-            .text_size(dp(text::NOTE))
+            .text_size(dp(13.0))
             .when(chosen, |one| one.bg(live.opacity(0.14)).text_color(live))
             .when(!chosen, |one| {
                 one.text_color(colors.soft)
@@ -132,19 +132,17 @@ impl Settings {
         let turn = group.title.bytes().fold(7_u32, |sum, one| {
             sum.wrapping_mul(31).wrapping_add(u32::from(one))
         });
-        // A letter is read, so only what is behind it has the colour.
-        let (color, share, ink) = if group.icon.is_empty() {
-            let color = hsla((turn % 360) as f32 / 360.0, 0.55, 0.5, 1.0);
-            (color, 0.3, colors.ink)
+        let color = if group.icon.is_empty() {
+            hsla((turn % 360) as f32 / 360.0, 0.55, 0.5, 1.0)
         } else {
-            (colors.live, 0.16, colors.live)
+            colors.live
         };
         div()
             .size(dp(side))
             .flex_shrink_0()
             .rounded(dp(side * 0.28))
-            .bg(color.opacity(share))
-            .text_color(ink)
+            .bg(color.opacity(0.16))
+            .text_color(color)
             .flex()
             .items_center()
             .justify_center()
@@ -183,7 +181,7 @@ impl Settings {
                 .flex()
                 .items_center()
                 .gap(dp(5.0))
-                .text_size(dp(text::SMALL))
+                .text_size(dp(12.0))
                 .text_color(color)
                 .child(div().size(dp(6.0)).rounded_full().bg(color))
                 .child(text),
@@ -199,7 +197,7 @@ impl Settings {
         let (live, rule) = (colors.live, colors.rule);
         let title = group.title.clone();
         let about = div()
-            .text_size(dp(text::SMALL))
+            .text_size(dp(12.5))
             .text_color(colors.soft)
             .line_clamp(2)
             .text_ellipsis()
@@ -212,7 +210,7 @@ impl Settings {
             .cursor_pointer()
             .min_w_0()
             .p(dp(12.0))
-            .rounded(dp(round::BOX))
+            .rounded(dp(12.0))
             .border_1()
             .border_color(rule)
             .focus_visible(move |style| style.border_color(live))
@@ -234,7 +232,7 @@ impl Settings {
                     .child(
                         div()
                             .font_weight(FontWeight::MEDIUM)
-                            .text_size(dp(text::CARD))
+                            .text_size(dp(14.0))
                             .child(group.title.clone()),
                     )
                     .child(about)
@@ -259,14 +257,14 @@ impl Settings {
             let many = group.steps.len() > 1;
             div()
                 .flex()
-                .text_size(dp(text::CARD))
+                .text_size(dp(13.5))
                 .when(many, |row| row.child(number))
                 .child(div().flex_1().min_w_0().child(step.clone()))
         });
         let steps = (!group.steps.is_empty()).then(|| {
             div()
                 .p(dp(14.0))
-                .rounded(dp(round::BOX))
+                .rounded(dp(12.0))
                 .bg(colors.live.opacity(0.07))
                 .flex()
                 .flex_col()
@@ -285,7 +283,7 @@ impl Settings {
             .gap(dp(4.0))
             .child(
                 div()
-                    .text_size(dp(text::LEAD))
+                    .text_size(dp(20.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(group.title.clone()),
             )
@@ -363,7 +361,7 @@ impl Settings {
             .justify_between()
             .child(
                 div()
-                    .text_size(dp(text::TITLE))
+                    .text_size(dp(22.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(heading),
             )

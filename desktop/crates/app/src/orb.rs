@@ -106,9 +106,6 @@ impl Look {
     }
 }
 
-/// A finished picture, its side, its colour, and what it shows and how.
-pub type Painted = (Arc<RenderImage>, usize, Hsla, (Look, bool));
-
 #[derive(Debug, Clone)]
 pub struct Orb {
     look: Look,
@@ -123,8 +120,6 @@ pub struct Orb {
     blink: f32,
     pleased: f32,
     surprised: f32,
-    /// A sign in the corner says which state it is: for when nothing moves.
-    marked: bool,
 }
 
 /// The surface at one place: how far out it is, and which way it leans.
@@ -143,17 +138,7 @@ impl Orb {
             blink: 0.0,
             pleased: 0.0,
             surprised: 0.0,
-            marked: false,
         }
-    }
-
-    pub fn mark(&mut self, on: bool) {
-        self.marked = on;
-    }
-
-    /// What its picture depends on, when it is still.
-    pub fn shows(&self) -> (Look, bool) {
-        (self.look, self.marked)
     }
 
     pub fn show(&mut self, look: Look) {
@@ -224,7 +209,6 @@ impl Orb {
         if still {
             (self.blink, self.pleased, self.surprised) = (0.0, 0.0, 0.0);
             (self.pose, self.shown_level) = (self.look.pose(), 0.0);
-            self.level = 0.0;
             (self.gaze, self.aim) = ([0.0; 2], [0.0; 2]);
             return;
         }
@@ -368,86 +352,7 @@ impl Orb {
                 canvas.put_seen(column, row, color, cover);
             }
         }
-        if self.marked {
-            sign(&mut canvas, self.look);
-        }
         canvas
-    }
-}
-
-/// A line of a sign, in the radius of its disc, and half its width.
-type Stroke = ([f32; 4], f32);
-
-fn strokes(look: Look) -> &'static [Stroke] {
-    const MIC: [Stroke; 4] = [
-        ([0.0, -0.4, 0.0, -0.05], 0.2),
-        ([-0.45, 0.0, 0.0, 0.35], 0.08),
-        ([0.0, 0.35, 0.45, 0.0], 0.08),
-        ([0.0, 0.35, 0.0, 0.6], 0.08),
-    ];
-    match look {
-        Look::Core(State::Listening) => &MIC,
-        Look::Core(State::Thinking) => &[
-            ([-0.45, 0.0, -0.45, 0.0], 0.16),
-            ([0.0, 0.0, 0.0, 0.0], 0.16),
-            ([0.45, 0.0, 0.45, 0.0], 0.16),
-        ],
-        Look::Core(State::Speaking) => &[
-            ([-0.42, -0.2, -0.42, 0.2], 0.12),
-            ([0.0, -0.55, 0.0, 0.55], 0.12),
-            ([0.42, -0.2, 0.42, 0.2], 0.12),
-        ],
-        Look::Core(State::Sleeping) => &[
-            ([-0.35, -0.4, 0.35, -0.4], 0.11),
-            ([0.35, -0.4, -0.35, 0.4], 0.11),
-            ([-0.35, 0.4, 0.35, 0.4], 0.11),
-        ],
-        Look::Core(State::Locked) => &[
-            ([-0.2, 0.25, 0.2, 0.25], 0.3),
-            ([-0.25, 0.0, -0.25, -0.3], 0.08),
-            ([-0.25, -0.3, 0.0, -0.52], 0.08),
-            ([0.0, -0.52, 0.25, -0.3], 0.08),
-            ([0.25, -0.3, 0.25, 0.0], 0.08),
-        ],
-        Look::Muted => &[
-            MIC[0],
-            MIC[1],
-            MIC[2],
-            MIC[3],
-            ([-0.55, -0.55, 0.55, 0.55], 0.11),
-        ],
-        Look::Away => &[
-            ([-0.4, -0.4, 0.4, 0.4], 0.13),
-            ([-0.4, 0.4, 0.4, -0.4], 0.13),
-        ],
-    }
-}
-
-/// A light sign on a dark disc in the lower right corner, clear of the eyes.
-/// Shapes, not colours.
-fn sign(canvas: &mut Canvas, look: Look) {
-    let side = canvas.width as f32;
-    let (middle, radius) = (side * 0.82, side * 0.16);
-    let from = (middle - radius - 1.0).max(0.0) as usize;
-    let to = ((middle + radius + 1.0) as usize).min(canvas.width);
-    for row in from..to {
-        for column in from..to {
-            let (x, y) = (column as f32 + 0.5 - middle, row as f32 + 0.5 - middle);
-            let cover = (radius - x.hypot(y) + 0.5).clamp(0.0, 1.0);
-            if cover == 0.0 {
-                continue;
-            }
-            let (x, y) = (x / radius, y / radius);
-            let ink = strokes(look).iter().map(|&([x0, y0, x1, y1], half)| {
-                let (dx, dy) = (x1 - x0, y1 - y0);
-                let long = (dx * dx + dy * dy).max(0.0001);
-                let along = (((x - x0) * dx + (y - y0) * dy) / long).clamp(0.0, 1.0);
-                let away = (x - x0 - along * dx).hypot(y - y0 - along * dy);
-                ((half - away) * radius + 0.5).clamp(0.0, 1.0)
-            });
-            let color = mix([0.07, 0.07, 0.09], MILK, ink.fold(0.0, f32::max));
-            canvas.put_seen(column, row, color, cover);
-        }
     }
 }
 
@@ -668,7 +573,6 @@ mod tests {
     fn it_stays_inside_its_frame() {
         for look in EVERY {
             let mut orb = Orb::new();
-            orb.mark(true);
             orb.show(look);
             for _ in 0..600 {
                 orb.hear(1.0);
@@ -698,72 +602,6 @@ mod tests {
         orb.look_at([5.0, 5.0]);
         orb.advance(0.0, true);
         assert!(!orb.moves());
-        // A voice that was heard before must not keep it drawing.
-        orb.hear(0.8);
-        orb.advance(0.0, true);
-        assert!(!orb.moves());
-    }
-
-    #[test]
-    fn the_sign_leaves_the_eyes_alone() {
-        let accent = gpui_kit::hsla(0.52, 0.8, 0.58, 1.0);
-        for look in EVERY {
-            let [plain, marked] = [false, true].map(|on| {
-                let mut orb = Orb::new();
-                orb.mark(on);
-                orb.show(look);
-                orb.advance(0.0, true);
-                orb.paint(144, accent)
-            });
-            // The eyes are the only white thing near the middle.
-            let white = |x, y| plain.seen(x, y).iter().all(|&part| part > 200);
-            let middle = (0..144).flat_map(|y| (0..144).map(move |x| (x, y)));
-            let eyes = middle.filter(|&(x, y)| (40..104).contains(&x) && (50..104).contains(&y));
-            let eyes: Vec<_> = eyes.filter(|&(x, y)| white(x, y)).collect();
-            assert!(eyes.len() > 40, "{look:?}: {}", eyes.len());
-            for (x, y) in eyes {
-                // Nor do they touch: there is a gap of three points.
-                for (x, y) in [(x, y), (x + 3, y), (x, y + 3), (x + 2, y + 2)] {
-                    assert_eq!(plain.seen(x, y), marked.seen(x, y), "{look:?} {x} {y}");
-                }
-            }
-        }
-    }
-
-    /// `ORB_PICTURES=folder cargo test still_pictures` keeps them to look at.
-    #[test]
-    fn still_pictures_differ_in_shape_and_not_only_in_colour() {
-        let accent = gpui_kit::hsla(0.52, 0.8, 0.58, 1.0);
-        let folder = std::env::var_os("ORB_PICTURES");
-        for side in [56, 144] {
-            let pictures = EVERY.map(|look| {
-                let mut orb = Orb::new();
-                orb.mark(true);
-                orb.show(look);
-                orb.advance(0.0, true);
-                orb.paint(side, accent)
-            });
-            let light = |picture: &Canvas, x, y| {
-                let [r, g, b] = picture.seen(x, y).map(i32::from);
-                (2 * r + 7 * g + b) / 10
-            };
-            for (i, one) in pictures.iter().enumerate() {
-                for (j, other) in pictures.iter().enumerate().skip(i + 1) {
-                    let apart = (side * 55 / 100..side - 1)
-                        .flat_map(|y| (side * 55 / 100..side - 1).map(move |x| (x, y)))
-                        .filter(|&(x, y)| (light(one, x, y) - light(other, x, y)).abs() > 90)
-                        .count();
-                    assert!(apart * 100 > side * side, "{side} {i} {j}: {apart}");
-                }
-            }
-            let Some(folder) = &folder else { continue };
-            for (look, picture) in EVERY.into_iter().zip(pictures) {
-                let name = format!("{look:?}-{side}.raw").replace(['(', ')'], "-");
-                let raw = picture.finish();
-                let file = std::path::Path::new(folder).join(name);
-                std::fs::write(file, raw.as_bytes(0).unwrap()).unwrap();
-            }
-        }
     }
 
     /// `cargo test --release -- --ignored --nocapture cost`

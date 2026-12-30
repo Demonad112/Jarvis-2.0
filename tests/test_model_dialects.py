@@ -286,33 +286,3 @@ def test_a_sensible_model_is_proposed(base, models, chosen):
 def test_what_cannot_hold_a_conversation_is_not_offered():
     assert for_chat(["gpt-6-luna", "tts-1", "text-embedding-4"]) == ["gpt-6-luna"]
     assert for_chat(["my-embedder"]) == ["my-embedder"], "never an empty list"
-
-
-def test_a_message_during_a_tool_waits_behind_its_result():
-    """The tool runs beside the conversation; nothing may stand between a call
-    and its result."""
-
-    async def go():
-        engine = PipelineEngine(None)
-        started = []
-        engine._start_generation = lambda: started.append(1)
-        engine._queue_generation = lambda: started.append(2)
-        engine._awaiting = {"1": "tool"}
-        await engine.send_client_content(
-            turns={"role": "user", "parts": [{"text": "hello"}]}
-        )
-        assert engine._history == [] and started == []
-        engine.interrupt()
-        await engine.send_tool_response(
-            function_responses=[SimpleNamespace(id="1", name="tool", response={})]
-        )
-        assert [m["role"] for m in engine._history] == ["tool", "user"]
-        assert started == [1]
-        engine._awaiting = {"2": "tool"}
-        engine.interrupt()  # stopped, and nothing new was said
-        await engine.send_tool_response(
-            function_responses=[SimpleNamespace(id="2", name="tool", response={})]
-        )
-        assert started == [1]
-
-    asyncio.run(go())

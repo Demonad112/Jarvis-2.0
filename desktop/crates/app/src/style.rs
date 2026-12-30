@@ -45,18 +45,6 @@ pub fn card(colors: &Colors) -> Div {
         .border_color(colors.edge)
         .when(!glass, |card| card.shadow_lg())
 }
-
-/// The card of a window that shows the desktop around it. Nothing blurs what
-/// lies behind that one, so it is solid whatever the others are made of.
-pub fn solid_card(colors: &Colors) -> Div {
-    div()
-        .rounded(look::now().solid_corner())
-        .bg(colors.surface)
-        .border_1()
-        .border_color(colors.rule)
-        .shadow_lg()
-}
-
 /// A window that is being pulled has many places; only the last one counts.
 const AT_REST: Duration = Duration::from_millis(400);
 
@@ -72,7 +60,6 @@ pub fn follow_theme(window: &mut Window, cx: &mut App) {
     Theme::change(mode, Some(window), cx);
     Theme::update(cx, |theme| {
         theme.font_size = dp(16.0);
-        theme.radius = dp(look::round::PART);
         theme.background = colors.surface;
         theme.foreground = colors.ink;
         theme.border = colors.rule;
@@ -91,12 +78,6 @@ pub fn follow_theme(window: &mut Window, cx: &mut App) {
         theme.button_primary_hover = theme.primary_hover;
         theme.button_primary_active = theme.primary_active;
         theme.button_primary_foreground = theme.primary_foreground;
-        // What cannot be undone: the colour of a warning, but not a loud one.
-        theme.danger = colors.bad;
-        theme.button_danger = colors.bad.opacity(0.14);
-        theme.button_danger_hover = colors.bad.opacity(0.18);
-        theme.button_danger_active = colors.bad.opacity(0.2);
-        theme.button_danger_foreground = colors.bad;
         // Buttons that are only a picture stay quiet until they are pointed at.
         theme.secondary_foreground = colors.soft;
         theme.accent = colors.rule;

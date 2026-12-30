@@ -30,12 +30,6 @@ class UiConversation(Protocol):
     @property
     def active_chat_id(self) -> str: ...
     def write_log(self, text: str) -> None: ...
-    def show_partial(
-        self, text: str, chat_id: str, turn: int, done: bool = False
-    ) -> None:
-        """The answer so far, a few times a second; with `done` it is over, and
-        the finished line has been written if there is one. May be ignored."""
-
     def write_chat_log(self, text: str, chat_id: str | None = None) -> None: ...
     def get_chat_context(
         self, chat_id: str | None = None, *, limit: int = 24

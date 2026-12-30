@@ -14,10 +14,8 @@ import re
 import secrets
 import time
 from dataclasses import replace
-from pathlib import Path
 from typing import Any
 
-from jarvis_core.callup import KEYS
 from jarvis_core.setting import (
     OFF,
     Group,
@@ -230,34 +228,11 @@ class Settings:
                         lambda on: c.save_look(folds=on),
                         "After 30 seconds, or two minutes while a text is open. A question or an answer opens it again.",
                     ),
-                    _toggle(
-                        "background_mode",
-                        "Low-resource mode",
-                        c.get_low_resource(),
-                        c.save_low_resource,
-                        "For a small computer: the windows are solid, nothing moves, the eyes do not follow the pointer, and a small sign on the orb shows what JARVIS is doing.",
-                    ),
                 ),
             ),
             Group(
                 _t("Everyday"),
                 (
-                    _choice(
-                        "call_up_key",
-                        "Key that brings the input line",
-                        c.get_call_up_key() or "off",
-                        (("off", _t("No")), *((k, k) for k in KEYS)),
-                        lambda keys: self._tell("set_call_up_key", keys),
-                        "Works while another program is in front.",
-                        translated=False,
-                    ),
-                    _toggle(
-                        "new_chat_on_start",
-                        "Start with a new chat",
-                        c.get_new_chat_on_start(),
-                        c.save_new_chat_on_start,
-                        "Off: the last chat of the same day is continued.",
-                    ),
                     _toggle(
                         "offers",
                         "Quick actions for copied text",
@@ -272,55 +247,12 @@ class Settings:
                         lambda on: c.save_look(sounds=on),
                         "Short and quiet: the greeting, the steps of the setup, finished. Never while you or JARVIS are speaking.",
                     ),
-                    _choice(
+                    _toggle(
                         "brief",
                         "Morning brief",
-                        c.get_brief_kind(),
-                        (
-                            ("plan", _t("Plan of the day")),
-                            ("news", _t("Plan and news")),
-                            ("off", _t("No")),
-                        ),
-                        c.save_brief_kind,
-                        "A silent card with today's appointments, what is due and where you stopped. The news is read aloud.",
-                        translated=False,
-                    ),
-                    _choice(
-                        "wrap_up",
-                        "Evening wrap-up",
-                        c.get_wrap_up_time() or "off",
-                        (("off", _t("No")), *((at, at) for at in c.WRAP_UP_TIMES)),
-                        c.save_wrap_up_time,
-                        "A card with what was done and what is still open. The model is asked once for up to two facts worth remembering; you decide.",
-                        translated=False,
-                    ),
-                    _toggle(
-                        "meeting_cards",
-                        "Card before a meeting",
-                        c.get_meeting_cards_enabled(),
-                        c.save_meeting_cards_enabled,
-                        "Ten minutes before: who, about what, the last mail and what is open with them. Needs a connected calendar. Nothing goes to the model.",
-                    ),
-                    _toggle(
-                        "mail_ahead",
-                        "Sort my mail at 9 and 13",
-                        c.get_mail_ahead_enabled(),
-                        c.save_mail_ahead_enabled,
-                        "A card with what needs an answer. For this the text of new mail goes to the model, which can only sort it. A draft is written when you press the button for that mail. Needs Gmail through Google's connection.",
-                    ),
-                    _toggle(
-                        "cards",
-                        "Cards",
-                        c.get_cards_enabled(),
-                        c.save_cards_enabled,
-                        "Small silent cards beside the orb when you pause.",
-                    ),
-                    _toggle(
-                        "work_list",
-                        "Work list for several steps",
-                        c.get_work_list_enabled(),
-                        c.save_work_list_enabled,
-                        "A request with three or more steps becomes a list that JARVIS keeps and checks, and offers again after a restart. Applies after a restart.",
+                        c.get_brief_enabled(),
+                        c.save_brief_enabled,
+                        "Enable the scheduled daily brief.",
                     ),
                     _toggle(
                         "presence",
@@ -342,13 +274,6 @@ class Settings:
                         presence["greet"],
                         lambda on: present(greet=on),
                     ),
-                    _toggle(
-                        "remarks",
-                        "Remarks of its own",
-                        c.get_remarks_enabled(),
-                        c.save_remarks_enabled,
-                        "After a long silence JARVIS may say something unasked.",
-                    ),
                     _choice(
                         "parallel_tasks",
                         "Background tasks at the same time",
@@ -363,22 +288,6 @@ class Settings:
                         "Applies after a restart.",
                         translated=False,
                     ),
-                    _toggle(
-                        "projects_enabled",
-                        "Know the current project",
-                        c.get_projects_enabled(),
-                        c.save_projects_enabled,
-                        "The title of the window in front is compared with your projects on this computer and then forgotten.",
-                    ),
-                    _text(
-                        "projects",
-                        "Your projects",
-                        c.get_projects(),
-                        self._projects,
-                        "One per line: name | folder | words in window titles | people",
-                        limit=4000,
-                        kind="long",
-                    ),
                     Setting(
                         "workspace",
                         "folder",
@@ -389,51 +298,8 @@ class Settings:
                     ),
                 ),
             ),
-            self._spending(),
             self._program(),
             self._clap(),
-        )
-
-    @staticmethod
-    def _spending() -> Group:
-        from memory import config_manager as c
-
-        return Group(
-            _t("Spending and measurements"),
-            (
-                _toggle(
-                    "day_meter",
-                    "Measure how JARVIS runs",
-                    c.get_day_meter_enabled(),
-                    c.save_day_meter_enabled,
-                    "Reply times, tools, tokens and cost. Numbers only, kept on this computer.",
-                ),
-                _number(
-                    "month_limit",
-                    "Monthly limit in US dollars",
-                    c.get_month_limit(),
-                    0,
-                    1000,
-                    lambda n: c.update_config(month_limit_usd=n),
-                    "Warnings at 50, 80 and 100 %. Then background work pauses. 0 means no limit.",
-                ),
-                _number(
-                    "saved_minutes",
-                    "Minutes one handed-over task saves you",
-                    c.get_saved_minutes(),
-                    0,
-                    240,
-                    lambda n: c.update_config(saved_minutes=n),
-                    "Used to estimate the time saved.",
-                ),
-                _toggle(
-                    "gemini_paid",
-                    "My Gemini key is a paid one",
-                    c.get_paid_key(),
-                    c.save_paid_key,
-                    "Helper requests then use the text models before the voice model.",
-                ),
-            ),
         )
 
     @staticmethod
@@ -469,20 +335,6 @@ class Settings:
                 ),
             ),
         )
-
-    @staticmethod
-    def _projects(text: str) -> None:
-        from core import projects
-        from memory import config_manager as c
-
-        try:
-            found = projects.parse(text)
-        except ValueError as error:
-            raise Refused(_t("Line {number} cannot be read.", number=error.args[0]))
-        for one in found:
-            if one.folder and not Path(one.folder).expanduser().is_dir():
-                raise Refused(_t("“{path}” was not found.", path=one.folder))
-        c.save_projects(text)
 
     @staticmethod
     def _workspace(path: str) -> None:
@@ -853,18 +705,6 @@ class Settings:
                         translated=False,
                     ),
                     self._camera(),
-                    _choice(
-                        "read_answers",
-                        "Read answers aloud",
-                        c.get_read_answers(),
-                        (
-                            ("spoken", "When I speak"),
-                            ("always", "Always"),
-                            ("never", "Never"),
-                        ),
-                        c.save_read_answers,
-                        "Answers to typed messages are silent unless this is Always. Lessons and reminders are always spoken.",
-                    ),
                 ),
             ),
             Group(
@@ -899,13 +739,6 @@ class Settings:
                         c.get_push_to_talk_enabled(),
                         self._push_to_talk,
                         "The microphone listens only while the keys are held.",
-                    ),
-                    _toggle(
-                        "speech_gate",
-                        "Send only speech",
-                        c.get_speech_gate_enabled(),
-                        saved(c.save_speech_gate_enabled),
-                        "Silence and keyboard noise stay on this computer. Turn this off if first words get lost.",
                     ),
                 ),
             ),
@@ -1375,13 +1208,6 @@ class Settings:
                         and c.get_plugins_subsystem_enabled(),
                         system,
                         "Applies after a restart.",
-                    ),
-                    _toggle(
-                        "plugins_load_at_start",
-                        "Load all plugins at the start",
-                        c.get_plugins_load_at_start(),
-                        c.save_plugins_load_at_start,
-                        "JARVIS then takes longer to start. Switched off, a plugin is loaded when it is first needed, and the others a minute after the start. Applies after a restart.",
                     ),
                     _toggle(
                         "tool_search",

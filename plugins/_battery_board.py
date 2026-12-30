@@ -20,8 +20,6 @@ from plugins._battery import _BatterySampler
 
 
 class BatteryBoard(_live_panels.Board):
-    few_sizes = True
-
     def __init__(self, acc, parent: Optional[QWidget] = None):
         super().__init__(acc, parent)
         self.sampler = _BatterySampler()
@@ -39,8 +37,6 @@ class BatteryBoard(_live_panels.Board):
 
     def title(self):
         d, _ = self.sampler.snapshot()
-        if _live_panels.PLAIN:
-            return _live_panels.say("Battery"), ""
         if not d.get("present"):
             return ("Battery", "No battery detected")
         status = "Charging" if d.get("plugged") else "On battery"
@@ -48,16 +44,14 @@ class BatteryBoard(_live_panels.Board):
 
     def _format_time(self, secs: Optional[int], plugged: bool, pct: float) -> str:
         if plugged and pct >= 99.5:
-            return _live_panels.say("Full")
+            return "Full"
         if secs is None:
             return "—"
         h = secs // 3600
         m = (secs % 3600) // 60
         if h > 0:
-            if _live_panels.PLAIN:
-                return _live_panels.say("{h} h {m} min", h=h, m=m)
             return f"{h}h {m:02d}m"
-        return _live_panels.say("{m} min", m=m)
+        return f"{m} min"
 
     def _battery_color(self, pct: float, plugged: bool):
         """Battery colour logic (opposite of CPU): high = good."""
@@ -185,15 +179,8 @@ class BatteryBoard(_live_panels.Board):
 
     def draw(self, p: QPainter, dt: float, now: float) -> None:
         d, hist = self.sampler.snapshot()
-        say, head, plain = _live_panels.say, _live_panels.head, _live_panels.PLAIN
 
         if not d.get("present"):
-            self._moving = False
-            if plain:
-                none = say("This computer reports no battery.")
-                big = self.font("display", 28)
-                self.text(p, 800, 500, none, big, _live_panels.DIM, "c", "mid")
-                return
             self.text(
                 p,
                 800,
@@ -224,38 +211,30 @@ class BatteryBoard(_live_panels.Board):
         col = self._battery_color(pct, plugged)
 
         # ── custom battery ring (correct colours) ──────────────────────────
-        shown = f"{self.shown_pct:.0f}%"
-        if plain:
-            self.ring(p, 380, 400, 190, self.shown_pct, say("Charge"), shown, col=col)
-        else:
-            self._draw_battery_ring(
-                p,
-                420,
-                380,
-                210,
-                self.shown_pct,
-                "CHARGE",
-                shown,
-                "Charging" if plugged else "Discharging",
-                col,
-            )
+        self._draw_battery_ring(
+            p,
+            420,
+            380,
+            210,
+            self.shown_pct,
+            "CHARGE",
+            f"{self.shown_pct:.0f}%",
+            "Charging" if plugged else "Discharging",
+            col,
+        )
 
         # ── right cards ────────────────────────────────────────────────────
         cards = []
 
         cards.append(
             (
-                head("Status"),
-                head("Charging" if plugged else "On battery"),
-                _live_panels.TEXT
-                if plain
-                else self.acc
-                if plugged
-                else _live_panels.WARN,
+                "STATUS",
+                "CHARGING" if plugged else "ON BATTERY",
+                self.acc if plugged else _live_panels.WARN,
             )
         )
 
-        time_label = head("Time to full" if plugged else "Remaining")
+        time_label = "TIME TO FULL" if plugged else "REMAINING"
         time_val = self._format_time(secsleft, plugged, pct)
         cards.append((time_label, time_val, _live_panels.TEXT))
 
@@ -268,40 +247,28 @@ class BatteryBoard(_live_panels.Board):
                 if health >= 85
                 else _live_panels.WARN
             )
-            cards.append((head("Health"), f"{health:.0f}%", hcol))
+            cards.append(("HEALTH", f"{health:.0f}%", hcol))
         else:
-            cards.append((head("Health"), "—", _live_panels.DIM))
+            cards.append(("HEALTH", "—", _live_panels.DIM))
 
-        if not plain:  # there the status says it already
-            cards.append(
-                ("POWER", "AC Adapter" if plugged else "Battery", _live_panels.TEXT)
-            )
-
-        step, high, name_at, value_at = (
-            (136, 118, 24, 56) if plain else (110, 95, 22, 58)
+        cards.append(
+            ("POWER", "AC Adapter" if plugged else "Battery", _live_panels.TEXT)
         )
-        left = 720 if plain else 780
+
         for i, (label, value, c) in enumerate(cards):
-            y = (205 if plain else 200) + i * step
-            box = QRectF(left, y, 1530 - left if plain else 700, high)
+            y = 200 + i * 110
+            box = QRectF(780, y, 700, 95)
             self.panel(p, box, 0.11)
-            small, big = self.font("mono", 18), self.font("display", 36)
-            self.text(p, left + 30, y + name_at, label, small, _live_panels.DIM)
-            self.text(p, left + 30, y + value_at, str(value), big, c, glow=True)
+            self.text(p, 810, y + 22, label, self.font("mono", 18), _live_panels.DIM)
+            self.text(
+                p, 810, y + 58, str(value), self.font("display", 36), c, glow=True
+            )
 
         # ── history ────────────────────────────────────────────────────────
         L = QRectF(70, 680, 1460, 250)
         self.panel(p, L)
-        name = (
-            say("Charge, last 5 minutes") if plain else "CHARGE HISTORY (last ~5 min)"
-        )
         self.text(
-            p,
-            100,
-            705,
-            name,
-            self.font("mono", 20),
-            _live_panels.DIM if plain else self.acc,
+            p, 100, 705, "CHARGE HISTORY (last ~5 min)", self.font("mono", 20), self.acc
         )
 
         clean = [v if v is not None else pct for v in hist]
@@ -325,9 +292,7 @@ class BatteryBoard(_live_panels.Board):
                 p,
                 800,
                 640,
-                say("The battery is low. Plug it in.")
-                if plain
-                else "⚠ LOW BATTERY — consider plugging in",
+                "⚠ LOW BATTERY — consider plugging in",
                 self.font("mono", 22),
                 _live_panels.HOT,
                 align="c",

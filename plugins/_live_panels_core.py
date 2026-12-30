@@ -91,16 +91,10 @@ DIM = (118, 138, 158)
 WARN = (255, 196, 64)
 HOT = (255, 84, 96)
 SUN = (255, 206, 84)
-_CLOUD, _MOON = (150, 178, 196), (140, 156, 214)  # of the new look
 
 # Inside the window of the new interface (gui.stage) a board wears its look: flat
-# surfaces, one accent, no grid and no glow, in the person's language. In the old
-# window nothing changes. The rules are in design/LOOK.md.
+# surfaces, one accent, no grid and no glow. In the old window nothing changes.
 PLAIN = False
-LOW = False  # low-resource mode, inside the new window only
-# On this canvas the text sizes of the other windows (look.rs: 12, 14, 18 and 22)
-# are these when the window has its first size. Larger ones are for one big number.
-SIZES = (19, 22, 28, 34)
 _FIRST = {"BG": BG, "TEXT": TEXT, "DIM": DIM, "WARN": WARN, "HOT": HOT}
 _FIRST["OK"] = (64, 230, 130)
 # Boards that keep these colours under the same names.
@@ -115,9 +109,8 @@ def wear(look) -> None:
     """The look of the window that boards open in; None for the old one."""
     import sys
 
-    global PLAIN, LOW
+    global PLAIN
     PLAIN = look is not None
-    LOW = PLAIN and look.low
     colours = dict(_FIRST)
     if look is not None:
         colours = {
@@ -134,37 +127,6 @@ def wear(look) -> None:
             if module is not None:
                 vars(module).update(colours)
 
-
-def say(text: str, /, **values: Any) -> str:
-    """A text of a board, in the person's language when it wears the new look."""
-    if PLAIN:
-        from core.i18n import t
-
-        return t(text, **values)
-    return text.format(**values) if values else text
-
-
-def head(text: str) -> str:
-    """A name above something: the old look has it in capitals."""
-    return say(text) if PLAIN else text.upper()
-
-
-def day_name(date: str) -> str:
-    """The day of the week of "2026-12-29", short."""
-    return say(_DAYS[time.strptime(date, "%Y-%m-%d").tm_wday])
-
-
-_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-_WINDS = (
-    ("N", "Wind, north"),
-    ("NE", "Wind, north-east"),
-    ("E", "Wind, east"),
-    ("SE", "Wind, south-east"),
-    ("S", "Wind, south"),
-    ("SW", "Wind, south-west"),
-    ("W", "Wind, west"),
-    ("NW", "Wind, north-west"),
-)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -192,16 +154,6 @@ def _mix(a, b, t: float):
     return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
-def lightness(rgb) -> float:
-    """From 0 for black to 1 for white, as the eye and WCAG see it."""
-    parts = (one / 255 for one in rgb)
-    red, green, blue = (
-        one / 12.92 if one <= 0.04045 else ((one + 0.055) / 1.055) ** 2.4
-        for one in parts
-    )
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-
-
 def _level(pct: float, acc):
     if pct >= 90:
         return HOT
@@ -211,7 +163,7 @@ def _level(pct: float, acc):
 
 
 def _approach(cur: float, target: float, dt: float, rate: float = 7.0) -> float:
-    return cur + (target - cur) * (1.0 if LOW else min(1.0, dt * rate))
+    return cur + (target - cur) * min(1.0, dt * rate)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -268,10 +220,6 @@ def _gui(job: Callable[[], Any], timeout: float = 10.0) -> Any:
 class Board(QWidget):
     """Background, header, ×, fade, scaling and click targets."""
 
-    # Laid out for the text sizes of the other windows (SIZES). The network and
-    # electricity boards are not yet: larger letters would not fit there.
-    few_sizes = False
-
     def __init__(self, acc, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.acc = acc
@@ -311,8 +259,6 @@ class Board(QWidget):
 
     # ── fonts / drawing helpers (canvas coordinates) ─────────────────────────
     def font(self, kind: str, size: float) -> QFont:
-        if PLAIN and self.few_sizes and size <= 40:
-            size = next((one for one in SIZES if size <= one), SIZES[-1])
         key = (kind, int(size))
         f = self._fonts.get(key)
         if f is None:
@@ -441,8 +387,7 @@ class Board(QWidget):
         if PLAIN:
             p.setPen(QPen(_q(_mix(BG, self.acc, 0.6)), 1.5) if active else _q(BG, 0))
             p.setBrush(_q(_mix(BG, self.acc if active else TEXT, 0.05 + alpha / 5)))
-            corner = 18 if r.height() > 60 else 12
-            p.drawRoundedRect(r, corner, corner)
+            p.drawRoundedRect(r, 14, 14)
             return
         p.setPen(
             QPen(_q(_mix(BG, self.acc, 0.6 if active else 0.35)), 1.5 if active else 1)
@@ -493,7 +438,7 @@ class Board(QWidget):
             _once("finish close", exc)
 
     def _fade_step(self) -> None:
-        t = 1.0 if LOW else max(0.0, min(1.0, (time.time() - self.fade_t0) / 0.3))
+        t = max(0.0, min(1.0, (time.time() - self.fade_t0) / 0.3))
         e = 1 - (1 - t) ** 3
         self.fade = self.fade_from + (self.fade_to - self.fade_from) * e
         opaque = self.fade >= 1.0
@@ -549,7 +494,7 @@ class Board(QWidget):
                     if hover
                     else Qt.CursorShape.ArrowCursor
                 )
-            want = 33 if self._busy(now) else max(self.idle_ms, 1000 * LOW)
+            want = 33 if self._busy(now) else self.idle_ms
             if self.frame.interval() != want:
                 self.frame.setInterval(want)
         except Exception as exc:
@@ -619,9 +564,9 @@ class Board(QWidget):
     def _header(self, p: QPainter, now: float) -> None:
         title, sub = self.title()
         if PLAIN:  # the window has a frame, a name and a way to close
-            self.text(p, 70, 60, title, self.font("display", 34), TEXT, valign="top")
+            self.text(p, 70, 44, title, self.font("display", 50), TEXT, valign="top")
             if sub:
-                self.text(p, 70, 108, sub, self.font("mono", 22), DIM, valign="top")
+                self.text(p, 72, 112, sub, self.font("mono", 23), DIM, valign="top")
             return
         self.text(
             p,
@@ -704,16 +649,11 @@ class Board(QWidget):
         sub="",
         selected=False,
         hover=False,
-        col=None,
     ) -> None:
-        col = col or _level(pct, self.acc)
+        col = _level(pct, self.acc)
         wdt = max(10.0, r / 7)
         box = QRectF(cx - r, cy - r, 2 * r, 2 * r)
-        if PLAIN:
-            if selected or hover:
-                around = QRectF(cx - r - 20, cy - r - 20, 2 * r + 40, 2 * r + 86)
-                self.panel(p, around, 0.1, active=selected)
-        elif selected or hover:
+        if selected or hover:
             gr = QRadialGradient(QPointF(cx, cy), r * 1.5)
             gr.setColorAt(0.55, _q(col, 55 if selected else 28))
             gr.setColorAt(1.0, _q(col, 0))
@@ -725,7 +665,7 @@ class Board(QWidget):
         p.drawEllipse(box)
         lit = int(round(min(pct, 100) / 100 * 60))
         groups: dict = {"on": [], "major": [], "minor": []}
-        for i in range(0 if PLAIN else 60):
+        for i in range(60):
             a = math.radians(i * 6 - 90)
             r0, r1 = r + 10, r + (20 if i % 5 == 0 else 14)
             g = "on" if i < lit else ("major" if i % 5 == 0 else "minor")
@@ -755,9 +695,8 @@ class Board(QWidget):
                 cap=Qt.PenCapStyle.FlatCap,
             )
         ri = r - wdt - 14
-        if not PLAIN:
-            p.setPen(QPen(_q(_mix(BG, self.acc, 0.3)), 1))
-            p.drawEllipse(QPointF(cx, cy), ri, ri)
+        p.setPen(QPen(_q(_mix(BG, self.acc, 0.3)), 1))
+        p.drawEllipse(QPointF(cx, cy), ri, ri)
         self.text(
             p,
             cx,
@@ -775,7 +714,7 @@ class Board(QWidget):
             cy + r / 3 + 4,
             label,
             self.font("mono", max(16, r / 7)),
-            DIM if PLAIN else col,
+            col,
             align="c",
             valign="mid",
         )
@@ -886,8 +825,8 @@ class Board(QWidget):
             ty = max(r.top() - 44, pt.y() - 56)
             box = QRectF(tx, ty, tw, 34)
             p.setPen(QPen(_q(col), 1.5))
-            p.setBrush(_q(_mix(BG, col, 0.2), 255 if PLAIN else 235))
-            p.drawRoundedRect(box, *((9, 9) if PLAIN else (6, 6)))
+            p.setBrush(_q(_mix(BG, col, 0.2), 235))
+            p.drawRoundedRect(box, 6, 6)
             self.text(
                 p,
                 box.center().x(),
@@ -906,7 +845,6 @@ class Board(QWidget):
 
 
 class SystemBoard(Board):
-    few_sizes = True
     METRICS = ("cpu", "ram", "gpu", "disk")
 
     def __init__(self, acc, parent=None):
@@ -932,12 +870,6 @@ class SystemBoard(Board):
         d, _ = self.sampler.snapshot()
         up = d.get("uptime", 0)
         import platform
-
-        if PLAIN:
-            ran = {"h": int(up // 3600), "m": int(up % 3600 // 60)}
-            return say("Computer"), " · ".join(
-                (platform.node(), say("Running for {h} h {m} min", **ran))
-            )
 
         return (
             "System Diagnostics",
@@ -983,21 +915,16 @@ class SystemBoard(Board):
             )
         self._moving = moving
         rings = [
-            (
-                "cpu",
-                say("Processor") if PLAIN else "CPU",
-                f"{d['ghz']:.2f} {say('GHz')}" if d.get("ghz") else "",
-            ),
+            ("cpu", "CPU", f"{d['ghz']:.2f} GHz" if d.get("ghz") else ""),
             (
                 "ram",
-                say("Memory") if PLAIN else "RAM",
-                f"{d.get('ram_used', 0):.1f} / {d.get('ram_total', 0):.1f} {say('GB')}",
+                "RAM",
+                f"{d.get('ram_used', 0):.1f} / {d.get('ram_total', 0):.1f} GB",
             ),
         ]
         if d.get("gpu") is not None or not d:
-            rings.append(("gpu", say("Graphics") if PLAIN else "GPU", "NVIDIA"))
-        free = say("{size} GB free", size=f"{d.get('disk_free', 0):.1f}")
-        rings.append(("disk", head("Disk"), free))
+            rings.append(("gpu", "GPU", "NVIDIA"))
+        rings.append(("disk", "DISK", f"{d.get('disk_free', 0):.1f} GB free"))
         n = len(rings)
         for i, (k, label, sub) in enumerate(rings):
             cx = 70 + 1460 * (i + 0.5) / n
@@ -1022,10 +949,9 @@ class SystemBoard(Board):
         L = QRectF(70, 560, 720, 370)
         self.panel(p, L)
         tx = 100
-        chosen = {key: name for key, name, _ in rings}.get(self.selected, "")
         for tab, name in (
-            ("history", f"{head('History')} · {chosen}"),
-            ("cores", head("Cores")),
+            ("history", f"HISTORY · {self.selected.upper()}"),
+            ("cores", "CORES"),
         ):
             fm = QFontMetricsF(self.font("mono", 22))
             tr = QRectF(tx - 10, 574, fm.horizontalAdvance(name) + 20, 38)
@@ -1034,14 +960,14 @@ class SystemBoard(Board):
             if on or over:
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(_q(self.acc, 45 if on else 22))
-                p.drawRoundedRect(tr, *((12, 12) if PLAIN else (5, 5)))
+                p.drawRoundedRect(tr, 5, 5)
             self.text(
                 p,
                 tx,
                 593,
                 name,
                 self.font("mono", 22),
-                (TEXT if PLAIN else self.acc) if on else DIM,
+                self.acc if on else DIM,
                 valign="mid",
             )
             tx += tr.width() + 20
@@ -1051,8 +977,8 @@ class SystemBoard(Board):
             self.graph(
                 p, QRectF(100, 660, 660, 230), vals, 0, 100, col, lambda v: f"{v:.0f}%"
             )
-            self.text(p, 100, 900, say("60 s"), self.font("mono", 15), DIM)
-            self.text(p, 760, 900, say("now"), self.font("mono", 15), DIM, align="r")
+            self.text(p, 100, 900, "60 s", self.font("mono", 15), DIM)
+            self.text(p, 760, 900, "now", self.font("mono", 15), DIM, align="r")
         else:
             cores = d.get("cores") or []
             if len(self.shown_cores) != len(cores):
@@ -1064,12 +990,11 @@ class SystemBoard(Board):
                 cols = min(len(cores), 16)
                 rows = math.ceil(len(cores) / cols)
                 bw = (660 - (cols - 1) * 8) / cols
-                gap = 30 if PLAIN else 22
-                bh = (250 - (rows - 1) * gap) / rows
+                bh = (250 - (rows - 1) * 22) / rows
                 for i, v in enumerate(self.shown_cores):
                     rr, k = divmod(i, cols)
                     x = 100 + k * (bw + 8)
-                    yb = 640 + (rr + 1) * bh + rr * gap
+                    yb = 640 + (rr + 1) * bh + rr * 22
                     p.setPen(Qt.PenStyle.NoPen)
                     p.setBrush(_q(_mix(BG, self.acc, 0.12)))
                     p.drawRect(QRectF(x, yb - bh, bw, bh))
@@ -1093,32 +1018,21 @@ class SystemBoard(Board):
         # ── right panel: network, counters, processes ───────────────────────
         R = QRectF(820, 560, 710, 370)
         self.panel(p, R)
-        self.text(p, 850, 582, head("Live"), self.font("mono", 22), self.acc)
-        down, up = d.get("down", 0), d.get("up", 0)
-        batt = "" if d.get("batt") is None else f"{d['batt']:.0f}%"
-        if PLAIN:
-            rate = say("Mbit/s")
-            stats = [
-                (say("Download"), f"{down:.1f} {rate}", hist.get("down")),
-                (say("Upload"), f"{up:.1f} {rate}", hist.get("up")),
-                (say("Processes"), str(d.get("nproc", "–")), None),
-            ]
-            if batt:
-                stats.append((say("Battery"), batt, None))
-        else:
-            stats = [
-                ("▼ DOWN", f"{down:.2f} Mb/s", hist.get("down")),
-                ("▲ UP", f"{up:.2f} Mb/s", hist.get("up")),
-                ("PROC", str(d.get("nproc", "–")), None),
-            ]
-            if batt:
-                stats.append(("BATT", batt + " +" * bool(d.get("plugged")), None))
+        self.text(p, 850, 582, "LIVE", self.font("mono", 22), self.acc)
+        stats = [
+            ("▼ DOWN", f"{d.get('down', 0):.2f} Mb/s", hist.get("down")),
+            ("▲ UP", f"{d.get('up', 0):.2f} Mb/s", hist.get("up")),
+            ("PROC", str(d.get("nproc", "–")), None),
+        ]
+        if d.get("batt") is not None:
+            stats.append(
+                ("BATT", f"{d['batt']:.0f}%{' +' if d.get('plugged') else ''}", None)
+            )
         cw = 650 / len(stats)
         for i, (k, v, h) in enumerate(stats):
             x = 850 + i * cw
             self.text(p, x, 622, k, self.font("mono", 17), DIM)
-            size = 22 if PLAIN else 30
-            self.text(p, x, 644, v, self.font("display", size), TEXT, glow=True)
+            self.text(p, x, 644, v, self.font("display", 30), TEXT, glow=True)
             if h:
                 hi = max(max(h[-30:]), 0.5)
                 pts = [
@@ -1136,7 +1050,7 @@ class SystemBoard(Board):
             p,
             850,
             722,
-            f"{head('Top processes')}  ·  {say('click for details')}",
+            "TOP PROCESSES  ·  click for details",
             self.font("mono", 16),
             DIM,
         )
@@ -1149,7 +1063,7 @@ class SystemBoard(Board):
             if over or sel:
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(_q(self.acc, 45 if sel else 20))
-                p.drawRoundedRect(r, *((9, 9) if PLAIN else (4, 4)))
+                p.drawRoundedRect(r, 4, 4)
             self.text(
                 p,
                 852,
@@ -1178,9 +1092,9 @@ class SystemBoard(Board):
                 p,
                 1500,
                 y + 12,
-                f"{'–' if cpu is None else f'{cpu:.1f}%'}  {pr['mb']:.0f} {say('MB')}",
+                f"{'–' if cpu is None else f'{cpu:.1f}%'}  {pr['mb']:.0f} MB",
                 self.font("mono", 18),
-                TEXT if PLAIN and sel else DIM,
+                DIM,
                 align="r",
                 valign="mid",
             )
@@ -1188,11 +1102,9 @@ class SystemBoard(Board):
             info = self.proc_info
             line = f"PID {self.proc_sel}"
             if info.get("threads") is not None:
-                threads = say("{count} threads", count=info["threads"])
-                since = say("since {time}", time=info["since"])
-                line += f"  ·  {threads}  ·  {since}  ·  {say(info['status'])}"
+                line += f"  ·  {info['threads']} threads  ·  since {info['since']}  ·  {info['status']}"
             elif info.get("status"):
-                line += f"  ·  {say(info['status'])}"
+                line += f"  ·  {info['status']}"
             self.text(p, 852, 912, line, self.font("mono", 17), self.acc, valign="mid")
 
 
@@ -1202,8 +1114,6 @@ class SystemBoard(Board):
 
 
 class WeatherBoard(Board):
-    few_sizes = True
-
     def __init__(self, acc, parent=None):
         super().__init__(acc, parent)
         self.place: dict = {}
@@ -1254,12 +1164,6 @@ class WeatherBoard(Board):
         region = ", ".join(
             x for x in (self.place.get("admin1"), self.place.get("country")) if x
         )
-        if PLAIN:
-            here = self._local()
-            day = f"{say(_DAYS[here.tm_wday])} {here.tm_mday:02d}.{here.tm_mon:02d}"
-            told = say("local time {time}", time=f"{day}, {time.strftime('%H:%M', here)}")
-            parts = filter(None, (region, told, WEATHER_CREDIT))
-            return f"{say('Weather')} · {name}", " · ".join(parts)
         return (
             f"Weather · {name}",
             f"{region}  ·  local {time.strftime('%a %d %b  %H:%M:%S', self._local())}  ·  {WEATHER_CREDIT}",
@@ -1274,24 +1178,20 @@ class WeatherBoard(Board):
         self, p: QPainter, kind: str, cx, cy, s, now: float, night: bool = False
     ) -> None:
         cloud_col = _mix(TEXT, self.acc, 0.25)
-        if PLAIN:  # the same on a dark and on a light surface
-            cloud_col = _CLOUD
-            now = 0.4 if LOW else now
 
         def sun(x, y, r):
             if night:
                 p.setPen(Qt.PenStyle.NoPen)
-                if not PLAIN:
-                    g = QRadialGradient(QPointF(x, y), r * 2)
-                    g.setColorAt(0.4, QColor(160, 170, 220, 70))
-                    g.setColorAt(1, QColor(160, 170, 220, 0))
-                    p.setBrush(QBrush(g))
-                    p.drawEllipse(QPointF(x, y), r * 2, r * 2)
+                g = QRadialGradient(QPointF(x, y), r * 2)
+                g.setColorAt(0.4, QColor(160, 170, 220, 70))
+                g.setColorAt(1, QColor(160, 170, 220, 0))
+                p.setBrush(QBrush(g))
+                p.drawEllipse(QPointF(x, y), r * 2, r * 2)
                 moon = QPainterPath()
                 moon.addEllipse(QPointF(x, y), r, r)
                 cut = QPainterPath()
                 cut.addEllipse(QPointF(x + r * 0.5, y - r * 0.35), r * 0.85, r * 0.85)
-                p.setBrush(_q(_MOON if PLAIN else (222, 230, 255)))
+                p.setBrush(QColor(222, 230, 255))
                 p.drawPath(moon.subtracted(cut))
                 return
             rot = now * 20
@@ -1311,13 +1211,12 @@ class WeatherBoard(Board):
                     max(2.0, r / 5),
                     glow=False,
                 )
+            g = QRadialGradient(QPointF(x, y), r * 1.6)
+            g.setColorAt(0.6, _q(SUN, 90))
+            g.setColorAt(1, _q(SUN, 0))
             p.setPen(Qt.PenStyle.NoPen)
-            if not PLAIN:
-                g = QRadialGradient(QPointF(x, y), r * 1.6)
-                g.setColorAt(0.6, _q(SUN, 90))
-                g.setColorAt(1, _q(SUN, 0))
-                p.setBrush(QBrush(g))
-                p.drawEllipse(QPointF(x, y), r * 1.6, r * 1.6)
+            p.setBrush(QBrush(g))
+            p.drawEllipse(QPointF(x, y), r * 1.6, r * 1.6)
             p.setBrush(_q(SUN))
             p.drawEllipse(QPointF(x, y), r, r)
 
@@ -1379,7 +1278,7 @@ class WeatherBoard(Board):
                     p.setBrush(_q(TEXT, int(255 * (1 - ph))))
                     p.drawEllipse(QPointF(x, y), s * 0.08, s * 0.08)
             elif kind == "storm":
-                if PLAIN or (now % 2.2) < 0.18:  # a flash is no part of a quiet look
+                if (now % 2.2) < 0.18:
                     pts = [
                         QPointF(cx + s * 0.05, base - s * 0.05),
                         QPointF(cx - s * 0.2, base + s * 0.3),
@@ -1396,7 +1295,7 @@ class WeatherBoard(Board):
 
     def _weather_fx(self, p: QPainter, kind: str, dt: float) -> None:
         """Rain or snow across the whole board, behind everything else."""
-        if LOW or kind not in ("rain", "snow", "storm"):
+        if kind not in ("rain", "snow", "storm"):
             self.particles = []
             return
         target = 70 if kind != "snow" else 60
@@ -1451,7 +1350,7 @@ class WeatherBoard(Board):
             p,
             425,
             440,
-            head(label),
+            label.upper(),
             self.font("display", 38),
             self.acc,
             valign="mid",
@@ -1461,59 +1360,49 @@ class WeatherBoard(Board):
             p,
             425,
             478,
-            say("feels like {degrees}°", degrees=round(cur["apparent_temperature"])),
+            f"feels like {round(cur['apparent_temperature'])}°",
             self.font("mono", 22),
             DIM,
         )
 
         # ── details: now, or the selected day ───────────────────────────────
         i = self.day
-        letters, words = _WINDS[
+        wd = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][
             int(((cur.get("wind_direction_10m") or 0) + 22.5) // 45) % 8
         ]
-        blows = f"{round(cur.get('wind_speed_10m', 0))} {say('km/h')}"
         uv = day.get("uv_index_max", [None] * 7)[i]
         if i == 0:
             details = [
-                (head("Humidity"), f"{cur.get('relative_humidity_2m', 0)}%"),
-                (say(words), blows) if PLAIN else ("WIND", f"{blows} {letters}"),
-                (
-                    head("Pressure"),
-                    f"{round(cur.get('pressure_msl', 0))} {say('hPa')}",
-                ),
+                ("HUMIDITY", f"{cur.get('relative_humidity_2m', 0)}%"),
+                ("WIND", f"{round(cur.get('wind_speed_10m', 0))} km/h {wd}"),
+                ("PRESSURE", f"{round(cur.get('pressure_msl', 0))} hPa"),
             ]
         else:
             details = [
-                (head("High"), f"{round(day['temperature_2m_max'][i])}°"),
-                (head("Low"), f"{round(day['temperature_2m_min'][i])}°"),
+                ("HIGH", f"{round(day['temperature_2m_max'][i])}°"),
+                ("LOW", f"{round(day['temperature_2m_min'][i])}°"),
                 (
-                    head("Rain"),
+                    "RAIN",
                     _rain_text(
                         day["precipitation_probability_max"][i],
                         (day.get("precipitation_sum") or [0] * (i + 1))[i],
-                    ).replace("mm", say("mm")),
+                    ),
                 ),
             ]
         details += [
-            (say("UV index") if PLAIN else "UV MAX", f"{uv:.0f}" if uv is not None else "—"),
-            (head("Sunrise"), (day["sunrise"][i] or "")[-5:]),
-            (head("Sunset"), (day["sunset"][i] or "")[-5:]),
+            ("UV MAX", f"{uv:.0f}" if uv is not None else "—"),
+            ("SUNRISE", (day["sunrise"][i] or "")[-5:]),
+            ("SUNSET", (day["sunset"][i] or "")[-5:]),
         ]
         self.panel(p, QRectF(950, 200, 580, 310))
         dname = (
-            head("Now")
+            "NOW"
             if i == 0
-            else f"{day_name(day['time'][i])} {day['time'][i][8:]}.{day['time'][i][5:7]}"
-            if PLAIN
             else time.strftime("%A", time.strptime(day["time"][i], "%Y-%m-%d")).upper()
         )
-        if PLAIN:  # above the facts, which begin lower
-            self.text(p, 985, 216, dname, self.font("display", 22), TEXT)
-        else:
-            self.text(p, 1510, 214, dname, self.font("mono", 16), self.acc, align="r")
-        first, step = (256, 82) if PLAIN else (228, 95)
+        self.text(p, 1510, 214, dname, self.font("mono", 16), self.acc, align="r")
         for j, (k, v) in enumerate(details):
-            x, y = 985 + (j % 2) * 280, first + (j // 2) * step
+            x, y = 985 + (j % 2) * 280, 228 + (j // 2) * 95
             self.text(p, x, y, k, self.font("mono", 18), DIM)
             self.text(p, x, y + 24, v, self.font("display", 38), TEXT, glow=True)
 
@@ -1570,16 +1459,14 @@ class WeatherBoard(Board):
             )
             mx = box.center().x()
             dn = (
-                head("Today")
+                "TODAY"
                 if k == 0
-                else day_name(days[k])
-                if PLAIN
                 else time.strftime("%a", time.strptime(days[k], "%Y-%m-%d")).upper()
             )
             self.text(
                 p,
                 mx,
-                (760 if PLAIN else 766) + lift,
+                766 + lift,
                 dn,
                 self.font("mono", 20),
                 self.acc if sel else DIM,
@@ -1589,8 +1476,8 @@ class WeatherBoard(Board):
                 p,
                 _WMO.get(day["weather_code"][k], ("", "cloud"))[1],
                 mx,
-                (828 if PLAIN else 830) + lift,
-                33 if PLAIN else 36,
+                830 + lift,
+                36,
                 now if (sel or over) else 0.0,
             )
             tmax, tmin = day["temperature_2m_max"][k], day["temperature_2m_min"][k]
@@ -1622,8 +1509,8 @@ class WeatherBoard(Board):
                 self.text(
                     p,
                     mx,
-                    (879 if PLAIN else 876) + lift,
-                    f"{head('Rain')} {_rain_text(pr, mm)}".replace("mm", say("mm")),
+                    876 + lift,
+                    f"RAIN {_rain_text(pr, mm)}",
                     self.font("mono", 15),
                     self.acc,
                     align="c",
@@ -1679,8 +1566,6 @@ def _open(
     factory: Callable[[Any, Optional[QWidget]], Board],
     setup: Optional[Callable[[Board], None]] = None,
 ) -> bool:
-    from core.i18n import current
-
     global _watch
     host = _host(player)
     if host is None:
@@ -1696,14 +1581,13 @@ def _open(
     wear(look)
     acc = accent() if look is None else look.live
     b = _boards.get(kind)
-    worn = look, acc, current()  # a language is part of how it looks
-    if b is not None and (sip.isdeleted(b) or b.worn != worn):
+    if b is not None and (sip.isdeleted(b) or b.worn != (look, acc)):
         if not sip.isdeleted(b):
             b.deleteLater()
         b = None
     if b is None:
         b = factory(acc, host)
-        b.worn = worn
+        b.worn = look, acc
         _boards[kind] = b
     if _watch is None or sip.isdeleted(_watch):
         _watch = _HostWatch(host)

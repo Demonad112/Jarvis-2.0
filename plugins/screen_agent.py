@@ -154,7 +154,7 @@ PLUGIN = {
 _DEFAULTS = {
     # Every step sends a screenshot, so this is a vision model. Any choice is
     # only the first rung: core/gemini walks its whole ladder behind it.
-    "vision_model": "gemini-3.6-flash",
+    "vision_model": "gemini-3.5-flash",
     "confirm_mode": "irreversible",
     # Started from the phone, nobody sees the screen: every step is asked on
     # the phone by default (the user can narrow it to irreversible steps).
@@ -177,8 +177,8 @@ _DEFAULTS = {
 _HARD_MAX_STEPS = 80
 
 _MODEL_CHOICES = [
+    "gemini-3.5-flash",
     "gemini-3.6-flash",
-    "gemini-3.8-flash",
     "gemini-flash-latest",
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",

@@ -7,7 +7,7 @@ use jarvis_protocol::{Curve, Meter, PanelLevel, Row};
 
 use crate::assistant::Escape;
 use crate::desk::{Content, Desk, Name};
-use crate::look::{Colors, dp, text};
+use crate::look::{Colors, dp};
 use crate::platform::Hold;
 use crate::prose::prose;
 use crate::style::{
@@ -261,7 +261,7 @@ impl Sheet {
                 if !source.is_empty() {
                     parts.push(
                         small(colors, source.clone())
-                            .text_size(dp(text::SMALL))
+                            .text_size(dp(12.0))
                             .into_any_element(),
                     );
                 }
@@ -277,7 +277,7 @@ fn copy_button(language: Language) -> Button {
 
 fn small(colors: &Colors, text: String) -> Div {
     div()
-        .text_size(dp(text::NOTE))
+        .text_size(dp(13.0))
         .text_color(colors.soft)
         .child(text)
 }
@@ -292,20 +292,19 @@ fn state_word(meter: &Meter) -> Option<Word> {
 }
 
 /// A name on the left, its value on the right. A long name is cut, not the
-/// value, and what explains it goes on in a second line.
+/// value.
 fn named(label: String, note: Option<Div>, value: String) -> Div {
     let label = div().min_w_0().truncate().child(label);
     let middle = match note {
         Some(note) => vec![
             label.max_w(dp(190.0)).flex_shrink_0(),
-            // Its letters are smaller; this brings the first lines together.
-            div().flex_1().min_w_0().pt(dp(1.0)).child(note),
+            div().flex_1().min_w_0().truncate().child(note),
         ],
         None => vec![label.flex_1()],
     };
     div()
         .flex()
-        .items_start()
+        .items_baseline()
         .gap_2()
         .children(middle)
         .child(div().flex_shrink_0().child(value))
@@ -412,7 +411,7 @@ fn paint_curve(
 
 fn row_view(row: &Row, colors: &Colors) -> impl IntoElement + use<> {
     let note = (!row.note.is_empty()).then(|| small(colors, row.note.clone()));
-    named(row.label.clone(), note, row.text.clone()).text_size(dp(text::CARD))
+    named(row.label.clone(), note, row.text.clone()).text_size(dp(14.0))
 }
 
 impl Placed for Sheet {
@@ -466,7 +465,7 @@ impl Render for Sheet {
             .flex_col()
             .items_center()
             .pt(margin())
-            .text_size(dp(text::BODY))
+            .text_size(dp(15.0))
             .text_color(colors.ink)
             .on_children_prepainted(move |cards, window, cx| {
                 if let Some(&card) = cards.first() {

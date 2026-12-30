@@ -126,8 +126,6 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 
 **Decision.** The move to SQLite with embeddings leaves Phase 2. It returns in Phase 5 only if a test shows that the present search misses relevant memories or is slow at a realistic size.
 **Why.** No measurement shows a problem, and it would put user data at risk.
-**Measured, 2026-12-29.** `tests/test_memory_recall.py` has 60 made-up facts, stored in English as `save_memory` requires, and 60 questions, 20 each in English, Russian and Uzbek, many in other words than the fact. A hit is the right fact among the 8 lines `recall_memory` returns. With the topic word in English as the query, which is what a model is asked to pass: 42 of 60, 70 % (English 10, Russian 15, Uzbek 17 of 20). With the question word for word: 12 of 60, 20 % (English 12, Russian and Uzbek 0). The topic words were chosen by hand, so what a real model passes is not measured. Speed was not measured.
-**What follows.** Below the 90 % set for this check, so SQLite's own text search is the next step, planned before it is built. It finds words, not meanings, so it has to be measured with the same 60 before it replaces anything. Nothing is built yet.
 
 ## ADR-014: Credentials only in a system store or behind a passphrase. Accepted
 
@@ -154,10 +152,10 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **Limit.** Games, remote desktops and drawing surfaces have no elements. They fall back to pictures and will be slower.
 **No promise.** Whether this comes near Skydive is unknown until the Phase 5 benchmark.
 
-## ADR-018: Gemini Live first, behind a provider interface. Accepted
+## ADR-018: Gemini Live first, behind a provider interface. Accepted; model change proposed
 
 **Decision.** Gemini Live is the main path for live voice. Local and other providers stay. The core offers one session interface: audio in and out, text, picture, tool call, interruption, resume. Names of a provider stay inside its adapter.
-**Model.** `gemini-live-1` since 2026-12-29 (end of speech to tool call 1.48 s against 1.85 s, five tries each), with `gemini-3.1-flash-live-preview` behind it when it is refused. It is not sent the proactive-audio field, and non-blocking calls are not switched on.
+**Model.** Move from `gemini-3.1-flash-live-preview` to `gemini-live-1`, its stable replacement: from end of speech to tool call 1.48 s against 1.85 s, five tries each. This is a separate tested change.
 **Not now.** `gemini-live-duplex-1`: beta, best in English only, not meant to stay on, and priced per minute.
 **To handle.** Connections last about an hour, and sessions with video two minutes unless context compression is on, so resuming is a requirement. A session with video costs about $0.02 a minute before output; it runs only while the person has it on.
 
@@ -235,7 +233,7 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 
 ## ADR-028: Quick actions for copied text. Accepted
 
-**Decision.** When a phrase is copied anywhere, a small window at the pointer offers to fix, shorten, translate, explain or answer it. The window watches the clipboard itself (`copied.rs`): Windows tells it about each copy (`copy_news` in `platform.rs`), and only if that fails it looks 4 times a second; the core gets the text only with a pressed button (`copied.work`, protocol 1.9) and shows the answer in an ordinary text window (`jarvis_core/copied.py`).
+**Decision.** When a phrase is copied anywhere, a small window at the pointer offers to fix, shorten, translate, explain or answer it. The window watches the clipboard itself (`copied.rs`); the core gets the text only with a pressed button (`copied.work`, protocol 1.9) and shows the answer in an ordinary text window (`jarvis_core/copied.py`).
 **Private.** Nothing is sent, written or logged before a button is pressed. What a password manager marks is not even read. Nothing appears while JARVIS is locked, or over a game, a film or a presentation.
 **Not in the way.** Only a phrase of two words or more counts, not a word, number, path, address or password. The window takes no focus and goes at once with Ctrl+V, Escape or a click elsewhere, otherwise after six seconds. After three times unused it rests for ten minutes. "Don't show again" is in the window itself; the switch is in the settings.
 **Data, not orders.** The model that works on the text has no tools and is told that the text is data. A person decides what to do with the answer.
@@ -302,7 +300,7 @@ Changes ADR-023, at the user's wish: the free drawings looked bad and cut their 
 Changes ADR-022, which left these boards as they were until the Rust window draws them.
 **Decision.** The window stays a Qt window, because the video player and the boards need one, but it has its own frame: name, pin, full screen, close, edges to pull, round corners on Windows 11. `gui/stage_look.py` takes theme, accent and size from the same setting as the other windows; a test compares its colours with `look.rs`. Boards that build on `Board` (computer, weather, battery, disk, network, electricity) wear that look there: flat surface, one accent, no grid and glow. In the old window they stay as they were.
 **Video.** Buttons with pictures, ten seconds back and on, keys: space, arrows, M, F11, Escape.
-**Limits.** No glass, since a video cannot be painted on it. The globe, the building guide and the Holo Desk draw everything themselves and keep their own look. The texts on the network and electricity boards are still English; since 2.3 the computer, weather, battery and disk boards speak the person's language, follow the page of rules in `design/LOOK.md`, and stand still in low-resource mode.
+**Limits.** No glass, since a video cannot be painted on it. The globe, the building guide and the Holo Desk draw everything themselves and keep their own look. The texts on the boards are still English.
 
 ## ADR-038: The orb is a drop of glass, and windows come out of it. Accepted
 
@@ -353,11 +351,3 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **Decision.** `core/cloud.py` and the Cloud Agent plugin, which only paired with that server, are removed. Repairing them meant a second engine for schedules and a server to keep safe, for one person on one computer (ADR-001).
 **Kept.** The weather of the live panels and the Holo Desk, which went through that file, is in `core/weather_met.py`. Its cache stays in `cloud_state/`.
 **Left behind.** Settings of the plugin stay in the settings file, unused. `core/phonegate.py` has nobody left who starts it, but five plugins still ask it.
-
-## ADR-044: A tool runs beside the conversation
-
-**Problem.** The receive loop waited for each tool. A message typed meanwhile started the 30 second answer clock, the session was rebuilt and the result was lost.
-**Decision.** `core/tool_lanes.py` runs the calls as tasks. The Live model answers nothing until its call has a response, so after 8 seconds, or when the person types or speaks, the call is answered with "still running" and the result follows as a message. Each call id gets one response at most. The answer clock stands while a call is unanswered.
-**Order.** Mouse, keyboard and screen tools share one lane. The others run in order in a second one, where a call answered as running no longer holds up the next. Permissions are asked when a call's turn comes, for the caller noted when it arrived; a call still waiting at Stop or lock does not run.
-**Limits.** A thread cannot be killed: a stopped tool runs to its end and only its result is dropped. Not tried with a real model.
-

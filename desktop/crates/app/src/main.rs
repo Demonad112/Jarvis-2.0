@@ -200,7 +200,6 @@ fn every_icon_exists() {
     for name in [
         "mic",
         "activity",
-        "gauge",
         "bell",
         "list-checks",
         "messages-square",

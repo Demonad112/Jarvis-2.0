@@ -10,7 +10,6 @@ from core.connected_apps.providers import get_provider
 from core.connected_apps.oauth import (
     authorize,
     refresh_tokens,
-    AccessLost,
     OAuthConfig,
     discover_mcp_oauth,
     register_client,
@@ -184,7 +183,7 @@ class OAuthService:
             client_secret = self.store.get_credential(cid, "oauth_client_secret")
             scopes = self.store.get_credential(cid, "oauth_scopes").split()
             if not refresh_token or not client_id:
-                raise AccessLost(
+                raise RuntimeError(
                     "OAuth authorization required; token expired or unavailable"
                 )
             if provider:
@@ -212,7 +211,7 @@ class OAuthService:
                         "OAuth authorization required; metadata is unavailable"
                     ) from None
             updated = refresh_tokens(config, refresh_token)
-            self._save(cid, updated, preserve_refresh_token=True)
+            self._save(cid, updated)
             refreshed = self.store.get_credential(cid, "access_token")
             if not refreshed:
                 raise RuntimeError("OAuth refresh did not persist an access token")

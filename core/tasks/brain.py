@@ -129,7 +129,7 @@ def to_openai(turns: list, system: str) -> list:
 def _ask_gemini(model: str, system: str, turns: list, decls) -> dict:
     from google.genai import types
 
-    from core import day_meter, gemini
+    from core import gemini
 
     cfg = {
         "system_instruction": system,
@@ -154,7 +154,6 @@ def _ask_gemini(model: str, system: str, turns: list, decls) -> dict:
             contents=to_gemini(turns, signatures=False),
             config=types.GenerateContentConfig(**cfg),
         )
-    day_meter.usage(model, getattr(resp, "usage_metadata", None), expected=True)
     cand = (resp.candidates or [None])[0]
     text, calls = [], []
     for part in getattr(getattr(cand, "content", None), "parts", None) or []:
@@ -208,17 +207,15 @@ def _ask_provider(model: str, system: str, turns: list, decls) -> dict:
 
 def ask(system: str, turns: list, decls: list | None) -> dict:
     """One model turn: {"text": str, "calls": [...]}. Raises NoModel."""
-    from core import day_meter, gemini
+    from core import gemini
     from core.action_loader import strip_meta
 
-    if day_meter.over_limit():
-        raise NoModel("the month's spending limit is reached", transient=True)
     decls = strip_meta(decls) if decls else None
     rungs: list = []
     if gemini.api_key():
         ladder = [
             m
-            for m in gemini.ladder_for(gemini.SMART)
+            for m in gemini._LADDERS[gemini.SMART]
             if m != gemini.LIVE and not m.startswith(gemini.PROVIDER_PREFIX)
         ]
         rungs = gemini.usable_rungs(ladder)

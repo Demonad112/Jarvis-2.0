@@ -44,7 +44,6 @@ _VOLUME_DEADZONE = 0.04  # picture heights a pinch must move before it is a volu
 _VOLUME_PER_HEIGHT = 140.0  # percent per picture height
 
 PLUGIN = {
-    "load_at_start": True,  # it may switch itself on
     "level": "basic",
     "label": "Gesture Control",
     "summary": (

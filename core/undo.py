@@ -27,10 +27,6 @@ HOW AN ACTION OPTS IN
     B to A", which is why this cannot be fully centralised. What IS central is
     the stack, the ordering, the thread safety and the tool the model calls.
 
-AFTER A RESTART
-    Most entries end with the process. Tidying a folder keeps a journal in the
-    profile (actions/_tidy), which is read back here before anything else is.
-
 COST
     Pushing is a list append behind a lock: microseconds. Nothing in here runs
     until the user actually asks to undo something. This module cannot make the
@@ -58,44 +54,14 @@ class _Entry:
     undo: Callable[[], str]  # returns a short result string
     at: float = field(default_factory=time.monotonic)
     destructive: bool = False  # undoing it removes or replaces a file
-    key: str = ""  # one kept on disk: it is listed once, however it got here
 
 
 _stack: list[_Entry] = []
 _lock = threading.Lock()
-_restore_lock = threading.Lock()
-_restored = False
-
-
-def restore() -> None:
-    """Read back, once, what can still be undone from before a restart. It goes
-    below everything else. A damaged record costs that record, never a start."""
-    global _restored
-    with _restore_lock:
-        if _restored:
-            return
-        _restored = True
-        try:
-            from actions._tidy import saved_undos
-
-            older = [
-                _Entry(label=label[:120], undo=undo_fn, key=key)
-                for label, undo_fn, key in saved_undos()
-            ]
-        except Exception as e:  # noqa: BLE001
-            print(f"[Undo] could not read the saved changes: {e}")
-            return
-        with _lock:
-            _stack[:0] = older
-            del _stack[:-MAX_DEPTH]
 
 
 def push_undo(
-    label: str,
-    undo_fn: Callable[[], str],
-    *,
-    destructive: bool = False,
-    key: str = "",
+    label: str, undo_fn: Callable[[], str], *, destructive: bool = False
 ) -> None:
     """Record that `label` just happened and `undo_fn()` reverses it.
 
@@ -105,17 +71,9 @@ def push_undo(
     if not callable(undo_fn):
         return
     try:
-        restore()
         with _lock:
-            if key:
-                _stack[:] = [e for e in _stack if e.key != key]
             _stack.append(
-                _Entry(
-                    label=str(label)[:120],
-                    undo=undo_fn,
-                    destructive=destructive,
-                    key=key,
-                )
+                _Entry(label=str(label)[:120], undo=undo_fn, destructive=destructive)
             )
             # Drop the oldest rather than refusing the newest: the recent past
             # is what people ask to undo.
@@ -126,14 +84,12 @@ def push_undo(
 
 
 def can_undo() -> bool:
-    restore()
     with _lock:
         return bool(_stack)
 
 
 def peek() -> str:
     """Label of the operation that `undo_last()` would reverse, or ''."""
-    restore()
     with _lock:
         return _stack[-1].label if _stack else ""
 
@@ -141,7 +97,6 @@ def peek() -> str:
 def latest() -> tuple[str, str] | None:
     """The same label with a name for this very change, so that a window can tell
     whether it is still the last one."""
-    restore()
     with _lock:
         if not _stack:
             return None
@@ -151,7 +106,6 @@ def latest() -> tuple[str, str] | None:
 
 def history() -> list[str]:
     """Most recent first — used by the UI panel and the `undo` tool's list mode."""
-    restore()
     with _lock:
         return [e.label for e in reversed(_stack)]
 
@@ -159,7 +113,6 @@ def history() -> list[str]:
 def request_undo() -> str:
     """Undo the last change, asking in the JARVIS window first when that would
     remove or replace a file. Every caller that is not that window uses this."""
-    restore()
     with _lock:
         entry = _stack[-1] if _stack else None
     if entry is None or not entry.destructive:
@@ -193,7 +146,6 @@ def undo_last() -> str:
     The entry is popped *before* running so a failing undo cannot be retried
     forever against a world that has already moved on (the file the user is
     trying to restore may have been deleted by something else since)."""
-    restore()
     with _lock:
         entry = _stack.pop() if _stack else None
 
@@ -213,9 +165,6 @@ def undo_last() -> str:
 
 def clear() -> None:
     """Forget the stack. Called when the app shuts down so closures holding old
-    file contents do not outlive the session. What is kept on disk is read
-    again when it is next asked for."""
-    global _restored
-    with _restore_lock, _lock:
+    file contents do not outlive the session."""
+    with _lock:
         _stack.clear()
-        _restored = False

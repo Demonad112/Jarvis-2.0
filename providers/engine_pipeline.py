@@ -177,10 +177,6 @@ class PipelineEngine:
         # or the second result arrives with no call to attach to and several
         # servers reject the whole request for it.
         self._awaiting: dict[str, str] = {}
-        # A tool runs beside the conversation: what arrives meanwhile waits for
-        # its answer, and an interrupted call gets no reply.
-        self._held: list = []
-        self._silenced = False
         # What has already been run this turn: signature -> the result the tool
         # gave. Cleared when the user speaks again.
         self._done_calls: dict[str, str] = {}
@@ -375,9 +371,6 @@ class PipelineEngine:
         # the MICROPHONE heard and nothing else, so injected text never appears
         # there. The engine matches it — the transcript is emitted where speech
         # is actually recognised, in `flush_microphone`.
-        if self._awaiting:  # between a call and its result nothing may stand
-            self._held.append(content)
-            return
         self._history.append({"role": "user", "content": content})
         self._done_calls.clear()
         self._rounds = 0
@@ -413,18 +406,8 @@ class PipelineEngine:
             self._awaiting.pop(call_id, None)
 
         # Only ask the model again once every call it made has an answer.
-        if self._awaiting:
-            return
-        silenced, self._silenced = self._silenced, False
-        if self._held:
-            self._history += [{"role": "user", "content": c} for c in self._held]
-            self._held.clear()
-            self._done_calls.clear()
-            self._rounds = 0
-        elif silenced:
-            await self._emit(Msg.turn_end())
-            return
-        self._start_generation()
+        if not self._awaiting:
+            self._start_generation()
 
     async def receive(self) -> AsyncIterator[Msg]:
         while True:
@@ -467,7 +450,6 @@ class PipelineEngine:
         was already said was heard, and deleting it would make the assistant
         deny having said something the user is replying to.
         """
-        self._silenced = bool(self._awaiting)
         if self._gen and not self._gen.done():
             self._gen.cancel()
 

@@ -46,9 +46,7 @@ class Fake:
         self.topics = SimpleNamespace(
             check_all=lambda: ["New headline"], list_monitors=list
         )
-        self.routines = SimpleNamespace(
-            session_started=Mock(), tick=Mock(), in_quiet_hours=lambda _: False
-        )
+        self.routines = SimpleNamespace(session_started=Mock(), tick=Mock())
         self.awake, self.speaking, self.last_speech = True, False, -1000.0
 
     def _take(self):
@@ -62,7 +60,6 @@ class Fake:
             awake=self.awake,
             speaking=self.speaking,
             last_user_speech=time.monotonic() + self.last_speech,
-            last_typed=0.0,
             recent_turns=[],
         )
         self.presence.hold_if_away = partial(Presence.hold_if_away, self.presence)
@@ -81,7 +78,6 @@ def jarvis(monkeypatch):
     fake = Fake()
     monkeypatch.setattr(module, "load_memory", dict)
     monkeypatch.setattr(module, "get_presence_settings", lambda: {"enabled": True})
-    monkeypatch.setattr(module, "get_remarks_enabled", lambda: True)
     monkeypatch.setattr(module, "os_idle_seconds", lambda: 1.0)
     monkeypatch.setattr(module, "screen_locked", lambda: False)
     monkeypatch.setattr("memory.conversations.prune", lambda: None)
@@ -232,9 +228,7 @@ def test_how_often_each_monitor_runs(jarvis):
     assert jobs == {
         "Routines": (5, 0),
         "Presence detection": (2, 0),
-        "Cards": (2, 5),
         "Computer monitoring": (10, 10),
         "Watched topics": (1800, 300),
         "Proactive remarks": (60, 60),
-        "Held messages": (10, 10),
     }

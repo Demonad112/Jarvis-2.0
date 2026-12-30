@@ -46,9 +46,7 @@ Its face shows what it is doing.
 
 ### Ways to talk
 
-Speak or type. Under **Settings → Voice & Audio** you can switch on a wake word (“Hey JARVIS”) or a key for push to talk. With **Send only speech** (on by default) silence and keyboard noise stay on your computer. Under **Settings → General** JARVIS can also open with a double clap, even while it is closed; [more about the clap](CLI.md#double-clap-listener-lifecycle).
-
-What you type is answered in writing only, and what you say is answered aloud; change this with **Settings → Voice & Audio → Read answers aloud**.
+Speak or type. Under **Settings → Voice & Audio** you can switch on a wake word (“Hey JARVIS”) or a key for push to talk. Under **Settings → General** JARVIS can also open with a double clap, even while it is closed; [more about the clap](CLI.md#double-clap-listener-lifecycle).
 
 ### Panels
 
@@ -68,40 +66,15 @@ Ask how something works, and JARVIS draws it step by step while it explains. You
 
 Longer work runs in the background while you do yours. Everything is in the list behind the button with ticks: running tasks, reminders, repeated jobs and earlier chats.
 
-### The cards of your day
-
-They are silent and appear beside the drop in the new window. Only the mail card needs a model, and a source that cannot be read is named.
-
-| Card | When | What is on it |
-|---|---|---|
-| **Today** | At the start, and on each new day | Appointments, what is due or late, reminders, where you stopped |
-| **A meeting** | Ten minutes before | Who, about what, the last mail with them, what is open with them. It goes when the meeting is moved or cancelled |
-| **Mail** (off at first) | At 9:00 and 13:00 | How many mails need an answer, wait for others and can be ignored, and from whom |
-| **Evening** | At 18:00 | What was done, then one open item after the other: move it to tomorrow, be reminded at 9, or drop it |
-
-After the evening card JARVIS may offer up to two facts to remember. For that, what you said today goes to the model once, without lines that held a key or a password; nothing is kept unless you press **Remember**.
-
-**Mail** is off until you switch on **Sort my mail at 9 and 13**. It needs Gmail through [Google's connection](google.md), with reading allowed without a question. The text of new mail, without keys and codes, then goes to the model twice a day. That model can only sort: it has no tools, and nothing in a mail can make JARVIS do something. **Show them** goes through the mails that need an answer. **Write a draft** writes one for that mail, to the address on the card, and asks before it is saved. You send it in Gmail. It pauses when the month's limit is reached.
-
-Everything has its switch under **Settings → General**. The news comes only when you choose **Plan and news** or say "add the news to my morning brief". For appointments and mail, connect [Google](google.md). In the previous window the plan opens as a text, and there are no cards for meetings or the evening.
-
 ### Copied text
 
 Copy a text in any program, and buttons appear beside the pointer: fix, shorten, translate, explain, reply. Until you press one, the text goes nowhere. Switch it off under **Settings → General**, or say “turn off quick actions”.
-
-**Low-resource mode**, under **Settings → General**, is for a small computer. The windows are solid, nothing moves, the eyes do not follow the pointer, and a small sign on the orb shows the state: microphone (listening), dots (thinking), bars (speaking), Z (asleep), lock (locked), struck microphone (muted), cross (no core). It is the same switch as in the previous window.
-
-### Tidying a folder
-
-Say "tidy my Downloads folder". JARVIS looks first and changes nothing, then asks with the number of files and the whole list of where each would go. Only the files at the top of the folder are taken, unless you ask for the subfolders too. Folders, shortcuts and links, hidden and system files and unfinished downloads stay where they are. Nothing is deleted or replaced: a name that is taken gets a number. A file that is in use is left and named. If the folder changed while you were reading, nothing moves.
-
-You can give your own rules ("invoices to Finance") and ask JARVIS to remember them; other files are sorted by type. Say "undo" to put all of them back, also after a restart. A file whose old name has meanwhile been taken by another one is not put back, and is named. One run takes up to 2000 files, or fewer when their names are long; the question says how many are left.
 
 ## Settings
 
 | Page | What is there |
 |---|---|
-| **General** | Language, country, theme, accent colour, glass, size, sounds, morning brief, evening wrap-up, cards, double clap, start at sign-in |
+| **General** | Language, country, theme, accent colour, glass, size, sounds, morning brief, double clap, start at sign-in |
 | **Assistant** | Names, voice, character, length of answers, your own instructions, camera |
 | **AI Providers** | The model, its key, and **Choose another model step by step** |
 | **Voice & Audio** | Microphone, speaker, wake word, push to talk |
@@ -128,17 +101,7 @@ Whatever you choose:
 - An approval covers one run with exactly the arguments that were shown, unless you allow it until you lock or quit.
 - Permissions are looked at again at the moment when an approved action begins.
 
-**Requests with several steps.** Ask for three or more things in one go, and JARVIS makes a list of them. You see it under **Tasks**, with how each step is checked. A step counts as done only when its tool has checked that it is; JARVIS tells you which steps failed or are not confirmed, and tries a failed one once more at most. Steps that need your yes still ask. If JARVIS ends in the middle, it offers the rest the next time and does nothing until you press **Continue** or say so. The switch is **Work list for several steps** in the settings.
-
-**Do that again.** When such a list has worked, say “keep that for next time” and what changes, for example the month. JARVIS shows the whole text before it saves it as a skill of yours; later say “do the monthly report again, for April”. Passwords, and everything that was typed into a program, are not saved; JARVIS asks for them each time. Steps that need your yes ask every time, whatever you have allowed before. When something is not as it was, such as another program in front, it stops and tells you. A list with clicks at a fixed place on the screen cannot be saved, and after a restart a chore has to be started anew. You can change or remove it under **Settings → Plugins → Skills**.
-
 **Stop everything** ends all that JARVIS is doing: `Ctrl+Alt+F9` on Windows, the octagon button, or the words “stop everything”.
-
-**Call JARVIS up** from any program with `Ctrl+Alt+J` (Windows): the input line opens, ready to type. Another key is used when that one is taken; change it or switch it off under Settings, General. The last chat of the same day is continued at the next start (setting **Start with a new chat**), and "Where was I?" is answered from a short note kept on your computer.
-
-**Current project** (off until you switch it on, Windows): under Settings write one project per line, `name | folder | words in window titles | people`. While a matching window is in front, "run the tests" or "open the notes" mean that project's folder. The title is compared on your computer and never stored or sent; the model gets only the project's name and last note, with your request. Password managers and programs your application rules block are ignored.
-
-You can type or talk while a tool is running. A tool that takes longer than a few seconds goes on in the background, and JARVIS tells you the result when it is there. Stopping throws that result away; a step that is already under way may still finish.
 
 ### What it has done
 
@@ -200,8 +163,6 @@ This works by patterns, so an unusual secret can slip through. It does not cover
 
 ### Plugins, skills and apps
 
-Gmail and Google Calendar can also be connected to Google's own servers, under *Apps*; [set it up in about ten minutes](google.md). JARVIS reads and writes drafts there, and cannot send or delete.
-
 They are together under **Settings → Plugins**, or behind the three dots of the window. *Apps* are your accounts, *Skills* are instructions that JARVIS follows for a kind of work, *Plugins* are programs. Press **Add** for a skill of your own, a folder with a `SKILL.md`, an MCP server or a plugin.
 
 ### Plugins and MCP servers
@@ -218,8 +179,6 @@ Telegram Remote is a plugin that answers only to chats on your list. Protect the
 
 ## When something does not work
 
-If JARVIS stops answering, the window says so after 20 seconds and after 40 starts it again with the same chat ("I was stuck and started again"). A tool that was running is reported as unknown and not repeated.
-
 | What you see | What helps |
 |---|---|
 | Windows warns about the installer | It is not signed yet. **More info → Run anyway**, if you downloaded it from the [releases of this project](https://github.com/Demonad112/Jarvis-2.0/releases) |
@@ -232,8 +191,3 @@ If JARVIS stops answering, the window says so after 20 seconds and after 40 star
 | Something else | `jarvis doctor` checks the parts. The logs are under **About JARVIS** |
 
 Report a problem in the [Issues](https://github.com/RustamovAkrom/JARVIS/issues). Everybody can read what is written there, so take out keys, codes and private things first.
-
-JARVIS does not speak unasked while someone is talking or you are typing, nor in quiet hours (failures still get through); what waited is told later. Small talk of its own is off unless you switch on "Remarks of its own".
-## How I am doing
-
-The lists window shows reply times, spending against your monthly limit, failures and time saved (an estimate). Only numbers are kept, on this computer.

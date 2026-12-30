@@ -46,12 +46,11 @@ class StageLook:
     bad: RGB
     live: RGB
     scale: float = 1.0
-    low: bool = False  # low-resource mode: nothing moves by itself
 
     @classmethod
     def now(cls) -> StageLook:
         """As the person has chosen it for the other windows."""
-        from memory.config_manager import get_look, get_low_resource
+        from memory.config_manager import get_look
 
         look = get_look()
         dark = look["theme"] != "light"
@@ -61,11 +60,7 @@ class StageLook:
         contrast = look["theme"] == "contrast"
         colours = _CONTRAST if contrast else _DARK if dark else _LIGHT
         live = _ACCENTS[look["accent"]][0 if dark else 1]
-        return cls(
-            *map(_rgb, (*colours, live)),
-            scale=look["scale"] / 100,
-            low=get_low_resource(),
-        )
+        return cls(*map(_rgb, (*colours, live)), scale=look["scale"] / 100)
 
     def mixed(self, colour: RGB, share: float) -> str:
         """A little of it on the surface, for a style sheet."""
@@ -90,7 +85,7 @@ QPushButton:hover {{ background: {mixed(self.ink, 0.12)}; }}
 QPushButton:focus {{ border-color: {live}; }}
 QPushButton:disabled {{ color: {soft}; }}
 QPushButton#tool {{ background: transparent; border: none; padding: {px(7)}px;
-    border-radius: {px(8)}px; }}
+    border-radius: {px(9)}px; }}
 QPushButton#tool:hover, QPushButton#tool:checked {{ background: {mixed(self.ink, 0.1)}; }}
 QPushButton#tool:focus {{ background: {mixed(self.live, 0.2)}; }}
 QPushButton#main {{ background: {live}; color: {mixed(self.ink, 0)}; border: none;

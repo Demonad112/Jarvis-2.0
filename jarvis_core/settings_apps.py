@@ -70,11 +70,6 @@ _FIRST = {
         ),
     ),
 }
-_GOOGLE_PAGE = "https://console.cloud.google.com/auth/overview"
-_GOOGLE_STEPS = (
-    "Press “Open the page” and follow docs/google.md: about ten minutes, once for both Gmail and Calendar.",
-    "Copy the client ID and the client secret into the fields below and press “Sign in”.",
-)
 _ASKED = {
     "<allowed-path>": ("folder", "Folder it may use"),
     "<database-path>": ("text", "Database file"),
@@ -101,25 +96,18 @@ def _plain(error: str) -> str:
     return error[:300]
 
 
-def _sign_in_to(service, one: DirectoryApp, client=("", "")) -> Any:
+def _sign_in_to(service, one: DirectoryApp) -> Any:
     from core.connected_apps.models import AppDescriptor, TransportType
 
     cid, headers = connection_id(one), {}
-    if one.sign_in != "none":
+    if one.sign_in == "browser":
         from core.connected_apps.auth_service import OAuthService
 
         sign = OAuthService(service.store)
-        if one.sign_in == "google":
-            client = client if all(client) else _client_of(service, cid)
-            sign.authorize_connection(
-                cid, "google", client[0], list(one.scopes), client[1]
-            )
-        else:
-            sign.authorize_mcp_connection(cid, one.url, scopes=list(one.scopes) or None)
+        sign.authorize_mcp_connection(cid, one.url, scopes=list(one.scopes) or None)
         kind = service.store.get_credential(cid, "token_type") or "Bearer"
         headers = {"Authorization": f"{kind} {sign.get_access_token(cid)}"}
-    new = service.store.get_connection(cid) is None
-    row = service.connect_http(
+    return service.connect_http(
         AppDescriptor(
             id=one.id,
             name=one.name,
@@ -131,21 +119,6 @@ def _sign_in_to(service, one: DirectoryApp, client=("", "")) -> Any:
         connection_id=cid,
         headers=headers,
     )
-    if one.sign_in == "google" and new:
-        # Which of its tools only read is known here, so they run by themselves.
-        row["metadata"]["auto_approve_read_only"] = True
-        service.store.upsert_connection(row)
-    return row
-
-
-def _client_of(service, cid: str) -> tuple[str, str]:
-    """The client the person typed for this connection, or for the other one of
-    Google's: one is enough for both."""
-    for other in (cid, "directory-google-gmail", "directory-google-calendar"):
-        id = service.store.get_credential(other, "oauth_client_id")
-        if id:
-            return id, service.store.get_credential(other, "oauth_client_secret")
-    return "", ""
 
 
 class Typed:
@@ -271,12 +244,7 @@ class Apps(Typed):
             service.store.upsert_connection(latest)
 
         def check(_: str) -> str:
-            try:
-                row = service.reconnect(cid, attempts=1) or {}
-            except Exception as exc:
-                if not (listed and listed.sign_in == "google"):
-                    raise Refused(_why(exc)) from None
-                row = {}
+            row = service.reconnect(cid, attempts=1) or {}
             if row.get("status") != "connected" and listed:
                 return self._connect(id, lambda: _sign_in_to(service, listed))("")
             self._changed()
@@ -428,8 +396,6 @@ class Apps(Typed):
 
     def _listed(self, service, one: DirectoryApp) -> Group:
         """An app of the directory, which one button connects."""
-        if one.sign_in == "google":
-            return self._google(service, one)
         id = f"new:{one.id}"
         browser = one.sign_in == "browser"
         return Group(
@@ -452,41 +418,6 @@ class Apps(Typed):
             folded=True,
             shelf=CONNECTOR,
             state=_t("Not connected"),
-        )
-
-    def _google(self, service, one: DirectoryApp) -> Group:
-        id = f"new:{one.id}"
-        client, secret = _client_of(service, connection_id(one))
-
-        def connect() -> Any:
-            given = (
-                self._need(f"{id}:client", client),
-                self._need(f"{id}:secret", secret),
-            )
-            return _sign_in_to(service, one, given)
-
-        return Group(
-            one.name,
-            (
-                page_button(f"{id}!page", _GOOGLE_PAGE),
-                self._type(f"{id}:client", "OAuth client ID", stored=client),
-                self._type(
-                    f"{id}:secret", "OAuth client secret", "secret", stored=secret
-                ),
-                Setting(
-                    f"{id}!",
-                    "action",
-                    _t("Sign in"),
-                    _t("The browser opens for it."),
-                    write=self._connect(id, connect),
-                    slow=True,
-                ),
-            ),
-            _t(one.about),
-            folded=True,
-            shelf=CONNECTOR,
-            state=_t("Not connected"),
-            steps=tuple(_t(step) for step in _GOOGLE_STEPS),
         )
 
     def _sign_in(self, service, id: str, app, row: dict | None):

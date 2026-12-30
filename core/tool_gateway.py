@@ -35,12 +35,12 @@ import re
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import AbstractContextManager, contextmanager, nullcontext
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
-from core import approval_log, confirm, running, trust
+from core import approval_log, confirm, trust
 from core.tool_policy import ALLOW, ASK, DENY, Decision
 
 MAX_ARGUMENT_BYTES = 1_000_000
@@ -49,14 +49,6 @@ MAX_DEPTH = 20
 # person, so what needs a confirmation is refused there.
 CHANNELS = {"conversation": True, "telegram": True, "window": True}
 CHANNELS |= {"task": False, "cloud": False}
-# JARVIS itself, reading for a card (core/day_brief). Nobody has asked, so no
-# question may appear, and what it reads is only drawn, never given to a model.
-CHANNELS |= {"card": False}
-# JARVIS itself, reading mail that a model then sorts (core/mail_ahead).
-CHANNELS |= {"mail": False}
-# A channel named here reaches nothing but what only reads this kind of data,
-# whatever the registry holds and the policy says.
-ONLY_READS = {"mail": "gmail"}
 
 # Answers other than a permit
 UNKNOWN, INVALID, BLOCKED, DENIED, PENDING = (
@@ -91,7 +83,6 @@ class Tool:
     source: str = "built-in"  # built-in, action, plugin, connected, task, remote
     schema: Mapping | None = None
     external: bool = False  # installed by the user, not shipped with JARVIS
-    reads: str = ""  # it only reads this: "gmail" or "calendar" (core/tool_policy)
 
 
 @dataclass(frozen=True)
@@ -131,17 +122,6 @@ def _digest(name: str, args: Any) -> str:
     return confirm.digest(name, args, "")
 
 
-# A call approved on screen runs on a thread of its own; this keeps it from
-# using the mouse and keyboard while another tool does.
-_hands = threading.RLock()
-
-
-def _turn(name: str) -> AbstractContextManager:
-    from core import tool_policy
-
-    return _hands if name in tool_policy.INPUT_TOOLS else nullcontext()
-
-
 # ── the gateway ──────────────────────────────────────────────────────────────
 
 
@@ -178,9 +158,6 @@ class ToolGateway:
         except ValueError as problem:
             _record("invalid", tool, caller)
             return Answer(INVALID, f"{name}: {problem}")
-        if reason := _out_of_reach(tool, caller):
-            _record("denied", tool, caller, args)
-            return Answer(DENIED, reason)
         reason = self._blocked(name, False)
         if reason:
             _record("blocked", tool, caller, args)
@@ -205,10 +182,6 @@ class ToolGateway:
             return Answer(DENIED, decision.message)
 
         def run() -> Any:
-            with _turn(name):
-                return run_in_turn()
-
-        def run_in_turn() -> Any:
             # The approval answers the question that was asked. It does not
             # outlive a mode, a permission or a tool that changed meanwhile.
             reason = self._blocked(name, True)
@@ -303,10 +276,8 @@ class ToolGateway:
         permit.active = True
         token = _current.set(permit)
         event, extra = "ran", {}
-        running.started(tool.name)
         try:
-            with _turn(tool.name):
-                result = tool.run(args)
+            result = tool.run(args)
             extra["status"] = _status(result)
             return result
         except SystemExit as error:
@@ -318,11 +289,9 @@ class ToolGateway:
             event, extra = "failed", {"error": type(error).__name__}
             raise
         finally:
-            running.finished(tool.name)
             permit.active = False
             _current.reset(token)
-            told = permit.caller.channel != "card"
-            if told and (tool.external or not tool_policy.is_quiet(tool.name, args)):
+            if tool.external or not tool_policy.is_quiet(tool.name, args):
                 trust.note_outside()
             took = round((time.monotonic() - started) * 1000)
             _record(
@@ -346,13 +315,6 @@ class Refused(PermissionError):
     def __init__(self, answer: Answer) -> None:
         super().__init__(answer.text)
         self.answer = answer
-
-
-def _out_of_reach(tool: Tool, caller: Caller) -> str:
-    only = ONLY_READS.get(caller.channel)
-    if only is None or (tool.reads == only and not tool.external):
-        return ""
-    return f"'{tool.name}' may not be used while JARVIS reads {only} by itself"
 
 
 # ── where something finally runs ─────────────────────────────────────────────
@@ -392,7 +354,7 @@ def nested(name: str, args: Any) -> Any:
     if tool is None:
         raise Refused(Answer(UNKNOWN, f"Unknown tool: {name}"))
     args = normalise(args, tool.schema)
-    reason = _out_of_reach(tool, outer.caller) or gateway._blocked(name, True)
+    reason = gateway._blocked(name, True)
     decision = gateway._decision(tool, args)
     allowed = tool_policy.USES.get(outer.tool.name, {}).get(name)
     covered = (

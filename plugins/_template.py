@@ -42,9 +42,6 @@ PLUGIN = {
         },
         "required": [],  # omit or leave empty for a zero-argument tool
     },
-    # A bundled plugin's file runs when the plugin is first used. If yours has to
-    # work from the start on (a thread it begins by itself), add:
-    # "load_at_start": True,
 }
 
 

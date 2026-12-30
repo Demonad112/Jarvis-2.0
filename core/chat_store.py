@@ -9,7 +9,6 @@ from pathlib import Path
 from threading import RLock
 from typing import Any
 
-from core import stopped_at
 from core.user_data import update_json
 
 
@@ -302,23 +301,6 @@ class ChatStore:
             self._write(data)
             return dict(chat)
 
-    def resume_or_start(self, today: str = "") -> dict[str, Any]:
-        """The chat that was last open if it was used today, else the latest one
-        of today, else a new one."""
-        today = today or time.strftime("%Y-%m-%d")
-        with self._lock:
-            active = self.get_chat()
-            chats = [
-                chat
-                for chat in self.list_chats()
-                if str(chat.get("updated_at", "")).startswith(today)
-            ]
-            if not chats:
-                return self.start_new_chat()
-            ids = [chat["id"] for chat in chats]
-            keep = active["id"] if active and active["id"] in ids else ids[0]
-            return self.set_active(keep) or self.start_new_chat()
-
     def create_chat(self, title: str = "New chat") -> dict[str, Any]:
         return self.start_new_chat(title)
 
@@ -463,7 +445,6 @@ class ChatStore:
             return turn.get("id") or (turn.get("request"), turn.get("result"))
 
         gone = {name(turn) for turn in turns or []}
-        stopped_at.forget()  # its topic may be among these words
 
         def drop(current: dict) -> None:
             rows = current.get("turns")

@@ -11,8 +11,6 @@ try:
 except ImportError:
     _SEND2TRASH = False
 
-from actions import _tidy
-from core import outcome
 from core.undo import push_undo
 
 _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
@@ -612,47 +610,127 @@ def get_disk_usage(path: str = "home") -> str:
         return f"Could not get disk usage: {e}"
 
 
-def tidy_preview(
-    path: str = "desktop",
-    rules: str = "",
-    subfolders: bool = False,
-    only_rules: bool = False,
-) -> str:
-    """What tidying would move. Nothing is changed."""
-    try:
-        plan = _tidy.make_plan(
-            _resolve_path(path),
-            rules=rules or _tidy.saved_rules(),
-            subfolders=subfolders,
-            only_rules=only_rules,
-        )
-    except (ValueError, OSError) as e:
-        return outcome.failed("tidy_preview", str(e))
-    if not plan.moves:
-        return outcome.done("tidy_preview", files=0, note="nothing to move")
-    head = (
-        f"Preview only, nothing was moved. plan_id={plan.id} "
-        f"files={len(plan.moves)} left_for_another_run={plan.left_out}. "
-        "To do it, call file_controller with action=tidy_apply and this plan_id; "
-        "the person then sees the whole list and decides."
-    )
-    listed = "\n".join(map(_tidy.line, plan.moves))
-    return f"{head}\n{outcome.untrusted('files', listed)}"
-
-
-def tidy_apply(plan_id: str, remember_rules: bool = False) -> str:
-    rules = _tidy.plan_rules(plan_id)
-    result = _tidy.apply(plan_id)
-    if remember_rules and rules:
-        _tidy.save_rules(rules)
-    return result
-
-
 def organize_desktop() -> str:
+    type_map = {
+        "Images": {
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".gif",
+            ".bmp",
+            ".webp",
+            ".svg",
+            ".ico",
+            ".heic",
+        },
+        "Documents": {
+            ".pdf",
+            ".doc",
+            ".docx",
+            ".txt",
+            ".xls",
+            ".xlsx",
+            ".ppt",
+            ".pptx",
+            ".csv",
+            ".odt",
+            ".ods",
+            ".odp",
+        },
+        "Videos": {".mp4", ".avi", ".mkv", ".mov", ".wmv", ".flv", ".webm", ".m4v"},
+        "Music": {".mp3", ".wav", ".flac", ".aac", ".ogg", ".wma", ".m4a"},
+        "Archives": {".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz"},
+        "Code": {
+            ".py",
+            ".js",
+            ".ts",
+            ".html",
+            ".css",
+            ".json",
+            ".xml",
+            ".cpp",
+            ".java",
+            ".cs",
+            ".go",
+            ".rs",
+            ".sh",
+        },
+    }
+
+    desktop = _get_desktop()
+    moved, skipped = [], []
+    journal: list[tuple[Path, Path]] = []  # (where it was, where it went)
+
     try:
-        plan = _tidy.make_plan(_get_desktop(), rules=_tidy.saved_rules())
-        return _tidy.apply(plan.id)
-    except (ValueError, OSError) as e:
+        for item in desktop.iterdir():
+            # Leave folders, hidden files and organize-folders untouched
+            if item.is_dir() or item.name.startswith("."):
+                continue
+            if item.name in {k for k in type_map}:
+                continue
+
+            ext = item.suffix.lower()
+            target_dir = desktop / "Others"
+            for folder, exts in type_map.items():
+                if ext in exts:
+                    target_dir = desktop / folder
+                    break
+
+            target_dir.mkdir(exist_ok=True)
+            new_path = target_dir / item.name
+
+            if new_path.exists():
+                skipped.append(item.name)
+                continue
+
+            origin = item.resolve()
+            shutil.move(str(item), str(new_path))
+            journal.append((origin, new_path.resolve()))
+            moved.append(f"{item.name} → {target_dir.name}/")
+
+        # One command, dozens of moves — so one undo that reverses all of them.
+        # Without this, "organize my desktop" is the single least reversible
+        # thing the assistant can do to a person's files, and it was completely
+        # ungated.
+        if journal:
+
+            def _undo_organize(entries=tuple(journal)):
+                restored = 0
+                for origin, moved_to in entries:
+                    try:
+                        if moved_to.exists():
+                            origin.parent.mkdir(parents=True, exist_ok=True)
+                            shutil.move(str(moved_to), str(origin))
+                            restored += 1
+                    except Exception as e:
+                        print(f"[file] undo organize: {moved_to.name}: {e}")
+                # Clear away the folders we created, but only while they are
+                # empty — anything the user put in since stays.
+                for folder in {m.parent for _o, m in entries}:
+                    try:
+                        if (
+                            folder.exists()
+                            and folder.is_dir()
+                            and not any(folder.iterdir())
+                        ):
+                            folder.rmdir()
+                    except Exception:
+                        pass
+                return f"{restored} file(s) put back on the desktop."
+
+            push_undo(f"organized the desktop ({len(journal)} files)", _undo_organize)
+
+        result = f"Desktop organized: {len(moved)} files moved."
+        if moved:
+            preview = moved[:8]
+            result += "\n" + "\n".join(preview)
+            if len(moved) > 8:
+                result += f"\n... and {len(moved) - 8} more."
+        if skipped:
+            result += f"\n{len(skipped)} file(s) skipped (name conflict)."
+        return result
+
+    except Exception as e:
         return f"Could not organize desktop: {e}"
 
 
@@ -747,20 +825,6 @@ def file_controller(
         elif action == "disk_usage":
             return get_disk_usage(path)
 
-        elif action == "tidy_preview":
-            return tidy_preview(
-                path,
-                rules=str(params.get("rules") or ""),
-                subfolders=params.get("subfolders") is True,
-                only_rules=params.get("only_rules") is True,
-            )
-
-        elif action == "tidy_apply":
-            return tidy_apply(
-                str(params.get("plan_id") or ""),
-                remember_rules=params.get("remember_rules") is True,
-            )
-
         elif action == "organize_desktop":
             return organize_desktop()
 
@@ -777,18 +841,13 @@ def file_controller(
 # ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
 TOOL = {
     "name": "file_controller",
-    "description": (
-        "Manages files and folders: list, create, delete, move, copy, rename, "
-        "read, write, find, disk usage, and tidying a folder into subfolders: "
-        "tidy_preview lists the moves, tidy_apply does them after the person "
-        "agrees, one undo puts them back."
-    ),
+    "description": "Manages files and folders: list, create, delete, move, copy, rename, read, write, find, disk usage.",
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "list | create_file | create_folder | delete | move | copy | rename | read | write | find | largest | disk_usage | organize_desktop | tidy_preview | tidy_apply | info",
+                "description": "list | create_file | create_folder | delete | move | copy | rename | read | write | find | largest | disk_usage | organize_desktop | info",
             },
             "path": {
                 "type": "STRING",
@@ -811,30 +870,6 @@ TOOL = {
             "count": {
                 "type": "INTEGER",
                 "description": "Number of results for largest",
-            },
-            "rules": {
-                "type": "STRING",
-                "description": "tidy_preview: the person's own rules, e.g. "
-                "'Finance=*invoice*; Photos=.jpg,.png'. Empty uses the saved ones; "
-                "other files are sorted by type",
-            },
-            "only_rules": {
-                "type": "BOOLEAN",
-                "description": "tidy_preview: move only what a rule names",
-            },
-            "subfolders": {
-                "type": "BOOLEAN",
-                "description": "tidy_preview: also take files from subfolders, "
-                "only when the person asks for that",
-            },
-            "plan_id": {
-                "type": "STRING",
-                "description": "tidy_apply: the id that tidy_preview gave",
-            },
-            "remember_rules": {
-                "type": "BOOLEAN",
-                "description": "tidy_apply: keep the rules of this plan for next "
-                "time, when the person asks for that",
             },
         },
         "required": ["action"],

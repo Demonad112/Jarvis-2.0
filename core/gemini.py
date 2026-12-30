@@ -72,7 +72,6 @@ import time
 import threading
 from pathlib import Path
 from typing import Optional
-from core import day_meter
 from core.runtime_paths import PATHS
 
 _KEY_FILE = PATHS.api_config_file
@@ -161,23 +160,28 @@ _LADDERS = {
         "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite",
         "gemini-flash-lite-latest",
+        "gemini-2.5-flash",
+        "gemini-3.5-flash",
         "gemini-3.6-flash",
+        "gemini-3-flash-preview",
     ),
     SMART: (
         LIVE,
-        "gemini-3.8-flash",
-        "gemini-3.6-flash",
-        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash",
+        "gemini-3.5-flash",
         "gemini-2.5-flash-lite",
+        "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-3-flash-preview",
         "gemini-flash-latest",
     ),
     # Grounded search needs response.candidates[...].grounding_metadata, which a
     # Live turn does not produce. REST only, and it says so rather than silently
     # returning an answer with no sources behind it.
     SEARCH: (
-        "gemini-3.6-flash",
-        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash",
+        "gemini-3.5-flash",
         "gemini-2.5-flash-lite",
         "gemini-flash-latest",
     ),
@@ -185,27 +189,9 @@ _LADDERS = {
         "gemini-3.5-flash-lite",
         "gemini-2.5-flash-lite",
         "gemini-3.1-flash-lite",
+        "gemini-2.5-flash",
     ),
 }
-
-
-def _paid_key() -> bool:
-    try:
-        from memory.config_manager import get_paid_key
-
-        return get_paid_key()
-    except Exception:
-        return False
-
-
-def ladder_for(tier: str) -> tuple[str, ...] | None:
-    """A free key asks the voice model first, to spare the text quota. A paid
-    one asks the text models first."""
-    ladder = _LADDERS.get(tier)
-    if ladder and LIVE in ladder and _paid_key():
-        return tuple(m for m in ladder if m != LIVE) + (LIVE,)
-    return ladder
-
 
 # The conversation's own model, and ONE careful fallback behind it.
 #
@@ -217,19 +203,18 @@ def ladder_for(tier: str) -> tuple[str, ...] | None:
 # live-translate and a robotics streaming model, none of which are assistants
 # at all.
 #
-# So: the current one, the preview it replaced, and the native-audio model used
-# before that, which is known to work here. A mismatch in config is already
+# So there are two: the current one, and the native-audio model this assistant
+# used before it, which is known to work here. A mismatch in config is already
 # survivable — the connect loop drops the tuning and proactive-audio fields and
 # reconnects when the server rejects them.
 LIVE_MODELS = (
-    "models/gemini-live-1",
     "models/gemini-3.1-flash-live-preview",
     "models/gemini-2.5-flash-native-audio-preview-12-2025",
 )
 
 # The Live model to use for one-shot calls. main.py owns the real one; this is
 # only the fallback for when this module is imported without it (tests).
-_LIVE_FALLBACK = "models/gemini-live-1"
+_LIVE_FALLBACK = "models/gemini-3.1-flash-live-preview"
 
 # How many one-shot Live sessions may exist at once.
 #
@@ -361,11 +346,6 @@ def live_model() -> str:
         if not _cooling(m):
             return m
     return LIVE_MODELS[0]
-
-
-def takes_proactive_audio(model: str) -> bool:
-    """gemini-live-1 always decides by itself whether it was spoken to."""
-    return not model.endswith("gemini-live-1")
 
 
 def note_live_failure(model: str, err: str) -> bool:
@@ -573,7 +553,6 @@ async def _live_turn(parts: list, system: str, key: str, timeout_s: float) -> st
 
         async def drain():
             async for resp in session.receive():
-                day_meter.usage(_live_model(), getattr(resp, "usage_metadata", None))
                 sc = getattr(resp, "server_content", None)
                 if sc and sc.output_transcription and sc.output_transcription.text:
                     chunks.append(sc.output_transcription.text)
@@ -786,7 +765,7 @@ def call(
     # is tried first, with the reasoning ladder behind it. So a user's choice is
     # honoured, and a user's choice that is having an outage still degrades to
     # something that answers instead of to nothing.
-    ladder = ladder_for(tier)
+    ladder = _LADDERS.get(tier)
     if ladder is None:
         ladder = (tier,) + tuple(m for m in _LADDERS[SMART] if m != tier)
 
@@ -838,11 +817,7 @@ def call(
             kwargs = {"model": model, "contents": contents}
             if config is not None:
                 kwargs["config"] = config
-            reply = cl.models.generate_content(**kwargs)
-            day_meter.usage(
-                model, getattr(reply, "usage_metadata", None), expected=True
-            )
-            return reply
+            return cl.models.generate_content(**kwargs)
         except Exception as e:
             from core.security_logging import redact_sensitive_text
 

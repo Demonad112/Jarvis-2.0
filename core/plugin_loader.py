@@ -5,30 +5,20 @@ Discovery runs once (JarvisLive.__init__ calls discover_plugins()); the resultin
 PluginRegistry is cached for the process lifetime. Enable/disable state is re-read
 from config on every call to get_tool_declarations() / run() / list_for_ui(), so
 toggling a plugin does not require restarting the app or re-importing anything.
-
-With `descriptions` (a file in the profile, see core/plugin_descriptions.py) a
-bundled plugin is only described at the start and its file runs when it is first
-used. Plugins that work from the start on, by a function `on_app_start` or by
-PLUGIN["load_at_start"], still load at once, and the others that are switched on
-follow quietly a minute later, so that a broken one is found without being used.
 """
 
 from __future__ import annotations
 
-import importlib
 import importlib.util
 import inspect
-import os
 import re
 import sys
-import threading
 import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-from core import config_secrets, stop
-from core.plugin_descriptions import Descriptions, as_module, wants_process
+from core import config_secrets
 from core.tool_gateway import claim
 from memory.config_manager import get_plugin_enabled, get_plugin_config
 
@@ -40,9 +30,6 @@ _DEFAULT_PARAMS = {"type": "OBJECT", "properties": {}}
 # core/action_loader.py for what each value means.
 _BEHAVIORS = ("BLOCKING", "NON_BLOCKING")
 _SCHEDULING = ("WHEN_IDLE", "SILENT", "INTERRUPT")
-
-REST_AFTER = 60.0  # s after the start until the plugins not used yet are loaded
-_REST_PAUSE = 0.5  # s between two of them, so that the conversation never stutters
 
 
 def _opt_upper(value, allowed: tuple[str, ...]) -> Optional[str]:
@@ -92,10 +79,6 @@ class PluginRecord:
     isolated: bool = False
     plugin_path: str = ""
     plugin_root: str = ""
-    # Held while the file runs: two tools may ask for the same plugin at once.
-    loading: threading.RLock = field(
-        default_factory=threading.RLock, repr=False, compare=False
-    )
 
 
 class PluginRegistry:
@@ -104,7 +87,6 @@ class PluginRegistry:
         plugins: dict[str, PluginRecord],
         logger: Callable[[str], None],
         notify: Callable[[str], None] | None = None,
-        descriptions: Descriptions | None = None,
     ):
         self._plugins = plugins  # name -> PluginRecord, VALID entries only
         self._all_records: list[PluginRecord] = []  # valid + invalid, for UI listing
@@ -114,64 +96,12 @@ class PluginRegistry:
         # the user has to know about are sent to it. Defaults to dropping them,
         # which keeps every existing single-sink caller working unchanged.
         self._notify = notify or (lambda _msg: None)
-        self._descriptions = descriptions
-        self._leaving = threading.Event()
-
-    def _load(self, rec: PluginRecord) -> bool:
-        """Run the file of a plugin that is only described so far. False when it
-        is broken; it is then shown and reported like one that failed at the start."""
-        with rec.loading:
-            if not rec.valid or rec.run is not None:
-                return rec.valid
-            path = Path(rec.plugin_path)
-            try:
-                module = _import_once(path)
-                fresh = _validate(module, rec.file)
-                problem = fresh.error
-                if fresh.valid and (
-                    fresh.name != rec.name or wants_process(module.PLUGIN)
-                ):
-                    problem = "Its file was changed. Restart JARVIS."
-            except Exception as exc:
-                problem = _failure(path, path.parent, exc)
-            if problem:
-                rec.error, rec.valid = problem, False
-                self._logger(f"Plugin rejected: {rec.file} — {problem}")
-                self._notify("1 plugin(s) could not be loaded — see the console.")
-            else:
-                rec.settings, rec.run = fresh.settings, fresh.run
-                self._logger(f"Plugin loaded: {rec.name} ({rec.file})")
-            kept = self._descriptions
-            if kept and (problem or not kept.still_true(rec.file, module)):
-                kept.forget(rec.file)  # the next start runs it, and tells
-                kept.save()
-            return rec.valid
-
-    def _press(self, rec: PluginRecord, *args, **kwargs):
-        """The button in the settings of a plugin that is not loaded yet."""
-        if not self._load(rec):
-            raise RuntimeError(rec.error)
-        return rec.settings["action"]["run"](*args, **kwargs)
-
-    def _load_rest(self) -> None:
-        wait = REST_AFTER
-        for rec in list(self._plugins.values()):
-            if rec.run is not None or not get_plugin_enabled(rec.name):
-                continue
-            if self._leaving.wait(wait):
-                return
-            wait = _REST_PAUSE
-            self._load(rec)
-
-    def stop_loading(self) -> None:
-        """JARVIS ends: load nothing more."""
-        self._leaving.set()
 
     # -- called by main.py at LiveConnectConfig build time --
     def get_tool_declarations(self) -> list[dict]:
         decls = []
         for name, rec in self._plugins.items():
-            if rec.valid and get_plugin_enabled(name):
+            if get_plugin_enabled(name):
                 decl = {
                     "name": rec.name,
                     "description": rec.description,
@@ -190,8 +120,7 @@ class PluginRegistry:
         return decls
 
     def has(self, name: str) -> bool:
-        rec = self._plugins.get(name)
-        return bool(rec and rec.valid)
+        return name in self._plugins
 
     def is_external(self, name: str) -> bool:
         """Did this plugin come from the user's folder, not from the app?"""
@@ -225,11 +154,6 @@ class PluginRegistry:
                     parameters,
                     allowed_root=rec.plugin_root or None,
                 )
-            stopped = stop.count()
-            if not self._load(rec):
-                return f"Plugin '{name}' could not be loaded: {rec.error}"
-            if stop.count() != stopped:  # while its file was still running
-                return "The user stopped everything. Do nothing until they ask again."
             return _call_run(rec.run, parameters, player, session_memory) or "Done."
         except Exception as e:
             self._logger(f"Plugin '{name}' crashed during run(): {e}")
@@ -247,7 +171,7 @@ class PluginRegistry:
         seen: set[str] = set()
         out: list[dict] = []
         for name, rec in self._plugins.items():
-            if not rec.valid or not rec.settings:
+            if not rec.settings:
                 continue
             ns = rec.settings.get("namespace") or rec.name
             if ns in seen:
@@ -293,8 +217,7 @@ class PluginRegistry:
         return out
 
     def start_enabled_plugins(self, player=None) -> None:
-        """Run optional startup hooks declared by enabled plugins, and let the
-        plugins that are only described so far follow later."""
+        """Run optional startup hooks declared by enabled plugins."""
         for rec in self._plugins.values():
             if not get_plugin_enabled(rec.name) or not rec.on_app_start:
                 continue
@@ -302,10 +225,6 @@ class PluginRegistry:
                 rec.on_app_start(player=player)
             except Exception as exc:
                 self._logger(f"Plugin '{rec.name}' startup hook failed: {exc}")
-        if any(rec.run is None for rec in self._plugins.values()):
-            threading.Thread(
-                target=self._load_rest, daemon=True, name="plugins-rest"
-            ).start()
 
 
 def _call_run(run_fn, parameters, player, session_memory):
@@ -483,72 +402,12 @@ def _load_error(path: Path, plugins_dir: Path, exc: Exception) -> str:
     return f"Failed to load: {exc}"
 
 
-def _failure(path: Path, plugins_dir: Path, exc: Exception) -> str:
-    """Why a plugin could not be loaded, for the person; the rest is printed."""
-    if _needs_qt(exc):
-        return _NEEDS_WINDOW
-    traceback.print_exception(exc)
-    return _load_error(path, plugins_dir, exc)
-
-
-def _run_file(path: Path):
-    """Run a plugin's file as plugins.<name>, whatever ran under that name before."""
-    module_name = f"plugins.{path.stem}"
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    if spec is None or spec.loader is None:
-        raise ImportError("could not build import spec")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    try:
-        spec.loader.exec_module(module)
-    except Exception:
-        sys.modules.pop(module_name, None)
-        raise
-    return module
-
-
-def _import_once(path: Path):
-    """The plugin's module, run now unless it was already. Other plugins may be
-    importing the same one on another thread; Python's own import waits for them."""
-    module_name = f"plugins.{path.stem}"
-    try:
-        spec = importlib.util.find_spec(module_name)
-    except (ImportError, ValueError):
-        spec = None
-    # The installed program holds the plugins compiled: the same place, another ending.
-    if spec is not None and spec.origin and _place(spec.origin) == _place(path):
-        return importlib.import_module(module_name)
-    return _run_file(path)
-
-
-def _described(
-    registry: PluginRegistry, entry: dict, path: Path
-) -> PluginRecord | None:
-    """The record of a plugin that has not run yet. None when the entry is of no
-    use, and the file is then run as if there were none."""
-    rec: PluginRecord | None = None
-    try:
-        module = as_module(entry, lambda *args, **kw: registry._press(rec, *args, **kw))
-        rec = _validate(module, path.name, plugin_path=str(path.resolve()))
-    except (KeyError, TypeError, AttributeError):
-        return None
-    if not rec.valid:
-        return None
-    rec.run = None
-    return rec
-
-
-def _place(path: str | Path) -> str:
-    return os.path.normcase(Path(path).resolve().with_suffix(""))
-
-
 def discover_plugins(
     plugins_dir: Path,
     core_tool_names: set[str],
     logger: Callable[[str], None] = print,
     notify: Callable[[str], None] | None = None,
     user_plugins_dir: Path | None = None,
-    descriptions: Path | None = None,
 ) -> PluginRegistry:
     """
     Scans plugins_dir for *.py files (skips files starting with '_', e.g. __init__.py,
@@ -556,9 +415,6 @@ def discover_plugins(
     Import errors, validation errors, and name collisions are logged and the offending
     file is skipped — they NEVER raise out of this function and never abort the scan
     of remaining files.
-
-    With `descriptions`, a plugin whose entry in that file still holds is not run
-    now but when it is first used. Without it every plugin is loaded here.
     """
     plugins_dir.mkdir(parents=True, exist_ok=True)
     plugin_roots = [(plugins_dir, False)]
@@ -569,13 +425,6 @@ def discover_plugins(
             plugin_roots.append((user_plugins_dir, True))
     valid: dict[str, PluginRecord] = {}
     all_records: list[PluginRecord] = []
-    kept = None
-    if descriptions is not None:
-        try:
-            kept = Descriptions(descriptions, plugins_dir, logger)
-        except OSError as exc:  # then every plugin is loaded now
-            logger(f"Plugin descriptions cannot be used: {type(exc).__name__}")
-    registry = PluginRegistry(valid, logger, notify, kept)
 
     # Bundled plugins come first: an external plugin cannot silently replace a
     # built-in with the same tool name. Remaining conflicts are reported below.
@@ -588,6 +437,7 @@ def discover_plugins(
         if path.name.startswith("_"):
             continue
         try:
+            module_name = f"plugins.{path.stem}"
             plugin_root = ""
             if is_user_plugin:
                 canonical_root = user_plugins_dir.resolve(strict=True)
@@ -601,14 +451,8 @@ def discover_plugins(
                 plugin_root = str(canonical_root)
                 path = canonical_path
             isolate = is_user_plugin
-            module = later = None
-            entry = kept.of(path) if kept and not is_user_plugin else None
-            if entry and not entry.get("at_start"):
-                later = _described(registry, entry, path)
-                entry = entry if later else None
-            if entry:
-                pass  # not isolated, known without reading the file again
-            elif isolate:
+            module = None
+            if isolate:
                 from core.plugin_isolation import isolated_plugin_declaration
 
                 module = isolated_plugin_declaration(str(path.resolve()))
@@ -629,20 +473,24 @@ def discover_plugins(
                     # Trusted bundled plugins retain their dynamic metadata
                     # compatibility; explicitly isolated modules must be static.
                     pass
-            if module is None and later is None:
-                module = _run_file(path)
-            rec = later or _validate(
+            if module is None:
+                spec = importlib.util.spec_from_file_location(module_name, path)
+                if spec is None or spec.loader is None:
+                    raise ImportError("could not build import spec")
+                module = importlib.util.module_from_spec(spec)
+                sys.modules[module_name] = module
+                try:
+                    spec.loader.exec_module(module)
+                except Exception:
+                    sys.modules.pop(module_name, None)
+                    raise
+            rec = _validate(
                 module,
                 path.name,
                 isolated=isolate,
                 plugin_path=str(path.resolve()),
                 plugin_root=plugin_root,
             )
-            if kept and not isolate and not entry:
-                if rec.valid:
-                    kept.keep(path, module)
-                else:
-                    kept.forget(path.name)
 
             if rec.valid and rec.name in core_tool_names:
                 rec = PluginRecord(
@@ -659,23 +507,26 @@ def discover_plugins(
                 )
 
         except Exception as e:
-            if kept and not is_user_plugin:
-                kept.forget(path.name)
+            needs_window = _needs_qt(e)
             rec = PluginRecord(
-                name=path.stem, file=path.name, error=_failure(path, plugins_dir, e)
+                name=path.stem,
+                file=path.name,
+                error=(
+                    _NEEDS_WINDOW if needs_window else _load_error(path, plugins_dir, e)
+                ),
             )
+            if not needs_window:
+                traceback.print_exc()
 
         all_records.append(rec)
         if rec.valid:
             valid[rec.name] = rec
-            how = "described" if rec.run is None else "loaded"
-            logger(f"Plugin {how}: {rec.name} ({path.name})")
+            logger(f"Plugin loaded: {rec.name} ({path.name})")
         else:
             logger(f"Plugin rejected: {path.name} — {rec.error}")
 
-    if kept:
-        kept.only({path.name for path, is_user_plugin in files if not is_user_plugin})
-        kept.save()
+    notify = notify or (lambda _msg: None)
+    registry = PluginRegistry(valid, logger, notify)
     registry._all_records = all_records
     rejected = len(all_records) - len(valid)
     logger(
@@ -685,6 +536,6 @@ def discover_plugins(
     # The activity log is the user's conversation, not a boot transcript: a
     # plugin that loaded correctly is not news, so only a failure surfaces there
     # — and then as one line, because the per-plugin detail is on the console.
-    if rejected and notify:
+    if rejected:
         notify(f"{rejected} plugin(s) could not be loaded — see the console.")
     return registry

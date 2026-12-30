@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import secrets
 import time
 import threading
@@ -23,8 +22,7 @@ from core.connected_apps.runtime import runtime
 from core import confirm
 from core.confirm import Risk
 from core.tool_gateway import Caller, Tool, ToolGateway, claim
-from core.tool_policy import connected_decision, google_refusal, google_tool
-from core.connected_apps.google import google_app, inline_refs, lost_message
+from core.tool_policy import connected_decision
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +94,6 @@ class ConnectedAppsService:
         self._adapter_lock = threading.RLock()
         self._connection_lock_guard = threading.RLock()
         self._connection_locks = {}
-        self._sent_tokens = {}  # what each open Google session was opened with
         self._adapters = {}
         self._native_adapters = {}
         # Native adapters are optional and must fail independently. A broken
@@ -279,7 +276,6 @@ class ConnectedAppsService:
                 delete_credential(cid, "authorization_header")
         try:
             tools = runtime.connect_http(cid, descriptor.endpoint, headers=headers)
-            self._sent_tokens[cid] = authorization
             row.status = ConnectionStatus.CONNECTED
             row.metadata["tools"] = tools
         except Exception as exc:
@@ -375,13 +371,6 @@ class ConnectedAppsService:
                 for key in meta.get("env_keys", [])
             },
         )
-        if google_app(row):
-            from core.connected_apps.oauth import AccessLost
-
-            try:
-                self._saved_http_headers(cid)
-            except AccessLost:
-                return self._lost_access(cid)
         attempts = max(1, min(int(attempts), 5))
         last_result = None
         for attempt in range(attempts):
@@ -416,48 +405,6 @@ class ConnectedAppsService:
             return {"Authorization": f"{token_type} {token}"}
         value = self.store.get_credential(cid, "authorization_header")
         return {"Authorization": value} if value else {}
-
-    def _lost_access(self, cid):
-        try:
-            runtime.disconnect(cid)
-        except Exception:
-            logger.debug("No session to close for %s", cid, exc_info=True)
-        row = self.store.get_connection(cid)
-        row["status"] = ConnectionStatus.AUTH_REQUIRED.value
-        row["last_error"] = lost_message()
-        self.store.upsert_connection(row)
-        return row
-
-    def _renew_google(self, cid):
-        """An MCP session keeps the token it was opened with, and Google's lasts
-        an hour; after a restart there is no session at all. Opens it again when
-        either is so."""
-        from core.connected_apps.auth_service import OAuthService
-        from core.connected_apps.oauth import AccessLost
-
-        with self._connection_lock(cid):
-            if not self.store.get_credential(cid, "oauth_provider"):
-                return  # added by address with a token of the person's own
-            try:
-                token = OAuthService(self.store).get_access_token(cid)
-            except AccessLost:
-                self._lost_access(cid)
-                raise RuntimeError(lost_message()) from None
-            kind = self.store.get_credential(cid, "token_type") or "Bearer"
-            if runtime.tools(cid) and self._sent_tokens.get(cid) == f"{kind} {token}":
-                return
-            row = self.reconnect(cid, attempts=1) or {}
-            if row.get("status") == ConnectionStatus.ERROR.value:
-                # Perhaps only the network: the next request tries again.
-                row["status"] = ConnectionStatus.CONNECTED.value
-                self.store.upsert_connection(row)
-
-    def _google_tools(self, cid, app):
-        return [
-            {**tool, "input_schema": inline_refs(tool.get("input_schema") or {})}
-            for tool in runtime.tools(cid)
-            if google_tool(app, tool.get("name"))
-        ]
 
     def reconnect_all(self):
         """Re-establish persisted MCP sessions after application startup."""
@@ -825,9 +772,7 @@ class ConnectedAppsService:
             cid, "telegram_list_chats", {"limit": 100}, asked_for=True
         )
 
-    def call_native_tool(
-        self, cid, tool_name, arguments=None, *, asked_for=False, channel="window"
-    ):
+    def call_native_tool(self, cid, tool_name, arguments=None, *, asked_for=False):
         row = self.store.get_connection(cid)
         if not row or not row.get("enabled", True):
             raise RuntimeError("Connected App is not enabled")
@@ -876,22 +821,19 @@ class ConnectedAppsService:
             destructive=tool.destructive is True,
             # These descriptions ship with JARVIS, so "read only" is a fact.
             risk=Risk.MEDIUM if tool.read_only is True else Risk.HIGH,
-            channel=channel,
         )
 
-    def _through_gateway(
-        self, cid, tool, args, execute, *, channel="window", reads="", **facts
-    ):
+    def _through_gateway(self, cid, tool, args, execute, **facts):
         """Every tool of every connected app, whoever asks for it: the model, the
         connected_apps plugin or a page of the settings."""
         gateway = ToolGateway(
-            lambda name: Tool(name, execute, source="connected", reads=reads),
+            lambda name: Tool(name, execute, source="connected"),
             lambda _tool, given: connected_decision(
                 tool, given, connection=cid, **facts
             ),
         )
         return gateway.call(
-            f"{cid}/{tool}", args, Caller(channel, confirm.current_session())
+            f"{cid}/{tool}", args, Caller("window", confirm.current_session())
         )
 
     def rename(self, cid, display_name):
@@ -1053,11 +995,6 @@ class ConnectedAppsService:
                     "checked_at": checked_at,
                     "error": row["last_error"],
                 }
-        if google_app(row):
-            try:
-                self._renew_google(cid)
-            except RuntimeError as exc:
-                return {"id": cid, "status": "error", "healthy": False, "error": str(exc)}
         try:
             healthy = bool(runtime.health(cid))
             metadata["health"] = "healthy" if healthy else "unavailable"
@@ -1110,19 +1047,7 @@ class ConnectedAppsService:
         row = self.store.get_connection(cid)
         if row and (row.get("metadata") or {}).get("native"):
             return self.native_tools(cid)
-        app = google_app(row)
-        if not app:
-            return runtime.tools(cid)
-        if (
-            row.get("enabled", True)
-            and row.get("status") == ConnectionStatus.CONNECTED.value
-            and not runtime.tools(cid)
-        ):
-            try:
-                self._renew_google(cid)
-            except Exception:
-                logger.warning("Could not reopen %s", cid, exc_info=True)
-        return self._google_tools(cid, app)
+        return runtime.tools(cid)
 
     def set_tool_blocked(self, cid, tool_name, blocked=True):
         row = self.store.get_connection(cid)
@@ -1143,10 +1068,7 @@ class ConnectedAppsService:
         return True
 
     @_serialized_connection_operation
-    def call_tool(self, cid, tool, arguments=None, *, channel="window", told=""):
-        """`channel` "card" or "mail": refused where a person would have to be
-        asked. `told` stands in for the answer after the call has succeeded, where
-        that would repeat a mail in the activity log."""
+    def call_tool(self, cid, tool, arguments=None):
         started = time.time()
         row = self.store.get_connection(cid)
         if not row:
@@ -1162,13 +1084,7 @@ class ConnectedAppsService:
                 "This MCP tool is blocked by Connected Apps permissions"
             )
 
-        app = google_app(row)
-        args = {} if arguments is None else arguments
-        if app:
-            if refused := google_refusal(app, tool, args):
-                raise PermissionError(refused)
-            self._renew_google(cid)
-        available_tools = self._google_tools(cid, app) if app else runtime.tools(cid)
+        available_tools = runtime.tools(cid)
         tool_descriptor = next(
             (item for item in available_tools if item.get("name") == tool), None
         )
@@ -1176,12 +1092,8 @@ class ConnectedAppsService:
             raise ValueError("Tool is not available on this connection")
         from core.connected_apps.agent import _validate_arguments
 
-        schema = tool_descriptor.get("input_schema") or {}
-        if app and google_tool(app, tool) == "write":
-            # Google would otherwise mail the guests an event already has.
-            if "notificationLevel" in schema.get("properties", {}):
-                args = {**args, "notificationLevel": "NONE"}
-        _validate_arguments(schema, args)
+        args = {} if arguments is None else arguments
+        _validate_arguments(tool_descriptor.get("input_schema") or {}, args)
 
         annotations = tool_descriptor.get("annotations")
         if isinstance(annotations, dict):
@@ -1202,43 +1114,22 @@ class ConnectedAppsService:
             destructive=destructive_hint is not False,
             requires_confirmation=requires_confirmation,
         )
-        if app:
-            # What reads is known here, so the server's word is not needed.
-            automatic = (
-                metadata.get("auto_approve_read_only") is True
-                and google_tool(app, tool) == "read"
-                and destructive_hint is not True
-                and not requires_confirmation
-            )
-
-        def execute(given):
-            result = self._run_mcp_tool(cid, tool, given)
-            return told or result
-
         return self._through_gateway(
             cid,
             tool,
             args,
-            execute,
+            lambda given: self._run_mcp_tool(cid, tool, given),
             automatic=automatic,
-            app=app,
-            reads=app if google_tool(app, tool) == "read" else "",
             # The server describes its own tools. That may raise the risk,
             # never lower it: an MCP tool is at least HIGH.
             destructive=destructive_hint is True,
             risk=Risk.HIGH,
-            channel=channel,
         )
 
     def _run_mcp_tool(self, cid, tool, args):
         """Runs now, perhaps long after it was asked for: an approval must not
         race a disconnect or a permission that was taken back."""
         with self._connection_lock(cid):
-            app = google_app(self.store.get_connection(cid))
-            if app:
-                if refused := google_refusal(app, tool, args):
-                    raise PermissionError(refused)
-                self._renew_google(cid)  # the question may have waited long
             row = self.store.get_connection(cid)
             if not row or not row.get("enabled", True):
                 raise RuntimeError("Connected app is no longer enabled")
@@ -1249,9 +1140,8 @@ class ConnectedAppsService:
                 raise PermissionError(
                     "This MCP tool is blocked by Connected Apps permissions"
                 )
-            tools = self._google_tools(cid, app) if app else runtime.tools(cid)
             descriptor = next(
-                (item for item in tools if item.get("name") == tool), None
+                (item for item in runtime.tools(cid) if item.get("name") == tool), None
             )
             if descriptor is None:
                 raise ValueError("Tool is no longer available on this connection")
@@ -1271,9 +1161,6 @@ class ConnectedAppsService:
                 return result
             except Exception as exc:
                 metadata["last_tool_error"] = _safe_error(exc)
-                if app and re.search(r"(?i)\b401\b|unauthori[sz]ed", str(exc)):
-                    # Ask for a new token next time: that shows whether it is gone.
-                    self.store.set_credential(cid, "expires_at", "1")
                 raise
             finally:
                 row["metadata"] = metadata

@@ -1,6 +1,7 @@
 //! The compact assistant: the orb with one line to type in, above other windows.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::base::input::InputEvent;
@@ -11,19 +12,19 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use jarvis_protocol::{Command, Event};
 
-use crate::copied::{Copied, System};
+use crate::copied::Copied;
 use crate::desk::{Asked, Desk};
 use crate::intro;
 use crate::link::{Link, Update};
-use crate::look::{self, Colors, dp, round, space, text};
+use crate::look::{self, Colors, dp};
 use crate::orb::{self, Orb};
 use crate::places::{ASSISTANT, Spot};
 use crate::platform::{self, Hold};
 use crate::prose::prose;
 use crate::sound::{self, Sound};
 use crate::style::{
-    MoveWindow, Placement, SharedPlaces, bare_margin, card, follow_theme, margin, screen,
-    solid_card, tool, width_on,
+    MoveWindow, Placement, SharedPlaces, bare_margin, card, follow_theme, margin, screen, tool,
+    width_on,
 };
 use crate::talk::{Answer, Body, Talk};
 use crate::tray::{self, Choice, Light, Order, Shown, Tray};
@@ -41,8 +42,6 @@ const BALL: f32 = 72.0;
 const FIRST_HEIGHT: f32 = 56.0;
 /// So long a click on the ball waits for a second one.
 const SECOND_CLICK: Duration = Duration::from_millis(260);
-/// A second click after this is a click of its own.
-const SECOND_CLICK_AT_MOST: Duration = Duration::from_secs(1);
 const LONGEST_BODY: f32 = 360.0;
 /// The line to type in, the buttons under a text and the margins.
 const AROUND_BODY: f32 = 220.0;
@@ -112,7 +111,8 @@ pub struct Assistant {
     link: Link,
     pub talk: Talk,
     orb: Orb,
-    painted: Option<orb::Painted>,
+    /// The picture of the orb, its side and its colour.
+    painted: Option<(Arc<RenderImage>, usize, Hsla)>,
     input: Entity<InputState>,
     pub folded: bool,
     /// The less used buttons are in sight, with their names.
@@ -124,9 +124,6 @@ pub struct Assistant {
     drawn: Option<Instant>,
     frame: Option<Task<()>>,
     eyes: Eyes,
-    /// Set by `open_eyes`; the pointer is looked for only while `following`.
-    has_eyes: bool,
-    following: Option<Task<()>>,
     /// Folds the window when nobody has used it for a while.
     unused: Option<Task<()>>,
     /// Since when the question can be seen.
@@ -165,11 +162,6 @@ fn in_window<R>(
     cx.update(|window, cx| this.update(cx, |this, cx| act(this, window, cx)))?
 }
 
-/// The buttons under a text: the main one first, all of them in sight.
-fn actions() -> Div {
-    div().flex().flex_wrap().gap(dp(space::THINGS))
-}
-
 impl Assistant {
     pub fn new(
         link: Link,
@@ -196,7 +188,7 @@ impl Assistant {
                 this.placement.keep_glass(window, cx);
             }),
             cx.observe_window_bounds(window, |this, window, cx| {
-                if this.placement.moved(window, cx) && !this.still() {
+                if this.placement.moved(window, cx) && !this.still {
                     this.orb.surprise();
                     cx.notify();
                 }
@@ -235,8 +227,6 @@ impl Assistant {
             drawn: None,
             frame: None,
             eyes: Eyes::new(),
-            has_eyes: false,
-            following: None,
             unused: None,
             asked: None,
             still: platform::wants_stillness(),
@@ -262,31 +252,12 @@ impl Assistant {
 
     /// Not in tests: it looks at the real clipboard.
     pub fn watch_copies(&self, cx: &mut Context<Self>) {
-        self.copied
-            .update(cx, |copied, cx| copied.watch(System::real(), cx));
-    }
-
-    /// Nothing moves: the person asked the system, or chose Low-resource mode.
-    fn still(&self) -> bool {
-        self.still || look::now().low
+        self.copied.update(cx, |copied, cx| copied.watch(cx));
     }
 
     /// Not in tests: it looks at the real pointer.
-    pub fn open_eyes(&mut self, cx: &mut Context<Self>) {
-        self.has_eyes = true;
-        self.follow_pointer(cx);
-    }
-
-    /// Looks for the pointer, unless the eyes are to rest.
-    fn follow_pointer(&mut self, cx: &mut Context<Self>) {
-        if !self.has_eyes || self.still() {
-            self.following = None;
-            return;
-        }
-        if self.following.is_some() {
-            return;
-        }
-        self.following = Some(cx.spawn(async move |this, cx| {
+    pub fn open_eyes(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
             let mut wait = WAITING;
             loop {
                 cx.background_executor().timer(wait).await;
@@ -298,7 +269,8 @@ impl Assistant {
                     Err(_) => break,
                 }
             }
-        }));
+        })
+        .detach();
     }
 
     /// Turns the eyes to the pointer, and says when to look again.
@@ -307,7 +279,7 @@ impl Assistant {
         let (Some(pointer), Some(([x, y], radius))) = (pointer, orb) else {
             return NOT_LOOKING;
         };
-        if self.still() || self.away || !self.orb.is_awake() {
+        if self.still || self.away || !self.orb.is_awake() {
             return NOT_LOOKING;
         }
         let rested = !self.orb.moves();
@@ -343,7 +315,7 @@ impl Assistant {
     /// The greeting, and after it the window that tells what JARVIS can do.
     fn introduce(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let screen = platform::whole_screen(window);
-        let (Some(screen), false) = (screen, self.still()) else {
+        let (Some(screen), false) = (screen, self.still) else {
             self.desk.update(cx, |desk, cx| desk.after_greeting(cx));
             return;
         };
@@ -395,17 +367,6 @@ impl Assistant {
             });
         })
         .detach();
-    }
-
-    /// The key for the input line: out, in front, and the keys go into it.
-    fn call_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.folded = false;
-        self.go(false, window, cx);
-        self.placement.raise(window, cx);
-        window.activate_window();
-        self.input.update(cx, |input, cx| input.focus(window, cx));
-        self.used(window, cx);
-        cx.notify();
     }
 
     /// Into the line, for the person to change and send.
@@ -577,7 +538,6 @@ impl Assistant {
                 self.used(window, cx);
                 return cx.notify();
             }
-            Update::Event(Event::CalledUp {}) => return self.call_up(window, cx),
             Update::Version(News::Leave) => return self.quit(window, cx),
             Update::Version(news) => return self.tell_version(news.clone(), window, cx),
             Update::Event(Event::UpdatesWanted { wanted, now }) => {
@@ -591,9 +551,6 @@ impl Assistant {
             _ => {}
         }
         if let Update::Event(Event::Level { value }) = update {
-            if self.still() {
-                return;
-            }
             let rested = !self.orb.moves();
             self.orb.hear(value as f32);
             // While it moves, the next picture is already on its way.
@@ -616,7 +573,6 @@ impl Assistant {
             sound::allow(look.sounds);
             if look::learn(look) {
                 follow_theme(window, cx);
-                self.follow_pointer(cx);
             }
         }
         self.desk.update(cx, |desk, cx| desk.learn(&update, cx));
@@ -637,10 +593,7 @@ impl Assistant {
             self.asked = None;
         }
         if (&self.talk.body, &self.talk.question) != (&shown.0, &shown.1) {
-            // Not while the same answer grows: it may be read from anywhere.
-            if !matches!(shown.0, Some(Body::Writing(_))) {
-                self.scroll.set_offset(point(px(0.0), px(0.0)));
-            }
+            self.scroll.set_offset(point(px(0.0), px(0.0)));
             // An answer, a question or a failure must be seen.
             if self.talk.body.is_some() || self.talk.question.is_some() {
                 self.folded = false;
@@ -706,12 +659,12 @@ impl Assistant {
         let mut buttons = Vec::new();
         match news {
             News::Found(_) => {
-                buttons.push(install(Word::VersionInstall));
                 buttons.push(close(Word::VersionLater));
+                buttons.push(install(Word::VersionInstall));
             }
             News::Ready(_) => {
-                buttons.push(install(Word::VersionRestart));
                 buttons.push(close(Word::VersionLater));
+                buttons.push(install(Word::VersionRestart));
             }
             News::Done(version) => {
                 let page = format!("{}/releases/tag/v{version}", update::PROJECT);
@@ -733,14 +686,16 @@ impl Assistant {
                 .id("version")
                 .role(Role::Status)
                 .aria_label(told.clone())
-                .mx(dp(space::EDGE))
-                .mb(dp(space::EDGE))
-                .p(dp(space::PARTS))
-                .rounded(dp(round::BOX))
+                .mx(dp(12.0))
+                .mb(dp(12.0))
+                .px(dp(12.0))
+                .py(dp(9.0))
+                .rounded(dp(12.0))
                 .bg(colors.live.opacity(0.10))
                 .flex()
                 .flex_col()
-                .gap(dp(space::THINGS))
+                .gap(dp(8.0))
+                .text_size(dp(13.0))
                 .child(told)
                 .children(share.map(|share| {
                     let track = div().h(dp(4.0)).w_full().rounded_full().bg(colors.rule);
@@ -753,7 +708,7 @@ impl Assistant {
                     )
                 }))
                 .when(!buttons.is_empty(), |line| {
-                    line.child(actions().children(buttons))
+                    line.child(div().flex().justify_end().gap_2().children(buttons))
                 }),
         )
     }
@@ -813,7 +768,7 @@ impl Assistant {
         self.input
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.folded = false;
-        if !self.still() {
+        if !self.still {
             self.orb.please();
         }
         self.used(window, cx);
@@ -852,7 +807,7 @@ impl Assistant {
             // The system lets a second click come later than we wait for it.
             if let Some((since, command)) = self.undo.take()
                 && !event.is_keyboard()
-                && cx.background_executor().now() - since < SECOND_CLICK_AT_MOST
+                && since.elapsed() < Duration::from_secs(1)
             {
                 self.link.send(command);
             }
@@ -870,10 +825,10 @@ impl Assistant {
                 };
                 if let Command::SetMuted { muted } = command {
                     let back = Command::SetMuted { muted: !muted };
-                    this.undo = Some((cx.background_executor().now(), back));
+                    this.undo = Some((Instant::now(), back));
                 }
                 this.link.send(command);
-                if !this.still() {
+                if !this.still {
                     this.orb.please();
                 }
                 cx.notify();
@@ -885,7 +840,7 @@ impl Assistant {
         if let Some((_, command)) = self.talk.press() {
             self.command(command);
         }
-        if !self.still() {
+        if !self.still {
             self.orb.please();
         }
         self.used(window, cx);
@@ -949,15 +904,8 @@ impl Assistant {
         cx.notify();
     }
 
-    /// A card needs its whole width beside the ball too, or its lines would be
-    /// a few words long and its buttons cut off.
     fn width(&self, screen: Size<Pixels>) -> Pixels {
-        let ball = self.folded && !self.shows_card();
-        width_on(screen, if ball { FOLDED_WIDTH } else { WIDTH })
-    }
-
-    fn shows_card(&self) -> bool {
-        self.talk.card.is_some() && self.talk.question.is_none()
+        width_on(screen, if self.folded { FOLDED_WIDTH } else { WIDTH })
     }
 
     fn orb_view(
@@ -972,15 +920,10 @@ impl Assistant {
         let passed = self
             .drawn
             .map_or(0.0, |before| (now - before).as_secs_f32().min(0.05));
-        let still = self.still();
-        self.orb.mark(look::now().low);
-        let before = !still && self.orb.moves();
-        self.orb.advance(passed, still);
-        let moving = !still && self.orb.moves();
-        self.drawn = moving.then_some(now);
-        if still {
-            self.frame = None;
-        } else if moving && self.frame.is_none() {
+        let before = self.orb.moves();
+        self.orb.advance(passed, self.still);
+        self.drawn = self.orb.moves().then_some(now);
+        if self.orb.moves() && self.frame.is_none() {
             self.frame = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(FRAME).await;
                 let _ = this.update(cx, |this, cx| {
@@ -991,11 +934,9 @@ impl Assistant {
         }
         let points = (f32::from(dp(side)) * window.scale_factor()).round() as usize;
         let known = self.painted.as_ref();
-        let shows = self.orb.shows();
-        let wanted = (points, color, shows);
-        if before || known.is_none_or(|(_, side, shade, look)| (*side, *shade, *look) != wanted) {
+        if before || known.is_none_or(|(_, side, shade)| (*side, *shade) != (points, color)) {
             let picture = self.orb.picture(points, color);
-            if let Some((old, ..)) = self.painted.replace((picture, points, color, shows)) {
+            if let Some((old, ..)) = self.painted.replace((picture, points, color)) {
                 let _ = window.drop_image(old);
             }
         }
@@ -1010,7 +951,7 @@ impl Assistant {
     /// Tells the other windows where the orb is, for they come out of it.
     fn orb_place(&self) -> impl IntoElement + use<> {
         let (places, number) = (self.places.clone(), self.placement.number());
-        let seen = !self.still() && !self.away;
+        let seen = !self.still && !self.away;
         let told = move |bounds: Bounds<Pixels>, window: &mut Window, _: &mut App| {
             let pixels = |length: Pixels| f32::from(length) * window.scale_factor();
             let middle = bounds.center();
@@ -1080,7 +1021,7 @@ impl Assistant {
             .id("status")
             .role(Role::Status)
             .aria_label(self.talk.status().say(language))
-            .text_size(dp(text::SMALL))
+            .text_size(dp(11.5))
             .text_color(if self.talk.busy() {
                 colors.live
             } else {
@@ -1247,12 +1188,14 @@ impl Assistant {
                 )
                 .child(
                     div()
-                        .text_size(dp(text::NOTE))
+                        .text_size(dp(13.0))
                         .text_color(colors.soft)
                         .child(covers),
                 )
         });
-        let answers = actions()
+        let answers = div()
+            .flex()
+            .gap_2()
             .child(
                 Button::new("deny")
                     .label(Word::Deny.say(language))
@@ -1269,11 +1212,11 @@ impl Assistant {
             );
         Some(
             div()
-                .px(dp(space::EDGE))
-                .pb(dp(space::EDGE))
+                .px(dp(14.0))
+                .pb(dp(12.0))
                 .flex()
                 .flex_col()
-                .gap(dp(space::PARTS))
+                .gap(dp(10.0))
                 .child(
                     div()
                         .id("question")
@@ -1298,7 +1241,7 @@ impl Assistant {
                 .children(warning.map(|text| {
                     div()
                         .w_full()
-                        .text_size(dp(text::NOTE))
+                        .text_size(dp(13.0))
                         .text_color(colors.bad)
                         .child(text)
                 }))
@@ -1307,121 +1250,21 @@ impl Assistant {
         )
     }
 
-    /// A quiet card. It is drawn where the drop is and takes no focus; the
-    /// drop neither unfolds nor comes out for it.
-    fn quiet_card(
-        &self,
-        colors: &Colors,
-        longest: Pixels,
-        cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement + use<>> {
-        let card = self.talk.card.clone().filter(|_| self.shows_card())?;
-        let read = std::iter::once(&card.title)
-            .chain(&card.lines)
-            .chain(Some(&card.reason).filter(|reason| !reason.is_empty()))
-            .map(String::as_str)
-            .collect::<Vec<_>>()
-            .join("\n");
-        // Alone it only closes the card, and that needs no colour.
-        let main = card.buttons.len() > 1;
-        let buttons = card.buttons.iter().enumerate().map(|(number, label)| {
-            let id = card.id.clone();
-            let button = Button::new(("card button", number)).label(label.clone());
-            let button = if main && number == 0 {
-                button.primary()
-            } else {
-                button
-            };
-            button.on_click(cx.listener(move |this, _, _, cx| {
-                this.command(Command::PressCard {
-                    id: id.clone(),
-                    button: number as i64,
-                });
-                this.talk.card = None;
-                cx.notify();
-            }))
-        });
-        let id = card.id.clone();
-        let close = tool(
-            "card close",
-            "icons/close.svg",
-            Word::CloseCard.say(self.talk.language),
-        )
-        .small()
-        .on_click(cx.listener(move |this, _, _, cx| {
-            this.command(Command::CloseCard { id: id.clone() });
-            this.talk.card = None;
-            cx.notify();
-        }));
-        Some(
-            div()
-                .px(dp(space::EDGE))
-                .when(self.folded, |all| all.pt(dp(space::PARTS)))
-                .pb(dp(space::EDGE))
-                .flex()
-                .flex_col()
-                .gap(dp(space::PARTS))
-                .child(
-                    div()
-                        .flex()
-                        .items_start()
-                        .gap(dp(space::THINGS))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(card.title),
-                        )
-                        .child(close),
-                )
-                .child(
-                    div()
-                        .id("quiet card")
-                        .role(Role::Status)
-                        .aria_label(read)
-                        .flex()
-                        .flex_col()
-                        .gap(dp(space::LINES))
-                        .max_h(longest)
-                        .overflow_y_scroll()
-                        .children(
-                            card.lines
-                                .into_iter()
-                                .map(|line| div().w_full().child(line)),
-                        )
-                        .when(!card.reason.is_empty(), |all| {
-                            all.child(
-                                div()
-                                    .w_full()
-                                    .text_size(dp(text::SMALL))
-                                    .text_color(colors.soft)
-                                    .child(card.reason),
-                            )
-                        }),
-                )
-                .child(actions().children(buttons)),
-        )
-    }
-
     fn body(&self, colors: &Colors, longest: Pixels, cx: &mut Context<Self>) -> impl IntoElement {
         let language = self.talk.language;
         let text = |text: String| div().w_full().child(text);
         let small = |words: &str| {
             text(words.to_owned())
-                .text_size(dp(text::NOTE))
+                .text_size(dp(13.0))
                 .text_color(colors.soft)
         };
         let mut read = Vec::new();
-        // Still growing: plain, and announced only when it is finished.
-        let writing = matches!(self.talk.body, Some(Body::Writing(_)));
         let content = match &self.talk.body {
             None => vec![],
             Some(Body::Answer(answer)) => {
                 read.push(answer.clone());
                 vec![div().w_full().stays_put().child(prose("prose", answer))]
             }
-            Some(Body::Writing(so_far)) => vec![text(so_far.clone())],
             Some(Body::Problem(problem)) => {
                 read.push(problem.clone());
                 vec![text(problem.clone()).text_color(colors.bad)]
@@ -1459,11 +1302,11 @@ impl Assistant {
                 }))
         });
         div()
-            .px(dp(space::EDGE))
-            .pb(dp(space::EDGE))
+            .px(dp(14.0))
+            .pb(dp(12.0))
             .flex()
             .flex_col()
-            .gap(dp(space::PARTS))
+            .gap(dp(10.0))
             .when(!self.talk.heard.is_empty(), |body| {
                 body.child(small(&self.talk.heard).line_clamp(2))
             })
@@ -1471,9 +1314,8 @@ impl Assistant {
                 body.child(
                     div()
                         .id("answer")
-                        .when(!writing, |all| {
-                            all.role(Role::Status).aria_label(read.join("\n"))
-                        })
+                        .role(Role::Status)
+                        .aria_label(read.join("\n"))
                         .flex()
                         .flex_col()
                         .gap_2()
@@ -1487,7 +1329,7 @@ impl Assistant {
                 body.child(small(&self.talk.note))
             })
             .when(again.is_some() || hide.is_some(), |body| {
-                let buttons = actions();
+                let buttons = div().flex().gap_2();
                 body.child(buttons.children(set_up).children(again).children(hide))
             })
     }
@@ -1515,20 +1357,12 @@ impl Render for Assistant {
         let longest = dp(LONGEST_BODY)
             .min(screen.height - dp(AROUND_BODY))
             .max(dp(80.0));
-        let quiet = self.quiet_card(&colors, longest, cx);
-        let waiting = (self.talk.cards > 0).then(|| format!("● {}", self.talk.cards));
         let card = if self.folded {
             div()
                 .flex()
                 .flex_col()
                 .items_center()
                 .gap(dp(3.0))
-                .children(quiet.map(|quiet| {
-                    solid_card(&colors)
-                        .w(self.width(screen))
-                        .mb(dp(space::THINGS))
-                        .child(quiet)
-                }))
                 .child(
                     div()
                         .rounded_full()
@@ -1542,12 +1376,9 @@ impl Render for Assistant {
                         .bg(colors.surface)
                         .border_1()
                         .border_color(colors.rule)
-                        .text_size(dp(text::SMALL))
+                        .text_size(dp(11.0))
                         .whitespace_nowrap()
-                        .flex()
-                        .gap(dp(5.0))
-                        .child(self.talk.status().say(self.talk.language))
-                        .children(waiting.map(|count| div().text_color(colors.live).child(count))),
+                        .child(self.talk.status().say(self.talk.language)),
                 )
         } else {
             let bar = self.bar(&colors, window, cx).into_any_element();
@@ -1563,7 +1394,6 @@ impl Render for Assistant {
                 .child(bar)
                 .when(self.more, |card| card.child(self.others(&colors, cx)))
                 .children(self.version_line(&colors, cx))
-                .children(quiet)
                 .children(body)
         };
         div()
@@ -1575,7 +1405,7 @@ impl Render for Assistant {
             .justify_end()
             .items_center()
             .pb(self.around())
-            .text_size(dp(text::CARD))
+            .text_size(dp(14.0))
             .text_color(colors.ink)
             .on_children_prepainted(move |cards, window, cx| {
                 if let Some(&card) = cards.first() {
@@ -1607,15 +1437,6 @@ mod tests {
     use core::prelude::v1::test;
     use jarvis_protocol::{Accent, CopiedAct, Look, Theme, Updates, WindowsAct};
     use jarvis_protocol::{ErrorCode, LessonAct, Line, Playing, Problem, Role as Speaker, State};
-    use std::cell::Cell;
-    use std::rc::Rc;
-
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    mod look;
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    mod pictures;
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    mod windows;
 
     struct Bench<'a, S> {
         view: Entity<Assistant>,
@@ -1654,8 +1475,6 @@ mod tests {
             wishes: wished.unwrap(),
             cx,
         };
-        // The computer of the test may have animations off, as GitHub's does.
-        bench.view.update(bench.cx, |view, _| view.still = false);
         bench.tell(Event::Snapshot {
             name: "JARVIS".into(),
             language: "en".into(),
@@ -1691,18 +1510,6 @@ mod tests {
             self.view
                 .read_with(self.cx, |view, cx| view.input.read(cx).value().to_string())
         }
-    }
-
-    #[gpui_kit::test]
-    fn the_call_up_key_opens_the_folded_line_ready_to_type(cx: &mut TestAppContext) {
-        let mut bench = open(cx);
-        bench
-            .view
-            .update_in(bench.cx, |view, window, cx| view.fold(window, cx));
-        bench.tell(Event::CalledUp {});
-        assert!(!bench.view.read_with(bench.cx, |view, _| view.folded));
-        bench.cx.simulate_input("march figures");
-        assert_eq!(bench.written(), "march figures");
     }
 
     #[gpui_kit::test]
@@ -1853,13 +1660,6 @@ mod tests {
         wait(&mut bench);
         assert_eq!((bench.sent)(), []);
         assert!(!folded(&mut bench));
-        // Much later it takes nothing back.
-        click(&mut bench, 1);
-        wait(&mut bench);
-        (bench.sent)();
-        bench.cx.executor().advance_clock(SECOND_CLICK_AT_MOST);
-        click(&mut bench, 2);
-        assert_eq!((bench.sent)(), []);
     }
 
     #[gpui_kit::test]
@@ -2012,40 +1812,6 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn a_quiet_card_leaves_the_drop_folded(cx: &mut TestAppContext) {
-        let mut bench = open(cx);
-        let view = bench.view.clone();
-        bench
-            .cx
-            .update(|window, cx| view.update(cx, |view, cx| view.fold(window, cx)));
-        let card = jarvis_protocol::CardInfo {
-            id: "c1".into(),
-            title: "Send the quote".into(),
-            lines: vec!["Due today".into()],
-            buttons: vec!["Done".into(), "Later".into()],
-            reason: String::new(),
-            urgent: false,
-        };
-        bench.tell(Event::CardsShown {
-            language: "en".into(),
-            card: vec![card],
-            count: 2,
-        });
-        assert!(bench.view.read_with(bench.cx, |view, _| view.folded));
-        assert_eq!((bench.sent)(), []);
-        bench.tell(Event::CardsShown {
-            language: "en".into(),
-            card: vec![],
-            count: 0,
-        });
-        assert!(
-            bench
-                .view
-                .read_with(bench.cx, |view, _| view.talk.card.is_none())
-        );
-    }
-
-    #[gpui_kit::test]
     fn escape_refuses_the_question_first(cx: &mut TestAppContext) {
         let mut bench = open(cx);
         bench.write("");
@@ -2072,33 +1838,6 @@ mod tests {
         assert!(!bench.view.read_with(bench.cx, |view, _| view.orb.moves()));
         bench.tell(Event::Level { value: 0.001 });
         assert!(!bench.view.read_with(bench.cx, |view, _| view.orb.moves()));
-    }
-
-    #[gpui_kit::test]
-    fn in_low_resource_mode_nothing_is_scheduled(cx: &mut TestAppContext) {
-        let mut bench = open(cx);
-        bench.view.update(bench.cx, |view, cx| view.open_eyes(cx));
-        let mut look = crate::look::tests::plain();
-        look.low = true;
-        bench.tell(Event::LookChanged { look });
-        for state in [State::Thinking, State::Speaking, State::Listening] {
-            bench.tell(Event::StateChanged { state });
-            bench.tell(Event::Level { value: 0.8 });
-            bench.view.read_with(bench.cx, |view, _| {
-                assert!(
-                    view.frame.is_none() && view.following.is_none(),
-                    "{state:?}"
-                );
-            });
-        }
-        bench.tell(Event::LookChanged {
-            look: crate::look::tests::plain(),
-        });
-        assert!(
-            bench
-                .view
-                .read_with(bench.cx, |view, _| view.following.is_some())
-        );
     }
 
     #[gpui_kit::test]
@@ -2639,105 +2378,6 @@ mod tests {
             state: State::Locked,
         });
         assert!(copied.read_with(bench.cx, |copied, _| copied.offer().is_none()));
-    }
-
-    /// `told`: the system says that something was copied. Otherwise it is looked for.
-    fn a_copy_is_offered_help(told: bool, cx: &mut TestAppContext) {
-        let mut bench = open(cx);
-        let mut look = crate::look::tests::plain();
-        look.low = true;
-        bench.tell(Event::LookChanged { look });
-        let copied = bench
-            .view
-            .read_with(bench.cx, |view, _| view.copied.clone());
-        let (number, looks) = (Rc::new(Cell::new(7)), Rc::new(Cell::new(0)));
-        let (tell, news) = async_channel::bounded(1);
-        let (copies, counted) = (number.clone(), looks.clone());
-        let system = System::that(told.then_some(news), move || {
-            counted.set(counted.get() + 1);
-            Some(copies.get())
-        });
-        copied.update(bench.cx, |copied, cx| copied.watch(system, cx));
-        let pass = |bench: &mut Bench<'_, _>, milliseconds| {
-            let time = Duration::from_millis(milliseconds);
-            bench.cx.executor().advance_clock(time);
-            bench.cx.run_until_parked();
-        };
-        let offered = |bench: &mut Bench<'_, _>| {
-            copied.read_with(bench.cx, |copied, _| copied.offer().is_some())
-        };
-        let text = "please fix this sentence".to_owned();
-        let item = ClipboardItem::new_string(text.clone());
-        bench.cx.write_to_clipboard(item);
-        for _ in 0..10 {
-            pass(&mut bench, 1000);
-        }
-        assert_eq!(looks.get() == 1, told, "{} looks at rest", looks.get());
-        assert!(!offered(&mut bench), "it was there before the start");
-
-        number.set(8);
-        let _ = tell.try_send(());
-        bench.cx.run_until_parked();
-        assert!(!offered(&mut bench), "the copy may not be finished");
-        for _ in 0..if told { 1 } else { 2 } {
-            pass(&mut bench, 250);
-        }
-        assert!(offered(&mut bench));
-        assert_eq!(bench.cx.windows().len(), 2, "the buttons have a window");
-        std::thread::sleep(Duration::from_millis(400));
-        let offer = copied.read_with(bench.cx, |copied, _| copied.offer());
-        let press = |offer: &mut crate::copied::Offer, cx: &mut Context<_>| {
-            offer.press(CopiedAct::Fix, cx);
-        };
-        offer.unwrap().update(bench.cx, press);
-        let act = CopiedAct::Fix;
-        assert_eq!((bench.sent)(), [Command::WorkOnCopied { act, text }]);
-        pass(&mut bench, 60);
-        assert!(!offered(&mut bench));
-
-        // Without the buttons there is nothing to look for again.
-        let before = looks.get();
-        for _ in 0..10 {
-            pass(&mut bench, 1000);
-        }
-        assert_eq!(looks.get() == before, told);
-    }
-
-    #[gpui_kit::test]
-    fn quick_actions_still_appear_in_low_resource_mode(cx: &mut TestAppContext) {
-        a_copy_is_offered_help(true, cx);
-    }
-
-    #[gpui_kit::test]
-    fn quick_actions_still_appear_where_copies_are_looked_for(cx: &mut TestAppContext) {
-        a_copy_is_offered_help(false, cx);
-    }
-
-    #[gpui_kit::test]
-    fn when_the_system_stops_telling_copies_are_looked_for(cx: &mut TestAppContext) {
-        let bench = open(cx);
-        let copied = bench
-            .view
-            .read_with(bench.cx, |view, _| view.copied.clone());
-        let number = Rc::new(Cell::new(1));
-        let copies = number.clone();
-        let (tell, news) = async_channel::bounded(1);
-        let system = System::that(Some(news), move || Some(copies.get()));
-        copied.update(bench.cx, |copied, cx| copied.watch(system, cx));
-        bench.cx.run_until_parked();
-        drop(tell);
-        bench.cx.run_until_parked();
-        let text = "three more words".to_owned();
-        bench.cx.write_to_clipboard(ClipboardItem::new_string(text));
-        number.set(2);
-        for _ in 0..2 {
-            bench
-                .cx
-                .executor()
-                .advance_clock(Duration::from_millis(250));
-            bench.cx.run_until_parked();
-        }
-        assert!(copied.read_with(bench.cx, |copied, _| copied.offer().is_some()));
     }
 
     #[gpui_kit::test]

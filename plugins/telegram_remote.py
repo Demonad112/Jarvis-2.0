@@ -829,7 +829,6 @@ PLUGIN_SETTINGS = {
 }
 
 PLUGIN = {
-    "load_at_start": True,  # the bridge may start itself
     "name": "telegram_remote",
     "description": (
         "Opens, closes and drives the Telegram remote-control bridge, which lets the "

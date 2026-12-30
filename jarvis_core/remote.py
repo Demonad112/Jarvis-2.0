@@ -6,7 +6,6 @@ of what was shown. The right to approve, core.confirm's token, stays in here.
 
 from __future__ import annotations
 
-import asyncio
 import hmac
 import io
 import json
@@ -18,13 +17,11 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
-from core import running
 from core.ipc import messages as m
 from core.ipc.gateway import CommandError, Gateway
 from core.lessons.model import Picture, View
 from core.panels import Panel
 from jarvis_core import own
-from jarvis_core.callup import CallUp
 from jarvis_core.console import ConsoleUi
 from jarvis_core.copied import Copied
 from jarvis_core.display import Door
@@ -48,30 +45,6 @@ _STATES: dict[str, m.State] = {
 }
 _SEVERITIES: dict[str, m.Severity] = {"ERR": "error", "WARN": "warning"}
 _PREFIXES = {"ERR", "WARN", "SYS", "NET"}
-
-
-# How often the loop of the conversation says that it is alive.
-ALIVE_SECONDS = 5.0
-
-
-class Resume(NamedTuple):
-    """How the interface left off with a core that stopped answering."""
-
-    chat: str
-    muted: bool
-    locked: bool
-
-
-def read_resume(line: str) -> Resume | None:
-    given = json.loads(line).get("resume")
-    if not isinstance(given, dict):
-        return None
-    chat = given.get("chat")
-    return Resume(
-        chat if isinstance(chat, str) else "",
-        given.get("muted") is True,
-        given.get("locked") is True,
-    )
 
 
 class Invitation(NamedTuple):
@@ -155,19 +128,8 @@ class RemoteUi(ConsoleUi):
         endpoint: str,
         secret: str,
         assistant_name: str = "JARVIS",
-        resume: Resume | None = None,
     ) -> None:
-        super().__init__(
-            io.StringIO(),
-            chat_file,
-            ready,
-            assistant_name=assistant_name,
-            chat=resume.chat if resume else "",
-        )
-        # A restart must not open a microphone or a lock that was closed.
-        self.restarted = resume is not None
-        if resume:
-            self.muted, self.auth_locked = resume.muted, resume.locked
+        super().__init__(io.StringIO(), chat_file, ready, assistant_name=assistant_name)
         self._state: m.State = "sleeping"
         self._silent = False  # the window was told so last
         # The core sets its callbacks one by one while it is being built, so
@@ -176,7 +138,6 @@ class RemoteUi(ConsoleUi):
         self._approver: Any = None  # proof of being the window (core/confirm)
         self._asked: m.Question | None = None  # the question on the screen
         self._names = {assistant_name.casefold(), "jarvis", "j.a.r.v.i.s"}
-        self._call_up: CallUp | None = None
         self._settings = Settings(self)
         # In the order they were made, and never in the way of Stop.
         self._changes = ThreadPoolExecutor(1, "settings")
@@ -200,52 +161,16 @@ class RemoteUi(ConsoleUi):
         self._muted_for_video = False
         self._gateway = Gateway(endpoint, secret, self)
         self._gateway.start()
-        self._tell_unknown(running.left_over())
-
-    def _tell_unknown(self, tools: list[str]) -> None:
-        """A tool that a restart interrupted: said, never run again."""
-        if not (self.restarted and tools):
-            return
-        text = _t(
-            "I had to start again. Whether {tools} finished is unknown; "
-            "it was not done again.",
-            tools=", ".join(tools),
-        )
-        # The server's own record of the chat ends inside the call, so the next
-        # connection is given the saved conversation, with this line in it.
-        self.save_chat_resume_handle(None)
-        self.write_chat_log(f"{self._name}: {text}")
-        self.write_log(f"WARN: {text}")
-
-    async def keep_alive(self, every: float = ALIVE_SECONDS) -> None:
-        """Runs on the loop of the conversation, so a stuck loop falls silent."""
-        while True:
-            self._gateway.emit(m.Alive())
-            await asyncio.sleep(every)
 
     @property
     def first_meeting(self) -> bool:
         """The setup was done just now, and the window shows what JARVIS can do."""
         return self._new
 
-    def listen_for_call_up(self, window_pid: int) -> None:
-        """After the Stop key is taken, which keeps the first claim."""
-        self._call_up = CallUp(
-            lambda: self._gateway.emit(m.CalledUp()),
-            lambda text: self.write_log(f"SYS: {text}"),
-            window_pid,
-        )
-        self._call_up.start()
-
-    def set_call_up_key(self, keys: str) -> None:
-        if self._call_up is not None:
-            self._call_up.change(keys)
-
     def core_started(self) -> None:
-        from core import cards, situation, trust
+        from core import situation, trust
 
         trust.listen(lambda labels, _: self._gateway.emit(m.Trusted(labels=labels)))
-        cards.board().listen(lambda: self._gateway.emit(self._cards()))
         situation.watch_stage(self._show_stage)
         self._started = True
         if self._new:  # what the window was told is from before the setup
@@ -342,16 +267,6 @@ class RemoteUi(ConsoleUi):
                     message.page, message.id, message.act, message.text, message.when
                 )
 
-            case m.PressCard(id=card, button=button):
-                self._not_locked()
-                # A button may start a program, so not on this thread.
-                self._changes.submit(self._press_card, card, button)
-            case m.CloseCard(id=card):
-                from core import cards
-
-                self._not_locked()
-                cards.board().dismiss(card)
-
             case m.WorkOnCopied(act=act, text=text):
                 self._not_locked()
                 if not self._copied.work(act, text):
@@ -360,35 +275,6 @@ class RemoteUi(ConsoleUi):
             case m.GiveFiles(paths=paths, text=text):
                 self._not_locked()
                 self._take_files(paths, text)
-
-    def _press_card(self, card: str, button: int) -> None:
-        from core import cards
-
-        try:
-            if not self.auth_locked:
-                cards.board().press(card, button)
-        except Exception as exc:
-            print(f"[Cards] the button failed: {type(exc).__name__}: {exc}")
-
-    def _cards(self) -> m.CardsShown:
-        from core import cards
-        from memory.config_manager import get_ui_language
-
-        shown, count = (None, 0) if self.auth_locked else cards.board().view()
-        found = []
-        if shown:
-            id, card = shown
-            found.append(
-                m.CardInfo(
-                    id=id,
-                    title=card.title[:1000],
-                    lines=[line[:2000] for line in card.lines],
-                    buttons=[b.label[:200] for b in card.buttons[: cards.BUTTONS]],
-                    reason=card.reason[:1000],
-                    urgent=card.urgent,
-                )
-            )
-        return m.CardsShown(language=get_ui_language(), card=found, count=count)
 
     def _take_files(self, paths: list[str], text: str) -> None:
         """From now on "the file" is the first of these. The model is told where
@@ -635,7 +521,9 @@ class RemoteUi(ConsoleUi):
             pass  # JARVIS was closed meanwhile
 
     def _told(self, id: str, ok: bool, text: str) -> None:
-        look = self._looks()
+        from memory.config_manager import get_look
+
+        look = m.Look(**get_look())
         if look != self._look:
             self._look = look
             self._gateway.emit(m.LookChanged(look=look))
@@ -688,9 +576,9 @@ class RemoteUi(ConsoleUi):
     # ── state ────────────────────────────────────────────────────────────────
 
     def snapshot(self) -> m.Snapshot:
-        from memory.config_manager import get_ui_language
+        from memory.config_manager import get_look, get_ui_language
 
-        self._look = self._looks()
+        self._look = m.Look(**get_look())
         return m.Snapshot(
             name=self._name,
             language=get_ui_language(),
@@ -703,15 +591,8 @@ class RemoteUi(ConsoleUi):
             look=self._look,
         )
 
-    @staticmethod
-    def _looks() -> m.Look:
-        from memory.config_manager import get_look, get_low_resource
-
-        return m.Look(**get_look(), low=get_low_resource())
-
     def greeting(self) -> list[m.Message]:
-        cards = self._cards()
-        return [self._updates(), *([cards] if cards.count else [])]
+        return [self._updates()]
 
     @staticmethod
     def _updates(now: bool = False) -> m.UpdatesWanted:
@@ -797,16 +678,6 @@ class RemoteUi(ConsoleUi):
                 )
             )
 
-    def show_partial(
-        self, text: str, chat_id: str, turn: int, done: bool = False
-    ) -> None:
-        if done or not self.auth_locked:
-            self._gateway.emit(
-                m.Writing(
-                    chat_id=chat_id, turn=turn, text=text[:100_000], done=done
-                )
-            )
-
     def show_content(self, title: str, text: str, key: str = "") -> None:
         self._gateway.emit(
             m.Content(
@@ -875,10 +746,7 @@ class RemoteUi(ConsoleUi):
     def _quiz_done(self, report: str) -> None:
         if self.on_text_command is not None:
             threading.Thread(
-                target=self.on_text_command,
-                args=(report,),
-                kwargs={"typed": False},
-                daemon=True,
+                target=self.on_text_command, args=(report,), daemon=True
             ).start()
 
     def _on_stage(self, job: Callable[[Any], Any]) -> None:
@@ -996,7 +864,7 @@ class RemoteUi(ConsoleUi):
                 id=request_id,
                 nonce=secrets.token_hex(16),
                 title=confirm.clip(title, 160),
-                detail=confirm.clip(detail, 99_000),  # a list of files
+                detail=confirm.clip(detail),
                 danger=waiting["risk"],
                 trust=waiting.get("trust", ""),
             )

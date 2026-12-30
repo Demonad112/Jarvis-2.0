@@ -241,16 +241,6 @@ pub fn copies() -> Option<u32> {
     None
 }
 
-/// Something arrives whenever something is copied, in any program, and once at
-/// the beginning. None where the system does not tell it, and it ends when the
-/// system stops telling: then `copies` has to be looked at again and again.
-pub fn copy_news() -> Option<async_channel::Receiver<()>> {
-    #[cfg(windows)]
-    return Some(windows::copy_news());
-    #[cfg(not(windows))]
-    None
-}
-
 /// Whether what was copied is nobody's business: a password manager marked it,
 /// this program copied it, or a film, a game or a presentation fills the screen.
 pub fn copied_quietly() -> bool {
@@ -297,7 +287,7 @@ pub fn wants_stillness() -> bool {
 
 #[cfg(windows)]
 mod windows {
-    use std::ptr::{null, null_mut};
+    use std::ptr::null_mut;
     use std::sync::OnceLock;
 
     use super::{Hold, Wish};
@@ -316,8 +306,8 @@ mod windows {
         MonitorFromWindow,
     };
     use windows_sys::Win32::System::DataExchange::{
-        AddClipboardFormatListener, GetClipboardOwner, GetClipboardSequenceNumber,
-        IsClipboardFormatAvailable, RegisterClipboardFormatW, RemoveClipboardFormatListener,
+        GetClipboardOwner, GetClipboardSequenceNumber, IsClipboardFormatAvailable,
+        RegisterClipboardFormatW,
     };
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, ReleaseCapture, VK_CONTROL, VK_ESCAPE, VK_LBUTTON, VK_RBUTTON, VK_V,
@@ -327,66 +317,17 @@ mod windows {
         SHQueryUserNotificationState,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, DispatchMessageW, GWL_EXSTYLE, GWL_STYLE, GetCursorPos,
-        GetMessageW, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, HTCAPTION,
-        HWND_MESSAGE, HWND_NOTOPMOST, HWND_TOPMOST, MSG, PostMessageW, SC_MOVE,
+        GWL_EXSTYLE, GWL_STYLE, GetCursorPos, GetWindowLongPtrW, GetWindowRect,
+        GetWindowThreadProcessId, HTCAPTION, HWND_NOTOPMOST, HWND_TOPMOST, PostMessageW, SC_MOVE,
         SPI_GETCLIENTAREAANIMATION, SW_HIDE, SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
         SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-        SystemParametersInfoW, WM_CLIPBOARDUPDATE, WM_NCACTIVATE, WM_SYSCOMMAND, WS_CAPTION,
-        WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_WINDOWEDGE, WS_POPUP,
+        SystemParametersInfoW, WM_NCACTIVATE, WM_SYSCOMMAND, WS_CAPTION, WS_EX_LAYERED,
+        WS_EX_TRANSPARENT, WS_EX_WINDOWEDGE, WS_POPUP,
     };
 
     pub fn copies() -> u32 {
         // SAFETY: it takes nothing and only reads a number.
         unsafe { GetClipboardSequenceNumber() }
-    }
-
-    pub fn copy_news() -> async_channel::Receiver<()> {
-        // One is enough: it says that there is something new, not what.
-        let (tell, news) = async_channel::bounded(1);
-        std::thread::spawn(move || {
-            let class: Vec<u16> = "STATIC".encode_utf16().chain([0]).collect();
-            // SAFETY: the name ends with a zero and outlives the call. The window
-            // is never shown; it only receives messages, on this thread, which
-            // also takes it away.
-            unsafe {
-                let window = CreateWindowExW(
-                    0,
-                    class.as_ptr(),
-                    null(),
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    HWND_MESSAGE,
-                    null_mut(),
-                    null_mut(),
-                    null(),
-                );
-                if window.is_null() {
-                    return;
-                }
-                if AddClipboardFormatListener(window) != 0 {
-                    // What was copied before this was not told.
-                    let _ = tell.try_send(());
-                    let mut message = MSG::default();
-                    while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
-                        // The system posts it, so it is seen here.
-                        if message.message == WM_CLIPBOARDUPDATE {
-                            let _ = tell.try_send(());
-                            if tell.is_closed() {
-                                break;
-                            }
-                        }
-                        DispatchMessageW(&message);
-                    }
-                    RemoveClipboardFormatListener(window);
-                }
-                DestroyWindow(window);
-            }
-        });
-        news
     }
 
     pub fn copied_quietly() -> bool {
@@ -685,16 +626,5 @@ mod windows {
             SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0);
         }
         on != 0
-    }
-
-    #[cfg(test)]
-    mod tests {
-        /// Copies nothing itself: the clipboard belongs to the person.
-        #[test]
-        fn the_system_is_asked_to_tell_about_copies() {
-            let news = super::copy_news();
-            assert_eq!(news.recv_blocking(), Ok(()), "it is not listening");
-            assert!(!news.is_closed(), "it went on listening");
-        }
     }
 }

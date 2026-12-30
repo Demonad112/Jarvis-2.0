@@ -88,9 +88,6 @@ for package in ("faster_whisper", "ctranslate2", "piper"):
     binaries.extend(package_binaries)
     speech_hiddenimports.extend(package_hiddenimports)
 
-# The speech gate (core/speech_gate.py) runs faster-whisper's detector with it.
-speech_hiddenimports.append("onnxruntime")
-
 # "main" is this program itself; the core of the new window and some plugins
 # import it by that name.
 hiddenimports = ["PyQt6.QtNetwork", "main", *playwright_hiddenimports, *speech_hiddenimports]

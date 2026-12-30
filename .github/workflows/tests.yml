@@ -16,8 +16,6 @@ on:
       - main
       - v2
       - integration/mark-lix-features
-      # Collects the assistant plan (docs/plans) for one release.
-      - claude/awesome-mendel-pkt2mw
   workflow_dispatch:
 
 # New commits supersede stale test runs for the same branch.
@@ -177,7 +175,6 @@ jobs:
           tests/test_lessons.py
           tests/test_rust_client.py
           tests/test_stage.py
-          tests/test_task_set.py
           tests/test_update_service.py
 
   pyside6-compatibility:

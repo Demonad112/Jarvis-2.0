@@ -24,11 +24,6 @@ for _name in [
 ]:
     del os.environ[_name]
 os.environ["JARVIS_PROFILE_DIR"] = os.environ["JARVIS_DATA_DIR"] = _PROFILE
-# Without a screen Qt does not look for the fonts of Windows by itself, and draws
-# every letter as a box as wide as it is high.
-if os.name == "nt":
-    _fonts = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Fonts")
-    os.environ.setdefault("QT_QPA_FONTDIR", _fonts)
 
 _resolve_host = socket.getaddrinfo
 
@@ -49,29 +44,7 @@ def _local_hosts_only(host, *args, **kwargs):
 socket.getaddrinfo = _local_hosts_only
 
 
-_watched = None  # the real stderr, while the run is watched
-
-
-def _watch():
-    """End the run if nothing moves on for too long, and show where it stands.
-
-    The timer of one test (below) says it better, but it cannot run while a
-    library holds Python's lock, or between, before and after the tests. This
-    one is not written in Python and goes on until the process has ended.
-    """
-    if _watched is not None:
-        faulthandler.dump_traceback_later(_STUCK * 1.2, exit=True, file=_watched)
-
-
-def pytest_configure(config):
-    global _watched
-    if os.environ.get("GITHUB_ACTIONS") == "true":
-        _watched = os.dup(2)
-        _watch()
-
-
 def pytest_unconfigure(config):
-    _watch()
     shutil.rmtree(_PROFILE, ignore_errors=True)
 
 
@@ -108,12 +81,10 @@ def pytest_runtest_protocol(item):
     timer = threading.Timer(_STUCK, give_up)
     timer.daemon = True
     timer.start()
-    _watch()
     try:
         return (yield)
     finally:
         timer.cancel()
-        _watch()
 
 
 def pytest_terminal_summary(terminalreporter):

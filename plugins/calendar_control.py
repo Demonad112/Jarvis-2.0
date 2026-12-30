@@ -196,20 +196,6 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     return outcome.untrusted("calendar", result)
 
 
-def events(start: str, end: str) -> list[dict]:
-    """What Google has between two times, for the card of the day. It raises
-    instead of opening a sign-in page: nobody has asked for anything now."""
-    service = get_service(_NS, "calendar", "v3", _SCOPES)
-    asked = service.events().list(
-        calendarId="primary",
-        timeMin=start,
-        timeMax=end,
-        singleEvents=True,
-        orderBy="startTime",
-    )
-    return asked.execute().get("items", [])
-
-
 def _run_unwrapped(parameters: dict, player=None, session_memory=None) -> str:
     action = (parameters.get("action") or "agenda").strip().lower()
 

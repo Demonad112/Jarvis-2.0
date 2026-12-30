@@ -105,13 +105,6 @@ def _read(path: Path) -> list[dict]:
     return rows
 
 
-def said_on(day: date) -> list[str]:
-    """What the person said on this day, if conversations are kept."""
-    flush()
-    rows = _read(DIR / f"{day:%Y-%m-%d}.jsonl")
-    return [str(row["user"]) for row in rows if row.get("user")]
-
-
 def _fold(text: str) -> str:
     text = (
         str(text or "")
