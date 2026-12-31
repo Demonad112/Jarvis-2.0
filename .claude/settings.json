@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(/config/api_keys.json)",
+      "Edit(/config/api_keys.json)",
+      "Read(/config/backups/**)",
+      "Edit(/desktop/crates/protocol/src/generated.rs)",
+      "Edit(/desktop/crates/protocol/tests/examples.json)",
+      "Bash(git push upstream *)",
+      "PowerShell(git push upstream *)"
+    ]
+  }
+}
