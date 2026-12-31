@@ -2,32 +2,27 @@ package com.demonad112.jarvis
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -35,37 +30,48 @@ import androidx.lifecycle.ViewModelProvider
 import java.text.DateFormat
 import java.util.Date
 
-private val Ice = Color(0xFF94D9F5)
-private val Scheme = darkColorScheme(primary = Ice, onPrimary = Color(0xFF10232D),
-    background = Color(0xFF111518), surface = Color(0xFF1B2227),
-    surfaceVariant = Color(0xFF263039), onSurface = Color(0xFFE9EFF2))
+private enum class Screen(val title: String) {
+    HUD("JARVIS"), CHAT("Chat"), SYSTEM("System"), HISTORY("History"),
+    REMINDERS("Reminders"), SETTINGS("Settings")
+}
+
+private val Scheme = darkColorScheme(
+    primary = Ice, onPrimary = Color(0xFF0B2430),
+    secondary = Amber, onSecondary = Color(0xFF2A1A08),
+    background = Graphite, onBackground = Color(0xFFF0F6FA),
+    surface = Color(0xFF141F29), surfaceVariant = Color(0xFF1D303B),
+    onSurface = Color(0xFFF0F6FA), onSurfaceVariant = Quiet,
+    outline = Color(0xFF758C9A), outlineVariant = Rail,
+    error = Color(0xFFFFB7AD)
+)
 
 class MainActivity : ComponentActivity() {
     private val vm by lazy { ViewModelProvider(this)[JarvisModel::class.java] }
-    private var recognizer: SpeechRecognizer? = null
-    private var tts: TextToSpeech? = null
-    private var canSpeak = false
-    private var listening by mutableStateOf(false)
+    private lateinit var voice: VoiceSession
+    private var micAllowed by mutableStateOf(false)
+    private var permissionDestination: Screen? = null
     private var dictated by mutableStateOf<String?>(null)
-    private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (it) startListening() else vm.notice = "Microphone permission declined. You can still type."
+    private var foreground = false
+
+    private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micAllowed = granted
+        val destination = permissionDestination
+        permissionDestination = null
+        if (granted) destination?.let(::capture)
+        else vm.report("Microphone permission declined. You can still type in Chat.", error = true)
     }
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        vm.notice = if (it) "Notifications enabled." else "Reminders require notification permission."
+        vm.report(if (it) "Notifications enabled." else "Reminders require notification permission.", error = !it)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        tts = TextToSpeech(this) { status ->
-            val engine = tts
-            if (status == TextToSpeech.SUCCESS && engine != null) {
-                val voice = engine.voices?.firstOrNull {
-                    !it.isNetworkConnectionRequired && it.locale.language == resources.configuration.locales[0].language
-                }
-                canSpeak = voice != null && engine.setVoice(voice) == TextToSpeech.SUCCESS
-            }
-        }
+        permissionDestination = savedInstanceState?.getString("microphoneDestination")?.let(Screen::valueOf)
+        voice = VoiceSession(this) { vm.report(it, error = true) }
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         setContent {
             MaterialTheme(colorScheme = Scheme) {
                 Surface(Modifier.fillMaxSize()) { JarvisScreen() }
@@ -73,29 +79,55 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        permissionDestination?.let { outState.putString("microphoneDestination", it.name) }
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onResume() {
         super.onResume()
+        foreground = true
+        micAllowed = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PERMISSION_GRANTED
+        voice.refreshRecognition()
         vm.recoverAlarms()
     }
 
     override fun onStop() {
-        endListening()
-        tts?.stop()
+        foreground = false
+        voice.cancelCapture()
+        voice.stopPlayback()
         super.onStop()
     }
 
     override fun onDestroy() {
-        tts?.shutdown()
+        voice.close()
         super.onDestroy()
     }
 
-    private fun speak(text: String) {
-        if (!canSpeak) {
-            vm.notice = "Install an offline Android speech voice for this language to play replies."
-            return
+    private fun capture(destination: Screen) {
+        if (vm.busy || vm.testing || (destination == Screen.HUD && !vm.ready)) return
+        vm.report()
+        voice.startCapture(vm.systemSpeech) { transcript ->
+            if (destination == Screen.HUD) vm.send(transcript)
+            else dictated = transcript
         }
-        endListening()
-        tts?.speak(text.take(TextToSpeech.getMaxSpeechInputLength()), TextToSpeech.QUEUE_FLUSH, null, "reply")
+    }
+
+    private fun requestVoice(destination: Screen) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PERMISSION_GRANTED) {
+            micAllowed = true
+            capture(destination)
+        } else {
+            permissionDestination = destination
+            microphone.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun stopTurn() {
+        voice.cancelCapture()
+        voice.stopPlayback()
+        vm.stop()
+        vm.report()
     }
 
     private fun launch(intent: Intent): Boolean = try {
@@ -107,9 +139,13 @@ class MainActivity : ComponentActivity() {
         false
     }
 
+    private fun openAppSettings() {
+        launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+    }
+
     private fun enableNotifications() {
-        if (android.os.Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PERMISSION_GRANTED
         ) {
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
@@ -117,136 +153,108 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startListening() {
-        if (recognizer != null) return
-        try {
-            val local = SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
-            if (!local && (!vm.systemSpeech || !SpeechRecognizer.isRecognitionAvailable(this))) {
-                vm.notice = "Offline speech is unavailable. Type a message or enable system recognition in Settings."
-                return
-            }
-            tts?.stop()
-            val engine = if (local) SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-                else SpeechRecognizer.createSpeechRecognizer(this)
-            recognizer = engine
-            engine.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) = Unit
-                override fun onBeginningOfSpeech() = Unit
-                override fun onRmsChanged(rmsdB: Float) = Unit
-                override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() { listening = false }
-                override fun onPartialResults(partialResults: Bundle?) = Unit
-                override fun onEvent(eventType: Int, params: Bundle?) = Unit
-                override fun onError(error: Int) {
-                    if (recognizer !== engine) return
-                    vm.notice = "No transcript received. Try again or type your message."
-                    endListening()
-                }
-                override fun onResults(results: Bundle?) {
-                    if (recognizer !== engine) return
-                    dictated = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    endListening()
-                }
-            })
-            listening = true
-            engine.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
-        } catch (_: RuntimeException) {
-            endListening()
-            vm.notice = "Android speech recognition is unavailable."
-        }
-    }
-
-    private fun endListening() {
-        val engine = recognizer
-        recognizer = null
-        listening = false
-        engine?.destroy()
-    }
-
     @Composable
     private fun JarvisScreen() {
-        var screen by rememberSaveable { mutableStateOf("Chat") }
+        var screen by rememberSaveable { mutableStateOf(Screen.HUD) }
+        var setupFromHud by rememberSaveable { mutableStateOf(false) }
         var draft by rememberSaveable { mutableStateOf("") }
-        val chats by vm.chats.collectAsState(initial = emptyList())
-        val lines by vm.lines.collectAsState(initial = emptyList())
-        val status = when {
-            listening -> "Listening"
-            vm.review != null -> "Waiting for approval"
-            vm.busy -> "Thinking"
-            vm.ready -> "Ready"
-            else -> "Set up Gemini"
+        val state = when {
+            voice.capture == Capture.LISTENING -> HudState.Listening
+            voice.capture == Capture.STARTING -> HudState.MicStarting
+            voice.capture == Capture.PROCESSING -> HudState.Transcribing
+            vm.review != null -> HudState.Approval
+            vm.busy -> HudState.Thinking
+            voice.speaking -> HudState.Speaking
+            voice.playbackPending -> HudState.PlaybackStarting
+            vm.testing -> HudState.Connecting
+            vm.failed -> HudState.Error
+            !vm.ready -> HudState.Setup
+            !micAllowed || (!voice.offlineRecognition && !(vm.systemSpeech && voice.systemRecognition)) -> HudState.MicOff
+            else -> HudState.Ready
         }
-        LaunchedEffect(dictated) { dictated?.let { draft = it; dictated = null } }
-        LaunchedEffect(vm.spoken) { vm.spoken?.second?.let(::speak) }
-        Scaffold(bottomBar = {
-            NavigationBar {
-                for ((label, symbol) in listOf("Chat" to "◉", "History" to "≡", "Reminders" to "◷", "Settings" to "⚙")) {
-                    NavigationBarItem(screen == label, { endListening(); screen = label },
-                        icon = { Text(symbol) }, label = { Text(label, maxLines = 1) })
-                }
+        val active = voice.capture != Capture.OFF || vm.busy || voice.playbackPending
+
+        fun navigate(destination: Screen) {
+            voice.cancelCapture()
+            setupFromHud = false
+            screen = destination
+        }
+        fun connect() {
+            navigate(Screen.SETTINGS)
+            setupFromHud = true
+        }
+        fun back() = navigate(when (screen) {
+            Screen.HISTORY, Screen.REMINDERS -> Screen.SYSTEM
+            Screen.SETTINGS -> if (setupFromHud) Screen.HUD else Screen.SYSTEM
+            else -> Screen.HUD
+        })
+        BackHandler(enabled = screen != Screen.HUD) { back() }
+        LaunchedEffect(vm.ready, setupFromHud) {
+            if (setupFromHud && vm.ready) navigate(Screen.HUD)
+        }
+        LaunchedEffect(dictated) {
+            dictated?.let {
+                draft = listOf(draft.trimEnd(), it).filter(String::isNotEmpty).joinToString(" ").take(8000)
+                dictated = null
             }
-        }) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).imePadding().padding(horizontal = 16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Orb(status)
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text("JARVIS", style = MaterialTheme.typography.headlineSmall)
-                        Text(status, color = Ice, style = MaterialTheme.typography.labelMedium)
-                    }
-                    TextButton(onClick = { endListening(); tts?.stop(); vm.stop() }) { Text("Stop") }
-                }
-                if (vm.notice.isNotBlank()) Text(vm.notice, Modifier.padding(bottom = 8.dp),
-                    style = MaterialTheme.typography.bodySmall)
-                when (screen) {
-                    "Chat" -> {
-                        val listState = rememberLazyListState()
-                        LaunchedEffect(lines.size) { if (lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex) }
-                        if (!vm.ready) TextButton(onClick = { screen = "Settings" }) { Text("Connect your Gemini API key") }
-                        HorizontalDivider(color = Scheme.surfaceVariant)
-                        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
-                            items(lines, key = { it.id }) { line ->
-                                Card(colors = CardDefaults.cardColors(containerColor =
-                                    if (line.role == "user") Scheme.surfaceVariant else Scheme.surface)) {
-                                    Column(Modifier.fillMaxWidth().padding(13.dp)) {
-                                        Text(if (line.role == "user") "You" else "JARVIS", color = Ice)
-                                        Text(line.text)
-                                        if (line.role == "model") TextButton(onClick = { speak(line.text) }) {
-                                            Text("Read aloud")
-                                        }
-                                    }
-                                }
-                            }
+        }
+        LaunchedEffect(vm.spoken) {
+            vm.spoken?.let { (id, text) ->
+                if (foreground) voice.speak(text)
+                vm.acknowledgePlayback(id)
+            }
+        }
+
+        Box(Modifier.fillMaxSize().graphiteField(screen == Screen.HUD).windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = if (screen == Screen.HUD) 540.dp else 720.dp).fillMaxSize()
+                .padding(horizontal = 15.dp).padding(top = 8.dp)) {
+                if (screen == Screen.HUD) {
+                    HudHeader(system = { navigate(Screen.SYSTEM) }, chat = { navigate(Screen.CHAT) })
+                    HudScreen(
+                        state, vm.ready, active, vm.notice, { voice.amplitude },
+                        primary = { if (vm.ready) requestVoice(Screen.HUD) else connect() },
+                        stop = ::stopTurn,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    val title = if (screen == Screen.SETTINGS && setupFromHud) "Connect Gemini" else screen.title
+                    DetailHeader(title, back = ::back, stop = if (active) ::stopTurn else null)
+                    if (vm.notice.isNotBlank()) StatusNotice(vm.notice, vm.failed)
+                    Spacer(Modifier.height(12.dp))
+                    when (screen) {
+                        Screen.CHAT -> {
+                            val lines by vm.lines.collectAsState(initial = emptyList())
+                            ChatScreen(
+                                lines = lines, draft = draft,
+                                updateDraft = { draft = it.take(8000) }, ready = vm.ready,
+                                state = state, active = active, connect = ::connect,
+                                dictate = { requestVoice(Screen.CHAT) },
+                                send = {
+                                    voice.stopPlayback()
+                                    vm.send(draft)
+                                    draft = ""
+                                },
+                                speak = { vm.report(); voice.speak(it) }
+                            )
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(draft, { draft = it.take(8000) }, Modifier.weight(1f),
-                                label = { Text("Message") }, maxLines = 4)
-                            TextButton(enabled = !vm.busy, onClick = {
-                                if (recognizer != null) endListening() else microphone.launch(Manifest.permission.RECORD_AUDIO)
-                            }) { Text(if (listening) "Cancel mic" else "Mic") }
-                            Button(enabled = vm.ready && !vm.busy && !vm.testing && draft.isNotBlank(),
-                                onClick = { endListening(); vm.send(draft); draft = "" }) { Text("Send") }
+                        Screen.SYSTEM -> SystemScreen(
+                            rememberBatteryStatus(this@MainActivity), vm.ready, vm.model, micAllowed,
+                            voice.offlineRecognition, voice.systemRecognition && vm.systemSpeech,
+                            voice.canSpeak, vm.alarms.notifications(),
+                            openHistory = { navigate(Screen.HISTORY) },
+                            openReminders = { navigate(Screen.REMINDERS) },
+                            openSettings = { navigate(Screen.SETTINGS) }
+                        )
+                        Screen.HISTORY -> HistoryScreen { id ->
+                            stopTurn()
+                            vm.open(id)
+                            draft = ""
+                            navigate(Screen.CHAT)
                         }
+                        Screen.REMINDERS -> ReminderScreen()
+                        Screen.SETTINGS -> SettingsScreen()
+                        Screen.HUD -> Unit
                     }
-                    "History" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item { Button(onClick = { vm.open(null); draft = ""; screen = "Chat" }) { Text("New chat") } }
-                        items(chats, key = { it.id }) { chat ->
-                            var deleting by remember { mutableStateOf(false) }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(modifier = Modifier.weight(1f), onClick = {
-                                    vm.open(chat.id); draft = ""; screen = "Chat"
-                                }) { Text(chat.title) }
-                                TextButton(onClick = { deleting = true }) { Text("Delete") }
-                            }
-                            if (deleting) AlertDialog(onDismissRequest = { deleting = false },
-                                title = { Text("Delete this chat?") }, text = { Text(chat.title) },
-                                confirmButton = { TextButton(onClick = { vm.delete(chat.id); deleting = false }) { Text("Delete") } },
-                                dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } })
-                        }
-                    }
-                    "Reminders" -> ReminderScreen()
-                    "Settings" -> SettingsScreen()
                 }
             }
         }
@@ -264,10 +272,33 @@ class MainActivity : ComponentActivity() {
                 title = { Text(if (reminder != null) "Schedule reminder?" else "Open on this phone?") },
                 text = { LazyColumn { item { Text(detail) } } },
                 confirmButton = { TextButton(onClick = { vm.approve(pending, ::launch) }) { Text("Approve") } },
-                dismissButton = { TextButton(onClick = { vm.reject(pending) }) { Text("Cancel") } })
+                dismissButton = {
+                    TextButton(onClick = ::stopTurn) { Text("Stop turn") }
+                    TextButton(onClick = { vm.reject(pending) }) { Text("Decline") }
+                })
         }
     }
 
+    @Composable
+    private fun HistoryScreen(open: (String?) -> Unit) {
+        val chats by vm.chats.collectAsState(initial = emptyList())
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+            item { Button(onClick = { open(null) }) { Text("New chat") } }
+            if (chats.isEmpty()) item { Text("Your saved conversations will appear here.", color = Quiet) }
+            items(chats, key = { it.id }) { chat ->
+                var deleting by remember { mutableStateOf(false) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(modifier = Modifier.weight(1f), onClick = { open(chat.id) }) { Text(chat.title) }
+                    TextButton(onClick = { deleting = true }) { Text("Delete") }
+                }
+                HorizontalDivider()
+                if (deleting) AlertDialog(onDismissRequest = { deleting = false },
+                    title = { Text("Delete this chat?") }, text = { Text(chat.title) },
+                    confirmButton = { TextButton(onClick = { vm.delete(chat.id); deleting = false }) { Text("Delete") } },
+                    dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } })
+            }
+        }
+    }
     @Composable
     private fun SettingsScreen() {
         var apiKey by remember { mutableStateOf("") }
@@ -314,7 +345,10 @@ class MainActivity : ComponentActivity() {
                 Text("System speech recognition may send audio to your recognition provider.",
                     style = MaterialTheme.typography.bodySmall)
             }
-            item { TextButton(onClick = ::enableNotifications) { Text("Notification access") } }
+            item {
+                TextButton(onClick = ::openAppSettings) { Text("Android app permissions") }
+                TextButton(onClick = ::enableNotifications) { Text("Notification access") }
+            }
         }
     }
 
@@ -368,23 +402,6 @@ private fun Preference(label: String, checked: Boolean, onChange: (Boolean) -> U
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         Switch(checked, onChange)
-    }
-}
-
-@Composable
-private fun Orb(state: String) {
-    val color = when (state) {
-        "Thinking", "Listening" -> Ice
-        "Waiting for approval" -> Color(0xFFF8C685)
-        else -> Ice.copy(alpha = 0.65f)
-    }
-    Canvas(Modifier.size(48.dp)) {
-        val radius = size.minDimension * 0.36f
-        drawCircle(color, radius, style = Stroke(1.4.dp.toPx()))
-        drawOval(color, Offset(center.x - radius * .45f, center.y - radius),
-            Size(radius * .9f, radius * 2), style = Stroke(1.dp.toPx()))
-        drawLine(color, Offset(center.x - radius, center.y), Offset(center.x + radius, center.y),
-            strokeWidth = 1.dp.toPx())
     }
 }
 

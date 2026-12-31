@@ -7,7 +7,7 @@ adb shell input keyevent 82
 adb shell am start -W -n "$app_id/.MainActivity"
 for attempt in {1..10}; do
     if adb shell uiautomator dump /sdcard/jarvis-smoke.xml >/dev/null &&
-        adb shell cat /sdcard/jarvis-smoke.xml | grep -F 'Connect your Gemini API key' >/dev/null; then
+        adb shell cat /sdcard/jarvis-smoke.xml | grep -F 'Connect Gemini' >/dev/null; then
         adb shell rm /sdcard/jarvis-smoke.xml
         exit 0
     fi
