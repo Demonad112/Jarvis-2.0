@@ -83,7 +83,7 @@ PLUGIN = {
         + "action='battery': the charge of the laptop, whether it is plugged in and the time "
         "left, as a panel. action='battery_status': the same in words, and nothing opens; for "
         "a plain question such as how much charge is left. "
-        "action='close': close the panel. "
+        "action='usage': live token usage, estimated spend, average reply latency (TTFA), active model/schema size, and top tools. action='close': close the panel. "
         "Prefer this over system_status for any question about the computer's performance, "
         "load, memory, disk or temperature — it answers the same question AND shows the panel. "
         + (
@@ -99,7 +99,7 @@ PLUGIN = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "'system', 'weather', 'battery', 'battery_status' or 'close'",
+                "description": "'system', 'weather', 'battery', 'battery_status', 'usage' or 'close'",
             },
             "city": {
                 "type": "STRING",
@@ -296,6 +296,34 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     when = str(parameters.get("when") or "").strip()
     if not action:
         action = "weather" if city else "system"
+    if action in ("usage", "telemetry"):
+        try:
+            from core import panels, telemetry
+
+            shown = panels.show_usage(player) if panels.can_show(player) else False
+            stats = telemetry.summarize(days=7)
+            spend_str = (
+                f"${stats['period_spend_usd']:.4f}"
+                if stats["period_spend_usd"] is not None
+                else "unknown"
+            )
+            ttfa_str = (
+                f"{stats['avg_ttfa_ms']} ms"
+                if stats["avg_ttfa_ms"] is not None
+                else "n/a"
+            )
+            prefix = (
+                "A live usage and telemetry panel is now on the screen. "
+                if shown
+                else ""
+            )
+            return (
+                f"{prefix}Today: {stats['today_tokens']:,} tokens; "
+                f"7-day estimated spend: {spend_str}; average TTFA: {ttfa_str}; "
+                f"active model: {stats['active_model'] or 'unknown'}."
+            )
+        except Exception as e:
+            return f"status=failed reason=usage telemetry: {type(e).__name__}: {e}"
     if action in ("battery", "battery_status"):
         try:
             from plugins import _battery

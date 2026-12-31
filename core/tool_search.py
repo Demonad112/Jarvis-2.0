@@ -146,7 +146,12 @@ class ToolSearch:
     """The tools of one session. ``offered`` are the declarations that it would
     have been given in full."""
 
-    def __init__(self, offered: Iterable[Mapping]) -> None:
+    def __init__(
+        self,
+        offered: Iterable[Mapping],
+        *,
+        active_extra_tools: Iterable[str] = (),
+    ) -> None:
         self._all = {str(tool["name"]): dict(tool) for tool in offered}
         # A tool that lets the model talk on while it works has to be declared:
         # the Live API knows that only of declared ones.
@@ -158,6 +163,9 @@ class ToolSearch:
         self.declared = [
             tool for name, tool in self._all.items() if name not in self._others
         ] + DECLARATIONS
+        self.active_extra_tools: set[str] = {
+            name for name in (active_extra_tools or ()) if name in self._others
+        }
         # Everything can be found, also what is declared: a small model may get
         # even less than `declared` (providers/schema.py, budget).
         self._weights = {name: self._weigh(tool) for name, tool in self._all.items()}
@@ -216,8 +224,41 @@ class ToolSearch:
                 size += len(text)
             elif len(named) < 5:
                 named.append(name)
+        for item in full:
+            try:
+                found_name = json.loads(item).get("name")
+                if found_name in self._others:
+                    self.active_extra_tools.add(found_name)
+            except ValueError:
+                pass
         answer = f"Call the one that fits with {USE}:\n" + "\n".join(full)
         return answer + (f"\nAlso: {', '.join(named)}" if named else "")
+
+    def activate(self, names: Iterable[str]) -> set[str]:
+        """Mark discovered non-core tools active for this chat/reconnect."""
+        for name in names:
+            if name in self._others:
+                self.active_extra_tools.add(name)
+        return set(self.active_extra_tools)
+
+    def declared_for_session(self) -> list[dict]:
+        """Core declarations + find/use + any tools activated in this chat."""
+        if not self.active_extra_tools:
+            return list(self.declared)
+        extras = [
+            self._others[name]
+            for name in self._others
+            if name in self.active_extra_tools
+        ]
+        return [
+            tool for name, tool in self._all.items() if name not in self._others
+        ] + extras + DECLARATIONS
+
+    def schema_token_estimate(self) -> int:
+        """Estimated token count of the active session's tool declarations."""
+        from providers.schema import estimate_tokens
+
+        return estimate_tokens(self.declared_for_session())
 
     def _ranked(self, query: str) -> list[tuple[float, str]]:
         asked = set(_words(query))

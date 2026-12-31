@@ -2275,3 +2275,34 @@ def save_tasks_max_parallel(value: int) -> int:
         )
     _patch_config(tasks_max_parallel=value)
     return value
+
+
+def get_fast_live_model_enabled() -> bool:
+    """Opt-in preference for the experimental gemini-live-1 model."""
+    return load_api_keys().get("fast_live_model_enabled", False) is True
+
+
+def save_fast_live_model_enabled(enabled: bool) -> None:
+    _patch_config(fast_live_model_enabled=bool(enabled))
+
+
+def get_telemetry_enabled() -> bool:
+    """Whether privacy-safe local token/cost/latency logging (logs/usage.jsonl) is active."""
+    return bool(load_api_keys().get("telemetry_enabled", True))
+
+
+def save_telemetry_enabled(enabled: bool) -> None:
+    _patch_config(telemetry_enabled=bool(enabled))
+
+
+get_dynamic_tool_loading_enabled = get_tool_search_enabled
+save_dynamic_tool_loading_enabled = save_tool_search_enabled
+
+
+def get_semantic_memory_enabled() -> bool:
+    """Whether hybrid BM25 + local ONNX semantic recall is active."""
+    return bool(load_api_keys().get("semantic_memory_enabled", True))
+
+
+def save_semantic_memory_enabled(enabled: bool) -> None:
+    _patch_config(semantic_memory_enabled=bool(enabled))

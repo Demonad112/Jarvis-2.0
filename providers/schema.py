@@ -411,6 +411,34 @@ def payload_size(decls: Iterable[Any]) -> int:
     return total
 
 
+
+
+def filter_core_tools(
+    decls: Sequence[Any],
+    core_names: Sequence[str] = CORE_TOOLS,
+    extra_names: Iterable[str] = (),
+) -> list[Any]:
+    """Keep only tier='core' tools, NON_BLOCKING Live tools, and explicitly
+    activated extra_names, preserving original declaration order."""
+    extras = set(extra_names or ())
+    kept: list[Any] = []
+    for d in decls:
+        name = (
+            d.get("name", "") if isinstance(d, dict) else (getattr(d, "name", "") or "")
+        )
+        behavior = (
+            d.get("behavior") if isinstance(d, dict) else getattr(d, "behavior", None)
+        )
+        if _tier_of(d, core_names) == 0 or behavior == "NON_BLOCKING" or name in extras:
+            kept.append(d)
+    return kept
+
+
+def estimate_tokens(decls: Iterable[Any]) -> int:
+    """Approximate token footprint (~4 chars/token) of a declaration list."""
+    return payload_size(decls) // 4
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 #  Run this file to check the translation against the app's real declarations.
 #      python -m providers.schema

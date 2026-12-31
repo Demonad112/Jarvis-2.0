@@ -1993,9 +1993,26 @@ class JarvisLive:
         _abilities = _describe_tools(_all_decls)
         self._tool_search = None
         if _all_decls and get_tool_search_enabled():
-            self._tool_search = tool_search.ToolSearch(_all_decls)
-            _all_decls = self._tool_search.declared
+            _active = getattr(self, "_active_extra_tools", None)
+            if _active is None:
+                _active = set()
+                self._active_extra_tools = _active
+            self._tool_search = tool_search.ToolSearch(
+                _all_decls, active_extra_tools=_active
+            )
+            _all_decls = self._tool_search.declared_for_session()
             _abilities = self._tool_search.prompt(_apps, self._connected_app_tool_map)
+        try:
+            from core import telemetry as _telemetry
+            from providers.schema import estimate_tokens as _estimate_tokens
+
+            _telemetry.set_active_session_info(
+                model=LIVE_MODEL,
+                provider="gemini",
+                schema_tokens=_estimate_tokens(_all_decls),
+            )
+        except Exception:
+            pass
         sys_prompt = _render_prompt(
             sys_prompt,
             {
@@ -3122,6 +3139,11 @@ class JarvisLive:
         out_buf, in_buf = [], []
         turn_audio_bytes = 0
         turn_tool_names = []
+        turn_t0 = None
+        turn_ttfa_ms = None
+        turn_in_tok = 0
+        turn_out_tok = 0
+        turn_cached_tok = 0
 
         try:
             while True:
@@ -3131,9 +3153,18 @@ class JarvisLive:
                     # the branches below — a tool call, a transcript or a bare
                     # keepalive all count.
                     self._live.server_spoke()
-                    day_meter.usage(
-                        LIVE_MODEL, getattr(response, "usage_metadata", None)
-                    )
+                    _um = getattr(response, "usage_metadata", None)
+                    day_meter.usage(LIVE_MODEL, _um)
+                    if _um is not None:
+                        try:
+                            from core import telemetry as _telemetry
+
+                            _ti, _to, _tc = _telemetry.extract_usage_tokens(_um)
+                            turn_in_tok = max(turn_in_tok, _ti)
+                            turn_out_tok = max(turn_out_tok, _to)
+                            turn_cached_tok = max(turn_cached_tok, _tc)
+                        except Exception:
+                            pass
                     if response.tool_call or response.data:
                         self._answering = True
                     ended = getattr(response, "server_content", None)
@@ -3179,6 +3210,8 @@ class JarvisLive:
                             turn_audio_bytes += len(response.data)
                         else:
                             day_meter.first_sound()
+                            if turn_t0 is not None and turn_ttfa_ms is None:
+                                turn_ttfa_ms = (time.monotonic() - turn_t0) * 1000.0
                             turn_audio_bytes += len(response.data)
                             if turn_audio_bytes == len(response.data):
                                 print(
@@ -3202,6 +3235,8 @@ class JarvisLive:
                         if sc.output_transcription and sc.output_transcription.text:
                             txt = _clean_transcript(sc.output_transcription.text)
                             day_meter.first_word()
+                            if turn_t0 is not None and turn_ttfa_ms is None:
+                                turn_ttfa_ms = (time.monotonic() - turn_t0) * 1000.0
                             # A turn that involves a tool call passes through
                             # several turn_completes, and the API re-sends the
                             # tail of the transcript across them. Comparing only
@@ -3234,6 +3269,8 @@ class JarvisLive:
                                         trust.note_outside()
                                 in_buf.append(txt)
                                 day_meter.asked()
+                                if turn_t0 is None:
+                                    turn_t0 = time.monotonic()
                                 self._heard = " ".join(in_buf)
                                 self._tool_runner.heard()
                                 if not self._stopped and stop.asked_for(
@@ -3257,6 +3294,30 @@ class JarvisLive:
                                 spoke=bool(turn_audio_bytes),
                                 more=bool(self._tool_runner.unanswered()),
                             )
+                            try:
+                                from core import telemetry as _telemetry
+
+                                _total_ms = (
+                                    (time.monotonic() - turn_t0) * 1000.0
+                                    if turn_t0 is not None
+                                    else None
+                                )
+                                _telemetry.record_turn(
+                                    source="live",
+                                    provider="gemini",
+                                    model=LIVE_MODEL,
+                                    input_tokens=turn_in_tok,
+                                    output_tokens=turn_out_tok,
+                                    cached_tokens=turn_cached_tok,
+                                    ttfa_ms=turn_ttfa_ms,
+                                    total_ms=_total_ms,
+                                    tool_calls=list(turn_tool_names),
+                                )
+                            except Exception:
+                                pass
+                            turn_t0 = None
+                            turn_ttfa_ms = None
+                            turn_in_tok = turn_out_tok = turn_cached_tok = 0
                             if self._turn_done_event:
                                 self._turn_done_event.set()
                             self._way.turn_over(

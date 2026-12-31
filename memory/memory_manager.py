@@ -1,4 +1,5 @@
 import json
+import math
 import re
 from datetime import datetime
 from threading import RLock
@@ -121,10 +122,46 @@ def save_memory(memory: dict) -> None:
     memory = _trim_to_limit(memory)
     with _lock, file_lock(MEMORY_PATH):
         _write_memory_unlocked(memory)
+    _schedule_semantic_sync(memory)
 
 
 def _write_memory_unlocked(memory: dict) -> None:
     atomic_write_text(MEMORY_PATH, json.dumps(memory, indent=2, ensure_ascii=False))
+
+
+def _entry_texts(memory: dict) -> dict[str, str]:
+    """Return {entry_id: searchable_text} for every stored fact (excluding sessions)."""
+    texts: dict[str, str] = {}
+    for cat, items in memory.items():
+        if not isinstance(items, dict):
+            continue
+        for key, entry in items.items():
+            val = _entry_value(entry)
+            if not val:
+                continue
+            texts[f"{cat}/{key}"] = f"{cat} {_pretty(key)}: {val}"
+    return texts
+
+
+def _semantic_enabled() -> bool:
+    try:
+        from memory import config_manager
+
+        return bool(config_manager.get_semantic_memory_enabled())
+    except Exception:
+        return True
+
+
+def _schedule_semantic_sync(memory: dict) -> None:
+    """Trigger non-blocking incremental vector sync when enabled and available."""
+    if not _semantic_enabled():
+        return
+    try:
+        from memory import semantic_index
+
+        semantic_index.sync_async(_entry_texts(memory))
+    except Exception:
+        pass
 
 
 def _truncate_value(val: str) -> str:
@@ -168,6 +205,8 @@ def update_memory(memory_update: dict) -> dict:
             memory = _trim_to_limit(memory)
             _write_memory_unlocked(memory)
         print(f"[Memory] 💾 Saved: {list(memory_update.keys())}")
+    if changed:
+        _schedule_semantic_sync(memory)
     return memory
 
 
@@ -372,15 +411,91 @@ def _score(query_words: list[str], cat: str, key: str, value: str) -> int:
     return score
 
 
+def _tokenize(text: str) -> list[str]:
+    return [w for w in re.split(r"[^\w]+", (text or "").lower()) if len(w) > 1]
+
+
+def _bm25_scores(
+    query_words: list[str],
+    docs: dict[str, list[str]],
+    *,
+    k1: float = 1.5,
+    b: float = 0.75,
+) -> dict[str, float]:
+    """Lightweight Okapi BM25 over stored memory entries (pure Python, <1ms)."""
+    if not query_words or not docs:
+        return {}
+    n_docs = len(docs)
+    avgdl = sum(len(toks) for toks in docs.values()) / max(1, n_docs)
+    q_terms = list(dict.fromkeys(query_words))
+
+    df: dict[str, int] = {}
+    for term in q_terms:
+        df[term] = sum(1 for toks in docs.values() if term in toks)
+
+    scores: dict[str, float] = {}
+    for eid, toks in docs.items():
+        dl = len(toks)
+        if dl == 0:
+            continue
+        tf_map: dict[str, int] = {}
+        for tok in toks:
+            tf_map[tok] = tf_map.get(tok, 0) + 1
+        total = 0.0
+        for term in q_terms:
+            tf = tf_map.get(term, 0)
+            if tf == 0:
+                continue
+            idf = math.log(1.0 + (n_docs - df[term] + 0.5) / (df[term] + 0.5))
+            denom = tf + k1 * (1.0 - b + b * (dl / max(avgdl, 1e-9)))
+            total += idf * (tf * (k1 + 1.0)) / max(denom, 1e-9)
+        if total > 0.0:
+            scores[eid] = total
+    return scores
+
+
+def _reciprocal_rank_fusion(
+    lexical_ids: list[str],
+    semantic_ids: list[str],
+    *,
+    k: int = 60,
+) -> dict[str, float]:
+    """Fuse two ranked ID lists via Reciprocal Rank Fusion (RRF)."""
+    fused: dict[str, float] = {}
+    for rank, eid in enumerate(lexical_ids, start=1):
+        fused[eid] = fused.get(eid, 0.0) + 1.0 / (k + rank)
+    for rank, eid in enumerate(semantic_ids, start=1):
+        fused[eid] = fused.get(eid, 0.0) + 1.0 / (k + rank)
+    return fused
+
+
+def _recency_bonus(updated: str) -> float:
+    if not updated:
+        return 0.0
+    try:
+        age = (datetime.now() - datetime.strptime(updated, "%Y-%m-%d")).days
+        return max(0.0, 2.0 - (age / 365.0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def search_memory(query: str, limit: int = 8) -> str:
     """Find stored facts matching `query`. Backs the recall_memory tool.
 
-    An empty query is treated as "show me everything you know", capped - the
-    model asks that when the user says "what do you remember about me?"."""
-    memory = load_memory()
-    words = [w for w in re.split(r"[^\w]+", (query or "").lower()) if len(w) > 1]
+    Combines BM25 + lexical key/value matching with optional local ONNX
+    semantic recall via Reciprocal Rank Fusion (RRF). Falls back cleanly to
+    BM25/lexical search whenever ONNX weights are absent or disabled.
 
-    rows: list[tuple[float, str, str, str, str]] = []
+    An empty query is treated as "show me everything you know", capped - the
+    model asks that when the user says "what do you remember about me?".
+    """
+    memory = load_memory()
+    words = _tokenize(query or "")
+
+    entries_by_id: dict[str, tuple[str, str, str, str]] = {}
+    entry_texts: dict[str, str] = {}
+    doc_tokens: dict[str, list[str]] = {}
+
     for cat, items in memory.items():
         if not isinstance(items, dict):
             continue  # skip 'sessions', which is a list
@@ -388,37 +503,86 @@ def search_memory(query: str, limit: int = 8) -> str:
             val = _entry_value(entry)
             if not val:
                 continue
-            s = float(_score(words, cat, key, val) if words else 1)
-            if s > 0:
-                updated = entry.get("updated", "") if isinstance(entry, dict) else ""
-                if updated:
-                    try:
-                        age = (
-                            datetime.now() - datetime.strptime(updated, "%Y-%m-%d")
-                        ).days
-                        s += max(0.0, 2.0 - (age / 365.0))
-                    except (TypeError, ValueError):
-                        pass
-                rows.append((s, cat, key, val, updated))
+            updated = entry.get("updated", "") if isinstance(entry, dict) else ""
+            eid = f"{cat}/{key}"
+            entries_by_id[eid] = (cat, key, val, updated)
+            full_text = f"{cat} {_pretty(key)}: {val}"
+            entry_texts[eid] = full_text
+            doc_tokens[eid] = _tokenize(full_text)
 
-    if not rows:
+    if not entries_by_id:
         return (
             f"Nothing stored about '{query}'."
             if query
             else "I have not stored anything about this person yet."
         )
 
-    rows.sort(key=lambda r: (r[0], r[4]), reverse=True)
+    # Empty query: return everything sorted by recency
+    if not words:
+        rows = [
+            (1.0 + _recency_bonus(updated), cat, key, val, updated)
+            for cat, key, val, updated in entries_by_id.values()
+        ]
+        rows.sort(key=lambda r: (r[0], r[4]), reverse=True)
+        lines = [
+            f"{cat}/{_pretty(key)}: {val}"
+            for _s, cat, key, val, _updated in rows[: max(1, limit)]
+        ]
+        more = (
+            f"\n(+{len(rows) - len(lines)} more — search with a narrower keyword)"
+            if len(rows) > len(lines)
+            else ""
+        )
+        return "Everything currently stored:\n" + "\n".join(lines) + more
+
+    # 1. BM25 + lexical scoring
+    bm25_map = _bm25_scores(words, doc_tokens)
+    lexical_rows: list[tuple[float, str, str]] = []  # (score, updated, eid)
+    for eid, (cat, key, val, updated) in entries_by_id.items():
+        lex = float(_score(words, cat, key, val)) + bm25_map.get(eid, 0.0)
+        if lex > 0.0:
+            lexical_rows.append((lex + _recency_bonus(updated), updated, eid))
+    lexical_rows.sort(key=lambda r: (r[0], r[1]), reverse=True)
+    lexical_ids = [eid for _s, _u, eid in lexical_rows]
+
+    # 2. Optional local ONNX semantic search
+    semantic_ids: list[str] = []
+    if _semantic_enabled():
+        try:
+            from memory import semantic_index
+
+            sem_hits = semantic_index.search(
+                query, entry_texts, top_k=max(20, max(1, limit) * 3)
+            )
+            semantic_ids = [eid for eid, _score in sem_hits if eid in entries_by_id]
+        except Exception:
+            semantic_ids = []
+
+    # 3. Rank fusion (RRF when semantic hits exist; pure BM25/lexical otherwise)
+    if semantic_ids:
+        rrf = _reciprocal_rank_fusion(lexical_ids, semantic_ids, k=60)
+        ranked_ids = sorted(
+            rrf.keys(),
+            key=lambda eid: (
+                rrf[eid] + _recency_bonus(entries_by_id[eid][3]) * 1e-4,
+                entries_by_id[eid][3],
+            ),
+            reverse=True,
+        )
+    else:
+        ranked_ids = lexical_ids
+
+    if not ranked_ids:
+        return f"Nothing stored about '{query}'."
+
     lines = [
-        f"{cat}/{_pretty(key)}: {val}"
-        for _s, cat, key, val, _updated in rows[: max(1, limit)]
+        f"{entries_by_id[eid][0]}/{_pretty(entries_by_id[eid][1])}: {entries_by_id[eid][2]}"
+        for eid in ranked_ids[: max(1, limit)]
     ]
-    head = (
-        f"Stored facts matching '{query}':" if query else "Everything currently stored:"
-    )
+    head = f"Stored facts matching '{query}':"
     more = (
-        f"\n(+{len(rows) - len(lines)} more — search with a narrower keyword)"
-        if len(rows) > len(lines)
+        f"\n(+{len(ranked_ids) - len(lines)} more — search with a narrower keyword)"
+        if len(ranked_ids) > len(lines)
         else ""
     )
     return head + "\n" + "\n".join(lines) + more
@@ -466,6 +630,7 @@ def forget(key: str, category: str = "notes") -> str:
             del cat[key]
             memory[category] = cat
             _write_memory_unlocked(memory)
+            _schedule_semantic_sync(memory)
             return f"Forgotten: {category}/{key}"
         return f"Not found: {category}/{key}"
 
@@ -495,6 +660,8 @@ def purge_expired() -> int:
                     removed += 1
         if removed:
             _write_memory_unlocked(memory)
+    if removed:
+        _schedule_semantic_sync(memory)
     return removed
 
 

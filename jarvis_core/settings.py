@@ -408,6 +408,24 @@ class Settings:
                     c.save_day_meter_enabled,
                     "Reply times, tools, tokens and cost. Numbers only, kept on this computer.",
                 ),
+                _toggle(
+                    "telemetry",
+                    "Track token usage & latency",
+                    c.get_telemetry_enabled(),
+                    c.save_telemetry_enabled,
+                    "Log per-turn token counts, estimated cost, and reply latency locally in logs/usage.jsonl. Never records prompts, transcripts, or secrets.",
+                ),
+                Setting(
+                    "clear_usage_log",
+                    "action",
+                    _t("Clear usage log"),
+                    _t("Delete local token usage and latency records."),
+                    confirm=_t("Clear the local token usage log?"),
+                    write=lambda _: (
+                        __import__("core.telemetry", fromlist=["clear_log"]).clear_log(),
+                        _t("Deleted."),
+                    )[1],
+                ),
                 _number(
                     "month_limit",
                     "Monthly limit in US dollars",
@@ -432,6 +450,13 @@ class Settings:
                     c.get_paid_key(),
                     c.save_paid_key,
                     "Helper requests then use the text models before the voice model.",
+                ),
+                _toggle(
+                    "fast_live_model",
+                    "Use Gemini Live 1 (experimental)",
+                    c.get_fast_live_model_enabled(),
+                    c.save_fast_live_model_enabled,
+                    "Prefer gemini-live-1 for lower latency, falling back automatically if unavailable. Applies after a restart.",
                 ),
             ),
         )
@@ -1308,6 +1333,13 @@ class Settings:
                         "Store new conversations locally",
                         recall["enabled"],
                         keep,
+                    ),
+                    _toggle(
+                        "semantic_memory",
+                        "Semantic memory recall",
+                        c.get_semantic_memory_enabled(),
+                        c.save_semantic_memory_enabled,
+                        "Combine keyword search with a local ONNX vector cache for conceptual memory recall. Falls back to keyword search when no model is installed.",
                     ),
                     _number(
                         "keep_days",

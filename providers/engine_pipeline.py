@@ -683,8 +683,32 @@ class PipelineEngine:
             if text:
                 self._history.append({"role": "assistant", "content": text, **thoughts})
 
-            self._log(f"SYS: replied in {time.monotonic() - t0:.1f}s")
+            total_s = time.monotonic() - t0
+            self._log(f"SYS: replied in {total_s:.1f}s")
             self._print_timing()
+            try:
+                from core import telemetry
+
+                prov_name = str(getattr(self._llm, "provider_id", "") or getattr(self._llm, "name", "") or type(self._llm).__name__).lower()
+                mdl_name = str(getattr(self._llm, "model", "") or getattr(self._llm, "model_name", "") or "unknown")
+                usage_meta = getattr(self._llm, "last_usage", None)
+                in_t, out_t, cached_t = telemetry.extract_usage_tokens(usage_meta)
+                ttfa_s = self._timing.get("tts_first")
+                if ttfa_s is None:
+                    ttfa_s = first_word
+                telemetry.record_turn(
+                    source="pipeline",
+                    provider=prov_name,
+                    model=mdl_name,
+                    input_tokens=in_t,
+                    output_tokens=out_t,
+                    cached_tokens=cached_t,
+                    ttfa_ms=(ttfa_s * 1000.0) if ttfa_s is not None else None,
+                    total_ms=total_s * 1000.0,
+                    tool_calls=list(self._done_calls_names) if hasattr(self, "_done_calls_names") else [],
+                )
+            except Exception:
+                pass
             await self._emit(Msg.turn_end())
             if self._followup:
                 # Something was injected while this answer was being produced.

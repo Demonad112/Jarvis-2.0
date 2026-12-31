@@ -353,14 +353,32 @@ def is_key_error(err: str) -> bool:
     return any(marker in low for marker in markers) or "401" in low
 
 
+def _fast_live_model_enabled() -> bool:
+    try:
+        from memory.config_manager import get_fast_live_model_enabled
+
+        return bool(get_fast_live_model_enabled())
+    except Exception:
+        return False
+
+
+def _live_models_ordered() -> tuple[str, ...]:
+    """Prefer gemini-live-1 only when opted in; otherwise start on the default
+    Live model and keep automatic fallback across the remaining rungs."""
+    fast = tuple(m for m in LIVE_MODELS if m.endswith("gemini-live-1"))
+    standard = tuple(m for m in LIVE_MODELS if not m.endswith("gemini-live-1"))
+    return (fast + standard) if _fast_live_model_enabled() else (standard + fast)
+
+
 def live_model() -> str:
     """The Live model to open the conversation with: the first rung that is not
     resting. If every one is resting the ladder is used from the top anyway —
     refusing to connect at all is never the better answer."""
-    for m in LIVE_MODELS:
+    ordered = _live_models_ordered()
+    for m in ordered:
         if not _cooling(m):
             return m
-    return LIVE_MODELS[0]
+    return ordered[0]
 
 
 def takes_proactive_audio(model: str) -> bool:
@@ -782,6 +800,28 @@ def _provider_call(model: str, contents, config, timeout_ms: int):
     return _Reply(text_out)
 
 
+
+
+def _record_side_telemetry(provider: str, model: str, usage_meta, t0: float) -> None:
+    try:
+        from core import telemetry
+
+        in_t, out_t, cached_t = telemetry.extract_usage_tokens(usage_meta)
+        elapsed_ms = (time.monotonic() - t0) * 1000.0
+        telemetry.record_turn(
+            source="side_call",
+            provider=provider,
+            model=model,
+            input_tokens=in_t,
+            output_tokens=out_t,
+            cached_tokens=cached_t,
+            ttfa_ms=elapsed_ms,
+            total_ms=elapsed_ms,
+        )
+    except Exception:
+        pass
+
+
 def call(
     contents,
     tier: str = FAST,
@@ -841,23 +881,28 @@ def call(
     cl = None
     tried = [m for m in ladder if not _cooling(m)] or list(ladder)
     for model in tried:
+        t0 = time.monotonic()
         try:
             if model == LIVE:
                 reply = _live_call(contents, config, timeout_ms, resolved_key)
                 if reply is not None:
+                    _record_side_telemetry("gemini", _live_model(), None, t0)
                     return reply
                 raise RuntimeError("the Live turn came back empty")
             if model.startswith(PROVIDER_PREFIX):
-                return _provider_call(model, contents, config, timeout_ms)
+                reply = _provider_call(model, contents, config, timeout_ms)
+                pid = model[len(PROVIDER_PREFIX) :]
+                _record_side_telemetry(pid, model, None, t0)
+                return reply
             if cl is None:
                 cl = client(timeout_ms=timeout_ms, key=resolved_key)
             kwargs = {"model": model, "contents": contents}
             if config is not None:
                 kwargs["config"] = config
             reply = cl.models.generate_content(**kwargs)
-            day_meter.usage(
-                model, getattr(reply, "usage_metadata", None), expected=True
-            )
+            usage_meta = getattr(reply, "usage_metadata", None)
+            day_meter.usage(model, usage_meta, expected=True)
+            _record_side_telemetry("gemini", model, usage_meta, t0)
             return reply
         except Exception as e:
             from core.security_logging import redact_sensitive_text

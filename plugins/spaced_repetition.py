@@ -208,8 +208,6 @@ def _generate_cards(topic: str, count: int, language: str) -> list:
     if not api_key:
         raise RuntimeError("no API key configured")
 
-    from google import genai
-
     fmt = f" Format/language: {language}." if language else ""
     prompt = (
         f"Create exactly {count} spaced-repetition flashcards about: {topic}.{fmt}\n"
@@ -217,7 +215,6 @@ def _generate_cards(topic: str, count: int, language: str) -> list:
         '{"front": "...", "back": "..."} where front is a short prompt/question '
         "and back is the concise answer. Keep both sides short."
     )
-    from core import gemini
 
     resp = gemini.call(prompt, tier=_TIER, timeout_ms=30_000, key=api_key)
     if resp is None:
