@@ -332,11 +332,16 @@ def request(
     timer.start()
 
     _log(f"SYS: Awaiting confirmation — {title}")
-    return (
+    return PendingText(
         f"[CONFIRMATION_PENDING] I have put a confirmation on screen for: {title}. "
         f"Say ONE short sentence in the user's own language telling them you need "
         f"them to confirm it on the HUD before you do it. Do not claim it is done."
     )
+
+
+class PendingText(str):
+    """The words for a question that really is on screen. Text from outside can
+    begin the same way, but cannot be of this type."""
 
 
 def _take(request_id: str) -> Optional[_Pending]:
