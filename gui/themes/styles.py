@@ -4,7 +4,7 @@ from PyQt6.QtGui import QColor
 
 from core.runtime_paths import PATHS
 from gui.themes.tokens import C, Radius
-from gui.themes.typography import TypeScale
+from gui.themes.typography import FONT_UI, TypeScale
 
 BASE_DIR = PATHS.resource_root
 
@@ -55,12 +55,16 @@ def menu_qss() -> str:
     """
     return (
         f"QMenu {{ background-color:{C.PANEL}; color:{C.TEXT}; "
-        f"border:1px solid {C.BORDER_B}; padding:7px; }}"
+        f"border:1px solid {C.BORDER_B}; padding:7px; "
+        f"font-family:'{FONT_UI}'; font-size:{TypeScale.SECTION}px; }}"
         f"QMenu::item {{ color:{C.TEXT}; background-color:transparent; "
-        f"padding:7px 18px; border-radius:{Radius.SM}px; }}"
+        f"padding:7px 18px 7px 10px; border-radius:{Radius.SM}px; }}"
         f"QMenu::item:disabled {{ color:{C.TEXT_MED}; "
         f"background-color:{C.PANEL}; }}"
-        f"QMenu::item:selected {{ color:{C.ACCENT_TEXT}; background-color:{C.PRI_GHO}; }}"
+        f"QMenu::item:selected, QMenu::item:checked {{ color:{C.ACCENT_TEXT}; "
+        f"background-color:{C.PRI_GHO}; }}"
+        # The filled row is the mark; the box of its own would only add noise.
+        f"QMenu::indicator {{ width:0; height:0; }}"
         f"QMenu::separator {{ height:1px; background-color:{C.BORDER}; "
         f"margin:5px 7px; }}"
     )

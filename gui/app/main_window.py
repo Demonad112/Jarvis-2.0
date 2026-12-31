@@ -289,6 +289,19 @@ from gui.themes.styles import (
 from core.version import APP_RELEASE_VERSION
 from gui.components.ground import paint_ground, place_in_window
 from gui.components.inputs import ChatInput
+from gui.components.controls import (
+    card_qss,
+    controls_qss,
+    dialog_qss,
+    float_qss,
+    heading,
+    kind,
+    note_qss,
+    overline,
+    part_qss,
+    solid,
+    words,
+)
 from gui.components.panel import (
     FOOTER_HEIGHT,
     FRAME_GAP,
@@ -323,6 +336,8 @@ from gui.themes.manager import ThemeManager
 from gui.themes.tokens import (
     C,
     DEFAULT_UI_COLOR,
+    Focus,
+    Radius,
     Space,
     current_theme_mode,
     apply_ui_accent,
@@ -2866,65 +2881,64 @@ class ConfirmBanner(_HudOverlay):
     def __init__(self, title: str, detail: str, parent=None, trust: str = ""):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet(f"""
-            ConfirmBanner {{
-                background: {C.PANEL2};
-                border: 1px solid {C.ACC};
-                border-radius: 6px;
-            }}
-        """)
+        self.setStyleSheet(
+            f"ConfirmBanner {{ background: {C.PANEL2}; border: 1px solid {C.ACC};"
+            f" border-radius: {Radius.LG}px; }}"
+        )
         self.setFixedWidth(self._OW)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(20, 16, 20, 16)
-        lay.setSpacing(8)
+        lay.setSpacing(Space.SM)
 
-        hdr = QLabel("⚠  CONFIRM")
-        hdr.setFont(QFont(FONT_MONO, 11, QFont.Weight.Bold))
-        hdr.setStyleSheet(f"color: {C.ACC_TEXT}; background: transparent;")
-        lay.addWidget(hdr)
+        lay.addWidget(overline("CONFIRM", "ACC_TEXT"))
 
         # Plain text: the words come from the model, and markup in them could
         # hide or restyle what the person is asked to approve.
-        ttl = QLabel()
-        ttl.setTextFormat(Qt.TextFormat.PlainText)
-        ttl.setText(title)
-        ttl.setWordWrap(True)
-        ttl.setFont(QFont(FONT_MONO, 10, QFont.Weight.Bold))
-        ttl.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
-        lay.addWidget(ttl)
+        def plain(text: str, size: int, token: str, weight) -> QLabel:
+            label = words("", size, token, weight)
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setText(text)
+            return label
+
+        lay.addWidget(plain(title, TypeScale.ANSWER, "TEXT", Weights.DEMIBOLD))
 
         if detail:
-            dtl = QLabel()
-            dtl.setTextFormat(Qt.TextFormat.PlainText)
-            dtl.setText(detail)
-            dtl.setWordWrap(True)
-            dtl.setFont(QFont(FONT_MONO, 8))
-            dtl.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
+            dtl = plain(detail, TypeScale.SECONDARY, "TEXT_MED", Weights.REGULAR)
             if len(detail) > 400 or detail.count("\n") > 8:
                 # All of it stays readable, without a banner taller than the HUD.
                 area = QScrollArea()
                 area.setWidgetResizable(True)
                 area.setFrameShape(QFrame.Shape.NoFrame)
-                area.setStyleSheet("background: transparent;")
+                area.setStyleSheet(
+                    "QScrollArea { background: transparent; border: 0; }" + _scroll_qss()
+                )
                 area.setFixedHeight(150)
                 area.setWidget(dtl)
+                area.viewport().setAutoFillBackground(False)
+                dtl.setAutoFillBackground(False)
                 lay.addWidget(area)
             else:
                 lay.addWidget(dtl)
 
-        row = QHBoxLayout()
-        row.setSpacing(8)
+        def button(text: str, height: int, ink: str, line: str, weight) -> QPushButton:
+            made = QPushButton(text)
+            made.setFixedHeight(height)
+            made.setFont(ui_font(TypeScale.SECONDARY, weight))
+            made.setCursor(Qt.CursorShape.PointingHandCursor)
+            made.setStyleSheet(
+                f"QPushButton {{ background: transparent; color: {ink};"
+                f" border: 1px solid {line}; border-radius: {Radius.FIELD}px; }}"
+                f"QPushButton:hover {{ background: {C.PRI_GHO}; }}"
+                f"QPushButton:disabled {{ color: {C.TEXT_DIM}; border-color: {C.BORDER}; }}"
+                f"QPushButton:focus {{ border: {Focus.RING_WIDTH}px solid {C.FOCUS}; }}"
+            )
+            return made
 
-        yes = QPushButton("▸  CONFIRM")
-        yes.setFixedHeight(32)
-        yes.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
-        yes.setCursor(Qt.CursorShape.PointingHandCursor)
-        yes.setStyleSheet(f"""
-            QPushButton {{ background: transparent; color: {C.ACC_TEXT};
-                border: 1px solid {C.ACC}; border-radius: 3px; }}
-            QPushButton:hover {{ background: {C.PRI_GHO}; }}
-        """)
+        row = QHBoxLayout()
+        row.setSpacing(Space.SM)
+
+        yes = button("Confirm", 36, C.ACC_TEXT, C.ACC, Weights.DEMIBOLD)
         yes.clicked.connect(lambda: self.answered.emit(True))
         # A click already on its way to what was here before must not answer.
         yes.setEnabled(False)
@@ -2932,41 +2946,32 @@ class ConfirmBanner(_HudOverlay):
         arm.setSingleShot(True)
         arm.timeout.connect(lambda: yes.setEnabled(True))
         arm.start(self.ARM_MS)
-        row.addWidget(yes)
+        row.addWidget(yes, 1)
 
         if trust:  # core/trust offers it for this question
-            longer = QPushButton("ALLOW UNTIL I LOCK OR QUIT")
+            longer = button(
+                "Allow until I lock or quit", 30, C.ACC_TEXT, C.ACC, Weights.REGULAR
+            )
             longer.setObjectName("allow_longer")
-            longer.setFixedHeight(28)
-            longer.setFont(QFont(FONT_MONO, 8))
-            longer.setCursor(Qt.CursorShape.PointingHandCursor)
-            longer.setStyleSheet(yes.styleSheet())
             longer.setEnabled(False)
             arm.timeout.connect(lambda: longer.setEnabled(True))
             longer.clicked.connect(self.allowed_longer.emit)
-            covers = QLabel()
-            covers.setTextFormat(Qt.TextFormat.PlainText)
-            covers.setText(f"Would cover {trust}, for one hour at most.")
-            covers.setWordWrap(True)
-            covers.setFont(QFont(FONT_MONO, 8))
-            covers.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
-            lay.addWidget(covers)
+            lay.addWidget(
+                plain(
+                    f"Would cover {trust}, for one hour at most.",
+                    TypeScale.SECONDARY,
+                    "TEXT_MED",
+                    Weights.REGULAR,
+                )
+            )
             lay.addWidget(longer)
 
-        no = QPushButton("CANCEL")
-        no.setFixedHeight(32)
-        no.setFont(QFont(FONT_MONO, 9))
-        no.setCursor(Qt.CursorShape.PointingHandCursor)
-        no.setStyleSheet(f"""
-            QPushButton {{ background: transparent; color: {C.TEXT_MED};
-                border: 1px solid {C.BORDER}; border-radius: 3px; }}
-            QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
-        """)
+        no = button("Cancel", 36, C.TEXT_MED, C.BORDER, Weights.REGULAR)
         no.clicked.connect(lambda: self.answered.emit(False))
-        row.addWidget(no)
+        row.addWidget(no, 1)
         lay.addLayout(row)
 
-        # Default focus on CANCEL: if someone hits Enter without reading, the
+        # Default focus on Cancel: if someone hits Enter without reading, the
         # safe answer wins.
         no.setDefault(True)
         no.setFocus()
@@ -7173,31 +7178,41 @@ class CommandPalette(QWidget):
         self.setObjectName("CommandPalette")
         # Keep the C++ widget alive when dismissed. The owner reuses the palette
         # on the next Ctrl+K; WA_DeleteOnClose left a stale Python wrapper there.
-        self.setStyleSheet(f"""
-            QWidget#CommandPalette {{ background: {C.DARK}; border: 1px solid {C.PRI_DIM}; border-radius: 8px; }}
-            QLabel {{ background: transparent; border: none; }}
-            QLineEdit {{ background: {C.PANEL2}; color: {C.WHITE}; border: 1px solid {C.BORDER_B}; border-radius: 5px; padding: 8px; }}
-            QPushButton {{ text-align: left; color: {C.TEXT_MED}; background: transparent; border: none; border-radius: 4px; padding: 7px 9px; }}
-            QPushButton:hover {{ color: {C.ACCENT_TEXT}; background: {C.PRI_GHO}; }}
-        """)
+        solid(self)  # or the window shows through between the rows
+        self.setStyleSheet(
+            f"QWidget#CommandPalette {{ background: {C.DARK};"
+            f" border: 1px solid {C.PRI_DIM}; border-radius: {Radius.LG}px; }}"
+            f"QLineEdit {{ background: {C.PANEL2}; color: {C.WHITE};"
+            f" border: 1px solid {C.BORDER_B}; border-radius: {Radius.FIELD}px;"
+            f" padding: 8px; placeholder-text-color: {C.TEXT_DIM};"
+            f" selection-background-color: {C.PRI_GHO}; }}"
+            f"QLineEdit:focus {{ border-color: {C.FOCUS}; }}"
+            f"QPushButton {{ text-align: left; color: {C.TEXT_MED}; background: transparent;"
+            f" border: none; border-radius: {Radius.SM}px; padding: 7px 9px; }}"
+            f"QPushButton:hover, QPushButton:focus {{ color: {C.ACCENT_TEXT};"
+            f" background: {C.PRI_GHO}; }}"
+        )
         lay = QVBoxLayout(self)
         lay.setContentsMargins(12, 10, 12, 12)
         lay.setSpacing(6)
-        hdr = QLabel("COMMAND PALETTE   •   Ctrl+K")
-        hdr.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-        hdr.setStyleSheet(f"color: {C.ACCENT_TEXT};")
-        lay.addWidget(hdr)
+        lay.addWidget(
+            words(
+                "COMMAND PALETTE  •  Ctrl+K",
+                TypeScale.DATA,
+                "TEXT_MED",
+                Weights.DEMIBOLD,
+            )
+        )
         self._query = QLineEdit()
         self._query.setPlaceholderText("Search actions or type a command…")
-        self._query.setFont(QFont(FONT_MONO, 10))
+        self._query.setFont(ui_font(TypeScale.SECTION))
         lay.addWidget(self._query)
         self._rows = QVBoxLayout()
         self._rows.setSpacing(2)
         lay.addLayout(self._rows)
-        hint = QLabel("ENTER sends typed text  •  ESC closes")
-        hint.setFont(QFont(FONT_MONO, 7))
-        hint.setStyleSheet(f"color: {C.TEXT_DIM};")
-        lay.addWidget(hint)
+        lay.addWidget(
+            words("ENTER sends typed text  •  ESC closes", TypeScale.MICRO, "TEXT_DIM")
+        )
         self.setFixedWidth(460)
         self._query.textChanged.connect(self._render)
         self._query.returnPressed.connect(self._submit_typed)
@@ -7206,28 +7221,28 @@ class CommandPalette(QWidget):
 
     def _actions(self):
         return [
-            ("◉  Wake JARVIS now", lambda: self._owner._tap_wake_manual()),
-            ("⌁  Toggle microphone", self._owner._toggle_mute),
-            ("⚙  Assistant identity settings", self._owner._open_customize),
-            ("◈  Voice & Audio settings", self._owner._open_audio_devices),
-            ("▣  AI provider settings", self._owner._open_providers),
-            ("◌  Plugins and extensions", self._owner._open_plugin_manager),
-            ("◉  Memory", self._owner._open_memory_panel),
-            ("⌂  Remote control", self._owner._open_remote),
+            ("Wake JARVIS now", lambda: self._owner._tap_wake_manual()),
+            ("Toggle microphone", self._owner._toggle_mute),
+            ("Assistant identity settings", self._owner._open_customize),
+            ("Voice & Audio settings", self._owner._open_audio_devices),
+            ("AI provider settings", self._owner._open_providers),
+            ("Plugins and extensions", self._owner._open_plugin_manager),
+            ("Memory", self._owner._open_memory_panel),
+            ("Remote control", self._owner._open_remote),
             (
-                "⇥  Explain clipboard",
+                "Explain clipboard",
                 lambda: self._clipboard("Explain this code step by step: {text}"),
             ),
             (
-                "≡  Summarise clipboard",
+                "Summarise clipboard",
                 lambda: self._clipboard("Summarise this: {text}"),
             ),
             (
-                "↔  Translate clipboard",
+                "Translate clipboard",
                 lambda: self._clipboard("Translate this text to English: {text}"),
             ),
             (
-                "◷  Plan my day",
+                "Plan my day",
                 lambda: self._owner._dispatch_text(
                     "Help me plan my day. Ask what is on my list."
                 ),
@@ -7247,17 +7262,19 @@ class CommandPalette(QWidget):
             (label, fn) for label, fn in self._actions() if query in label.lower()
         ]
         for label, fn in matches[:8]:
-            btn = QPushButton(label)
-            btn.setFont(QFont(FONT_MONO, 9))
+            btn = QPushButton(label.replace("&", "&&"))
+            btn.setFont(ui_font(TypeScale.SECONDARY))
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(lambda _=False, action=fn: self._run(action))
             self._rows.addWidget(btn)
         if not matches:
-            empty = QLabel(
-                "No matching action — press Enter to send this as a request."
+            self._rows.addWidget(
+                words(
+                    "No matching action — press Enter to send this as a request.",
+                    TypeScale.MICRO,
+                    "TEXT_DIM",
+                )
             )
-            empty.setStyleSheet(f"color: {C.TEXT_DIM};")
-            self._rows.addWidget(empty)
 
     def _clipboard(self, template):
         text = QApplication.clipboard().text().strip()
@@ -9638,6 +9655,7 @@ class MainWindow(QMainWindow):
         """Apply the shared visual tokens to the completed main window."""
         # Set Qt's native palette as well as per-widget QSS. This catches native
         # menus, item views, tooltips and controls that do not own a stylesheet.
+        self.setStyleSheet(dialog_qss())  # the questions and dialogs it opens
         app = QApplication.instance()
         if app is not None:
             palette = app.palette()

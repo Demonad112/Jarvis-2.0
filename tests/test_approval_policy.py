@@ -489,7 +489,7 @@ def test_banner_answers_only_the_question_it_shows(gate):
         label.text(): label.textFormat().name for label in banner.findChildren(QLabel)
     }
     assert texts["<b>Delete</b>"] == texts["<h1>harmless</h1>"] == "PlainText"
-    yes = next(b for b in banner.findChildren(QPushButton) if "CONFIRM" in b.text())
+    yes = next(b for b in banner.findChildren(QPushButton) if b.text() == "Confirm")
     assert not yes.isEnabled(), "a click already under way must not count"
     deadline = time.time() + 5
     while not yes.isEnabled() and time.time() < deadline:
