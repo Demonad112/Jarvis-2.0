@@ -177,6 +177,15 @@ def _rules() -> list[tuple[str, str]]:
             "QDateEdit:disabled, QDateTimeEdit:disabled",
             f"background:{C.PANEL}; color:{C.TEXT_DIM}; border-color:{C.BORDER};",
         ),
+        (
+            "QDateEdit::drop-down, QDateTimeEdit::drop-down",
+            "subcontrol-origin:padding; subcontrol-position:center right;"
+            " width:26px; border:0; background:transparent;",
+        ),
+        (
+            "QDateEdit::down-arrow, QDateTimeEdit::down-arrow",
+            f"image:{_picture('select.svg')}; width:14px; height:14px;",
+        ),
         # Choices
         (
             "QComboBox",

@@ -9223,7 +9223,17 @@ class MainWindow(QMainWindow):
             chip_qss("QPushButton#ChatScreenshotChip")
             + f"QPushButton#ChatScreenshotChip:hover {{ border-color: {C.PRI}; }}",
         )
+        own_sheet = tuple(
+            panel
+            for panel in (
+                getattr(self, name, None)
+                for name in ("_context_panel", "_task_panel", "_reminders_panel")
+            )
+            if panel is not None
+        )
         for button in self._right_panel.findChildren(QPushButton):
+            if any(panel.isAncestorOf(button) for panel in own_sheet):
+                continue
             if isinstance(button, (IconButton, ModePill)) or button in (
                 self._pending_image_button,
                 self._chat_latest_btn,
@@ -18908,6 +18918,17 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         class _LockDialog(QDialog):
             verified = False
 
+            def paintEvent(self, _event):
+                painter = QPainter(self)
+                paint_ground(
+                    painter,
+                    QRectF(self.rect()),
+                    QColor(C.BG),
+                    QColor(C.GRID),
+                    self.width(),
+                )
+                painter.end()
+
             def reject(self):
                 return  # Escape and window-manager close must not dismiss the lock.
 
@@ -18928,12 +18949,10 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         dialog.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
         dialog.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         dialog.setStyleSheet(
-            f"QDialog {{ background-color: {C.DARK}; color: {C.TEXT}; }}"
-            f"QFrame#authCard {{ background: {C.PANEL}; border: 1px solid {C.BORDER}; border-radius: 16px; }}"
-            f"QLineEdit {{ background: {C.PANEL2}; color: {C.TEXT}; border: 1px solid {C.BORDER}; "
-            f"border-radius: 8px; padding: 13px 14px; selection-background-color: {C.PRI_GHO}; }}"
-            f"QLineEdit:focus {{ border: 1px solid {C.PRI}; }}"
-            f"QPushButton {{ min-height: 42px; padding: 0 16px; border-radius: 8px; font-weight: 600; }}"
+            f"QDialog {{ background:{C.BG}; color:{C.TEXT}; }}\n"
+            + controls_qss("QDialog")
+            + card_qss("QFrame#authCard")
+            + f"QDialog QLineEdit {{ padding:12px 14px; font-size:{TypeScale.BODY}px; }}"
         )
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(24, 24, 24, 24)
@@ -18945,40 +18964,31 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(36, 34, 36, 30)
         card_layout.setSpacing(16)
-        brand = QLabel("J.A.R.V.I.S.")
+        brand = overline("J.A.R.V.I.S.")
         brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        brand.setStyleSheet(
-            f"color: {C.ACCENT_TEXT}; font-size: 13px; font-weight: bold; letter-spacing: 2px;"
-        )
         card_layout.addWidget(brand)
-        title = QLabel("Please verify your identity")
-        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title.setStyleSheet(
-            f"color: {C.TEXT}; font-size: 25px; font-weight: 600; border: none;"
+        title = words(
+            "Please verify your identity", TypeScale.TITLE, "WHITE", Weights.DEMIBOLD
         )
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         card_layout.addWidget(title)
-        subtitle = QLabel("Enter your PIN or passphrase to continue")
+        subtitle = words("Enter your PIN or passphrase to continue")
         subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        subtitle.setStyleSheet(f"color: {C.TEXT_DIM}; font-size: 12px; border: none;")
         card_layout.addWidget(subtitle)
         entry = QLineEdit()
         entry.setEchoMode(QLineEdit.EchoMode.Password)
         entry.setPlaceholderText("PIN or passphrase")
         entry.setMinimumHeight(46)
         card_layout.addWidget(entry)
-        status = QLabel("Authentication is required to continue.")
-        dialog._auth_status_label = status
-        status.setStyleSheet(f"color: {C.TEXT_DIM};")
-        status.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        status.setWordWrap(True)
-        status.setMinimumHeight(34)
-        status.setStyleSheet(f"color: {C.TEXT_DIM}; font-size: 11px; border: none;")
-        card_layout.addWidget(status)
-        unlock = QPushButton("UNLOCK")
-        unlock.setMinimumHeight(46)
-        unlock.setStyleSheet(
-            f"QPushButton {{ background: {primary_fill()}; color: {C.ON_PRI}; border: 1px solid {C.PRI_DIM}; }} QPushButton:hover {{ border-color: {C.WHITE}; }} QPushButton:disabled {{ background: {C.PANEL2}; color: {C.TEXT_DIM}; }}"
+        status = words(
+            "Authentication is required to continue.", token="TEXT_DIM"
         )
+        dialog._auth_status_label = status
+        status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        status.setMinimumHeight(34)
+        card_layout.addWidget(status)
+        unlock = set_kind(QPushButton("UNLOCK"), "primary")
+        unlock.setMinimumHeight(46)
         card_layout.addWidget(unlock)
 
         face_verifier = getattr(verifier, "verify_face", None)
@@ -18986,9 +18996,6 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         if callable(face_verifier):
             face_btn = QPushButton("VERIFY FACE")
             face_btn.setMinimumHeight(42)
-            face_btn.setStyleSheet(
-                f"QPushButton {{ background: transparent; color: {C.ACCENT_TEXT}; border: 1px solid {C.BORDER}; }} QPushButton:hover {{ background: {C.PRI_GHO}; border-color: {C.PRI}; }} QPushButton:disabled {{ color: {C.TEXT_DIM}; }}"
-            )
             card_layout.addWidget(face_btn)
         layout.addWidget(card, 0, Qt.AlignmentFlag.AlignCenter)
 

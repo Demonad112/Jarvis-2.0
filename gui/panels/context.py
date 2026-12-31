@@ -19,7 +19,10 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from gui.components.controls import card_qss, controls_qss, overline, set_kind
+from gui.components.panel import IconButton
 from gui.themes.tokens import C
+from gui.themes.typography import TypeScale
 
 
 class ContextPanel(QWidget):
@@ -41,24 +44,25 @@ class ContextPanel(QWidget):
         self._labels: dict[str, QLabel] = {}
         self.setObjectName("ContextPanel")
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.setStyleSheet("QWidget#ContextPanel { background:transparent; }")
+        self.setStyleSheet(
+            controls_qss() + "QWidget#ContextPanel { background:transparent; }"
+        )
 
         root = QVBoxLayout(self)
         root.setContentsMargins(2, 12, 2, 2)
         root.setSpacing(7)
 
         header = QHBoxLayout()
-        title = QLabel("SESSION OVERVIEW")
-        title.setStyleSheet(f"color:{C.TEXT_MED}; font-weight:700; letter-spacing:1px;")
-        header.addWidget(title)
+        header.addWidget(overline("SESSION OVERVIEW"))
         header.addStretch(1)
         self.updated_label = QLabel("Not refreshed")
-        self.updated_label.setStyleSheet(f"color:{C.TEXT_DIM}; font-size:9px;")
+        self.updated_label.setStyleSheet(
+            f"color:{C.TEXT_DIM}; font-size:{TypeScale.DATA}px;"
+        )
         header.addWidget(self.updated_label)
-        self.refresh_button = QPushButton("↻")
-        self.refresh_button.setFixedSize(28, 26)
-        self.refresh_button.setToolTip("Refresh live context")
-        self.refresh_button.setAccessibleName("Refresh live context")
+        self.refresh_button = IconButton(
+            "refresh.svg", "Refresh live context", size=(28, 28), glyph=15
+        )
         self.refresh_button.clicked.connect(self.refresh)
         header.addWidget(self.refresh_button)
         root.addLayout(header)
@@ -102,10 +106,6 @@ class ContextPanel(QWidget):
         self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._scroll.setStyleSheet(
             "QScrollArea, QScrollArea QWidget#ContextBody { background:transparent; border:0; }"
-            "QScrollBar:vertical { background:transparent; width:9px; margin:2px; }"
-            f"QScrollBar::handle:vertical {{ background:{C.BORDER_B}; border-radius:4px; min-height:24px; }}"
-            f"QScrollBar::handle:vertical:hover {{ background:{C.PRI_DIM}; }}"
-            f"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height:0; }}"
         )
         body = QWidget()
         body.setObjectName("ContextBody")
@@ -129,41 +129,34 @@ class ContextPanel(QWidget):
         self._refresh_timer.start()
 
     def _action_button(self, title: str, action: str) -> QPushButton:
-        button = QPushButton(title)
+        button = set_kind(QPushButton(title), "compact")
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.setToolTip(f"Open {title}")
         button.setAccessibleName(f"Open {title}")
         button.setMinimumHeight(32)
         button.clicked.connect(lambda: self._dispatch_action(action))
-        button.setStyleSheet(
-            f"QPushButton {{ color:{C.ACCENT_TEXT}; background:{C.PANEL2}; "
-            f"border:1px solid {C.BORDER}; border-radius:7px; padding:6px 8px; }}"
-            f"QPushButton:hover {{ border-color:{C.PRI_DIM}; background:{C.PRI_GHO}; }}"
-            f"QPushButton:pressed {{ background:{C.BORDER}; }}"
-        )
         return button
 
     def _card(self, title: str) -> tuple[QFrame, QVBoxLayout]:
         card = QFrame()
         card.setObjectName("ContextCard")
         card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        card.setStyleSheet(
-            f"QFrame#ContextCard {{ background:{C.PANEL2}; "
-            f"border:1px solid {C.BORDER}; border-radius:10px; }}"
-        )
+        card.setStyleSheet(card_qss("QFrame#ContextCard"))
         layout = QVBoxLayout(card)
         layout.setContentsMargins(12, 10, 12, 11)
         layout.setSpacing(8)
-        heading = QLabel(title)
-        heading.setStyleSheet(
-            f"color:{C.ACCENT_TEXT}; font-size:9px; font-weight:700; letter-spacing:.4px;"
-        )
+        heading = overline(title)
         layout.addWidget(heading)
         self._body.addWidget(card)
         return card, layout
 
     def _value_row(
-        self, layout: QVBoxLayout, key: str, *, strong: bool = False
+        self,
+        layout: QVBoxLayout,
+        key: str,
+        *,
+        strong: bool = False,
+        fact: bool = True,
     ) -> QLabel:
         row = QGridLayout()
         row.setContentsMargins(0, 0, 0, 0)
@@ -178,9 +171,13 @@ class ContextPanel(QWidget):
         value.setMinimumWidth(0)
         value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         value.setStyleSheet(
-            f"color:{C.TEXT}; background:transparent;"
+            f"color:{C.WHITE if strong else C.TEXT}; background:transparent;"
             + (" font-weight:600;" if strong else "")
         )
+        if fact:  # one short value: on the right, as detail rows have it
+            value.setAlignment(
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop
+            )
         row.addWidget(name, 0, 0, Qt.AlignmentFlag.AlignTop)
         row.addWidget(value, 0, 1)
         row.setColumnStretch(1, 1)
@@ -202,7 +199,8 @@ class ContextPanel(QWidget):
         total_row.addStretch(1)
         self.token_total = QLabel("—")
         self.token_total.setStyleSheet(
-            f"color:{C.ACCENT_TEXT}; background:transparent; font-size:21px; font-weight:700;"
+            f"color:{C.WHITE}; background:transparent; "
+            f"font-size:{TypeScale.FIGURE}px; font-weight:600;"
         )
         total_row.addWidget(self.token_total)
         layout.addLayout(total_row)
@@ -220,19 +218,19 @@ class ContextPanel(QWidget):
         )
         layout.addWidget(self.output_caption)
         self.output_bar = QProgressBar()
-        self._style_progress(self.output_bar, C.ACC)
+        self._style_progress(self.output_bar, C.WARM)
         layout.addWidget(self.output_bar)
 
         self.usage_source = QLabel("Usage source unavailable")
         self.usage_source.setWordWrap(True)
         self.usage_source.setStyleSheet(
-            f"color:{C.TEXT_DIM}; background:transparent; font-size:9px;"
+            f"color:{C.TEXT_DIM}; background:transparent; font-size:{TypeScale.DATA}px;"
         )
         layout.addWidget(self.usage_source)
         self.context_capacity = QLabel("Context window · not reported")
         self.context_capacity.setWordWrap(True)
         self.context_capacity.setStyleSheet(
-            f"color:{C.TEXT_DIM}; background:transparent; font-size:9px;"
+            f"color:{C.TEXT_DIM}; background:transparent; font-size:{TypeScale.DATA}px;"
         )
         layout.addWidget(self.context_capacity)
 
@@ -242,7 +240,7 @@ class ContextPanel(QWidget):
 
         _, layout = self._card("CONNECTED SERVICES")
         self.connection_status = self._value_row(layout, "Status", strong=True)
-        self.connection_details = self._value_row(layout, "Services")
+        self.connection_details = self._value_row(layout, "Services", fact=False)
         self.connection_details.setMaximumHeight(54)
         self.connection_details_full = QLabel()
         self.connection_details_full.setTextFormat(Qt.TextFormat.PlainText)
@@ -257,10 +255,7 @@ class ContextPanel(QWidget):
         layout.addWidget(self.connection_details_full)
         self.connection_details_toggle = QPushButton("Show connection details")
         self.connection_details_toggle.setMinimumHeight(25)
-        self.connection_details_toggle.setStyleSheet(
-            f"QPushButton {{ color:{C.ACCENT_TEXT}; background:transparent; border:0; text-align:left; padding:2px; }}"
-            f"QPushButton:hover {{ color:{C.TEXT}; background:{C.PRI_GHO}; }}"
-        )
+        set_kind(self.connection_details_toggle, "link")
         self.connection_details_toggle.clicked.connect(
             lambda: self._toggle_detail(
                 self.connection_details_toggle,
@@ -272,8 +267,8 @@ class ContextPanel(QWidget):
         layout.addWidget(self.connection_details_toggle)
 
         _, layout = self._card("AI ACTIVITY")
-        self._value_row(layout, "Recent actions")
-        self.issues_label = self._value_row(layout, "Issues")
+        self._value_row(layout, "Recent actions", fact=False)
+        self.issues_label = self._value_row(layout, "Issues", fact=False)
         self.issues_label.setMaximumHeight(58)
         self.issues_full = QLabel()
         self.issues_full.setTextFormat(Qt.TextFormat.PlainText)
@@ -286,10 +281,7 @@ class ContextPanel(QWidget):
         layout.addWidget(self.issues_full)
         self.issues_toggle = QPushButton("Show issue details")
         self.issues_toggle.setMinimumHeight(25)
-        self.issues_toggle.setStyleSheet(
-            f"QPushButton {{ color:{C.ACCENT_TEXT}; background:transparent; border:0; text-align:left; padding:2px; }}"
-            f"QPushButton:hover {{ color:{C.TEXT}; background:{C.PRI_GHO}; }}"
-        )
+        set_kind(self.issues_toggle, "link")
         self.issues_toggle.clicked.connect(
             lambda: self._toggle_detail(
                 self.issues_toggle,
@@ -306,10 +298,10 @@ class ContextPanel(QWidget):
         bar.setRange(0, 100)
         bar.setValue(0)
         bar.setTextVisible(False)
-        bar.setFixedHeight(9)
+        bar.setFixedHeight(6)
         bar.setStyleSheet(
-            f"QProgressBar {{ background:{C.BAR_BG}; border:0; border-radius:4px; }}"
-            f"QProgressBar::chunk {{ background:{color}; border-radius:4px; }}"
+            f"QProgressBar {{ background:{C.BAR_BG}; border:0; border-radius:3px; }}"
+            f"QProgressBar::chunk {{ background:{color}; border-radius:3px; }}"
         )
 
     def _dispatch_action(self, action: str) -> None:

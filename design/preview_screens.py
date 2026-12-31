@@ -14,6 +14,7 @@ import argparse
 import os
 import shutil
 import sys
+import time
 import traceback
 from pathlib import Path
 from unittest.mock import patch
@@ -46,6 +47,26 @@ PLUGINS = [
 ARTICLE = (
     "# Quiet instruments\n\nA reading that never moves is **not** a reading.\n\n"
     "- One light in the room\n- Thin outlines\n\n[A source](https://example.com)\n"
+)
+TASKS = [
+    {"id": "a", "title": "Summarise the lease and list the unusual clauses",
+     "status": "running", "agent": "researcher", "created": 1_790_000_100,
+     "started": 1_790_000_100, "used": {"rounds": 6, "seconds": 190},
+     "budget": {"rounds": 40, "seconds": 600}},
+    {"id": "b", "title": "Sort the Downloads folder", "status": "done",
+     "agent": "general", "created": 1_790_000_000, "started": 1_790_000_000,
+     "used": {"rounds": 9, "seconds": 120}, "budget": {"rounds": 40, "seconds": 600},
+     "result": "Moved 42 files into 5 folders."},
+    {"id": "c", "title": "Check the backup", "status": "failed", "agent": "general",
+     "created": 1_789_999_000, "used": {"rounds": 2, "seconds": 20},
+     "budget": {"rounds": 40, "seconds": 600}, "error": "The drive is not connected."},
+]
+ACTIVITY = (
+    "SYS: JARVIS online",
+    "You: Run the build sequence for task #402",
+    "TOOL: browser search started",
+    "WARN: the weather service answers slowly",
+    "ERR: the printer could not be reached",
 )
 QUESTION = {
     "question": "Which planet has the shortest day?",
@@ -226,6 +247,54 @@ def _screens(window, module) -> dict:
         tabs.setCurrentIndex(index)
         return window
 
+    def activity():
+        panel = window._activity_panel
+        panel.clear()
+        for message in ACTIVITY:
+            panel.append_event(message)
+        return side(window._left_tabs, 2)
+
+    def tasks(selected="b"):
+        window._task_subtabs.setCurrentIndex(0)
+        panel = window._task_panel
+        panel.filter_box.setCurrentIndex(panel.filter_box.findData("all"))
+        report = Path(base._PROFILE) / "report.md"
+        report.write_text("# Report\n\nMoved 42 files.\n", encoding="utf-8")
+        sample = {"report_path": str(report), "workspace": base._PROFILE}
+        panel.set_tasks([{**task, **(sample if task["id"] == "b" else {})}
+                         for task in TASKS])
+        for row in range(panel.list_widget.count()):
+            item = panel.list_widget.item(row)
+            if item.data(Qt.ItemDataRole.UserRole) == selected:
+                panel.list_widget.setCurrentItem(item)
+        return side(window._work_tabs, 2)
+
+    def task_details(selected="b"):
+        tasks(selected)
+        base_wait(100)
+        bar = window._task_panel._scroll_area.verticalScrollBar()
+        bar.setValue(bar.maximum())
+        return window
+
+    def reminders():
+        later = time.time() + 3600
+        window._reminders_refresh_timer.stop()
+        panel = window._reminders_panel
+        panel.set_reminders(
+            [{"id": "1", "due": later, "message": "Stand up and stretch"},
+             {"id": "2", "due": later + 86400, "message": "Send the invoice"}]
+        )
+        panel.list_widget.setCurrentRow(0)
+        window._task_subtabs.setCurrentIndex(1)
+        return side(window._work_tabs, 2)
+
+    def calendar():
+        reminders()
+        popup = window._reminders_panel.when.calendarWidget()
+        popup.window().show()
+        popup.window().resize(320, 240)
+        return popup.window()
+
     def lock():
         dialogs = []
         with patch.object(module.QDialog, "exec", lambda self: dialogs.append(self)):
@@ -293,6 +362,13 @@ def _screens(window, module) -> dict:
         "lectures": lectures,
         "new-task": new_task,
         "lock": lock,
+        "activity": activity,
+        "tasks": tasks,
+        "tasks-running": lambda: tasks("a"),
+        "tasks-details": task_details,
+        "tasks-details-running": lambda: task_details("a"),
+        "reminders": reminders,
+        "calendar": calendar,
         "content": content,
         "reader": reader,
         "review": review,
