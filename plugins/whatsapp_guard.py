@@ -1298,9 +1298,7 @@ def _worker(player, stop: threading.Event, conf: dict) -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 # Entry point
 # ─────────────────────────────────────────────────────────────────────────────
-# Gated by a person, never by the model (core/confirm): the button on screen,
-# or on the phone during a phone turn. A step the phone already confirmed runs
-# straight through (core/phonegate.confirmed_run), so nothing is asked twice.
+# Gated by a person, never by the model (core/confirm).
 _TALKS_TO_CALLER = (
     "accept_message",
     "answer_message",

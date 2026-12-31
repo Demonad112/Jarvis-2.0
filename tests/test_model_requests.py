@@ -36,7 +36,6 @@ def test_the_json_in_a_reply_is_found(monkeypatch, reply, value):
 _OWN_CLIENT = {
     "core/gemini.py",
     "core/live_session.py",
-    "plugins/chat_takeover.py",
     "tools/benchmarks/live_latency.py",
 }
 

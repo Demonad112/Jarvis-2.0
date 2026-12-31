@@ -257,9 +257,7 @@ _lock = threading.Lock()
 _busy = {"running": False}
 
 
-# Gated by a person, never by the model (core/confirm): the button on screen,
-# or on the phone during a phone turn. A step the phone already confirmed runs
-# straight through (core/phonegate.confirmed_run), so nothing is asked twice.
+# Gated by a person, never by the model (core/confirm).
 def run(parameters: dict, player=None, session_memory=None) -> str:
     p = parameters or {}
     action = str(p.get("action") or "call").strip().lower()

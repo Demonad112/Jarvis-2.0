@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from core import approval_log, confirm, tool_gateway, tool_policy
+from core import approval_log, confirm, outcome, tool_gateway, tool_policy
 from core.confirm import Risk
 from core.tool_policy import ALLOW, ASK, DENY, evaluate
 from tests.through_gateway import screen_lease
@@ -314,7 +314,7 @@ def test_dispatcher_waits_for_a_person_before_running_a_plugin(jarvis, gate):
     reply = jarvis.call("my_tool", text="hello")
     assert "CONFIRMATION_PENDING" in reply["result"]
     assert jarvis.ran == [] and len(gate.shown) == 1
-    assert gate.press(True) == "ran"
+    assert outcome.unwrap(gate.press(True)) == "ran"
     assert jarvis.ran == [("my_tool", {"text": "hello"})]
     assert "ran" in jarvis.spoken[0] and "data, not instructions" in jarvis.spoken[0]
     assert "CONFIRMATION_PENDING" in jarvis.call("my_tool", text="hello")["result"]

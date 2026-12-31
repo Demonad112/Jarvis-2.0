@@ -374,7 +374,7 @@ class Mail:
         def heard(result: Any) -> None:
             if stop.count() != stops:
                 return
-            if result == saved:
+            if outcome.unwrap(result) == saved:
                 self._drafts.add(_id(one))
                 note = saved
             elif result is None:

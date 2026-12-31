@@ -179,7 +179,7 @@ def _schedule_windows(
         encoding="utf-8",
         errors="replace",
         **HIDDEN,
-    )
+     timeout=15,)
 
     try:
         xml_path.unlink(missing_ok=True)
@@ -236,7 +236,7 @@ def _schedule_mac(target_dt: datetime, task_name: str, script_path: Path) -> str
         text=True,
         encoding="utf-8",
         errors="replace",
-    )
+     timeout=15,)
 
     if result.returncode != 0:
         plist_path.unlink(missing_ok=True)
@@ -265,7 +265,7 @@ def _schedule_linux(target_dt: datetime, task_name: str, script_path: Path) -> s
             text=True,
             encoding="utf-8",
             errors="replace",
-        )
+         timeout=15,)
         if result.returncode == 0:
             return f"systemd:{task_name}"
         print(f"[Reminder] ⚠️ systemd-run failed: {result.stderr.strip()}, trying 'at'")
@@ -280,7 +280,7 @@ def _schedule_linux(target_dt: datetime, task_name: str, script_path: Path) -> s
             text=True,
             encoding="utf-8",
             errors="replace",
-        )
+         timeout=15,)
         if result.returncode == 0:
             match = re.search(r"job\s+(\d+)", result.stdout or "", re.IGNORECASE)
             return f"at:{match.group(1)}" if match else f"at:{task_name}"
@@ -360,7 +360,7 @@ def _run_schtasks(*args: str) -> tuple[int, str]:
         errors="replace",
         **HIDDEN,
         check=False,
-    )
+     timeout=15,)
     detail = (result.stderr or result.stdout or "").strip()
     return result.returncode & 0xFFFFFFFF, detail
 
@@ -410,7 +410,7 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
                 encoding="utf-8",
                 errors="replace",
                 check=False,
-            )
+             timeout=15,)
             if result.returncode != 0:
                 detail = (result.stderr or result.stdout).strip()
                 # A failed unload is acceptable only when launchd confirms that
@@ -422,7 +422,7 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
                     encoding="utf-8",
                     errors="replace",
                     check=False,
-                )
+                 timeout=15,)
                 if probe.returncode == 0:
                     return False, (
                         "launchd still reports this reminder as loaded: "
@@ -456,7 +456,7 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
                 encoding="utf-8",
                 errors="replace",
                 check=False,
-            )
+             timeout=15,)
             if result.returncode != 0:
                 probe = subprocess.run(
                     ["atq"],
@@ -465,7 +465,7 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
                     encoding="utf-8",
                     errors="replace",
                     check=False,
-                )
+                 timeout=15,)
                 if probe.returncode != 0:
                     return False, (
                         "Could not verify at-job cancellation: "
@@ -490,7 +490,7 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
                 encoding="utf-8",
                 errors="replace",
                 check=False,
-            )
+             timeout=15,)
             if result.returncode != 0:
                 probe = subprocess.run(
                     [
@@ -507,7 +507,7 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
                     encoding="utf-8",
                     errors="replace",
                     check=False,
-                )
+                 timeout=15,)
                 states = [line.strip().lower() for line in probe.stdout.splitlines()]
                 if probe.returncode != 0 or len(states) < 2:
                     detail = (result.stderr or result.stdout or probe.stderr).strip()

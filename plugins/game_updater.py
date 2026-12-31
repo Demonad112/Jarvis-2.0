@@ -773,7 +773,7 @@ def _steam_pids() -> set[int]:
                 encoding="utf-8",
                 errors="replace",
                 **HIDDEN,
-            ).stdout
+             timeout=15,).stdout
             for line in out.splitlines():
                 if line.startswith('"'):
                     try:
@@ -822,7 +822,7 @@ def _client_running() -> bool:
                 encoding="utf-8",
                 errors="replace",
                 **HIDDEN,
-            ).stdout
+             timeout=15,).stdout
             return "steam.exe" in out.lower()
         except Exception:
             return False
@@ -831,7 +831,7 @@ def _client_running() -> bool:
         return bool(
             subprocess.run(
                 ["pgrep", "-x", proc], capture_output=True, text=True, errors="replace"
-            ).stdout.strip()
+            , timeout=15).stdout.strip()
         )
     except Exception:
         return False
@@ -2459,7 +2459,7 @@ def _schedule_windows(hour: int, minute: int) -> str:
     script_path = Path(__file__).resolve()
     subprocess.run(
         ["schtasks", "/Delete", "/TN", task_name, "/F"], capture_output=True, **HIDDEN
-    )
+    , timeout=15)
     result = None
     for extra in (["/RL", "HIGHEST", "/RU", "SYSTEM"], []):
         cmd = [
@@ -2483,7 +2483,7 @@ def _schedule_windows(hour: int, minute: int) -> str:
             encoding="utf-8",
             errors="replace",
             **HIDDEN,
-        )
+         timeout=15,)
         if result.returncode == 0:
             return f"Daily game update scheduled for {hour:02d}:{minute:02d}."
     return f"Scheduling failed: {(result.stderr if result else '').strip()}"
@@ -2514,14 +2514,14 @@ def _schedule_mac(hour: int, minute: int) -> str:
 </dict></plist>"""
     try:
         plist_path.write_text(plist, encoding="utf-8")
-        subprocess.run(["launchctl", "unload", str(plist_path)], capture_output=True)
+        subprocess.run(["launchctl", "unload", str(plist_path)], capture_output=True, timeout=15)
         result = subprocess.run(
             ["launchctl", "load", str(plist_path)],
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
-        )
+         timeout=15,)
         if result.returncode == 0:
             return f"Daily game update scheduled for {hour:02d}:{minute:02d}."
         return f"Scheduling failed: {result.stderr.strip()}"
@@ -2542,7 +2542,7 @@ def _schedule_linux(hour: int, minute: int) -> str:
             text=True,
             encoding="utf-8",
             errors="replace",
-        )
+         timeout=15,)
         lines = [
             l
             for l in existing.stdout.splitlines()
@@ -2556,7 +2556,7 @@ def _schedule_linux(hour: int, minute: int) -> str:
             encoding="utf-8",
             errors="replace",
             capture_output=True,
-        )
+         timeout=15,)
         if proc.returncode == 0:
             return f"Daily game update scheduled for {hour:02d}:{minute:02d}."
         return f"Scheduling failed: {proc.stderr.strip()}"
@@ -2573,7 +2573,7 @@ def _cancel_scheduled_update() -> str:
             encoding="utf-8",
             errors="replace",
             **HIDDEN,
-        )
+         timeout=15,)
         return (
             "The scheduled update is cancelled."
             if result.returncode == 0
@@ -2586,7 +2586,7 @@ def _cancel_scheduled_update() -> str:
         if plist_path.exists():
             subprocess.run(
                 ["launchctl", "unload", str(plist_path)], capture_output=True
-            )
+            , timeout=15)
             plist_path.unlink()
             return "The scheduled update is cancelled."
         return "There was no scheduled update."
@@ -2597,7 +2597,7 @@ def _cancel_scheduled_update() -> str:
             text=True,
             encoding="utf-8",
             errors="replace",
-        )
+         timeout=15,)
         lines = [
             l for l in existing.stdout.splitlines() if "JARVIS_GameUpdater" not in l
         ]
@@ -2607,7 +2607,7 @@ def _cancel_scheduled_update() -> str:
             text=True,
             encoding="utf-8",
             errors="replace",
-        )
+         timeout=15,)
         return "The scheduled update is cancelled."
     except Exception as e:
         return f"Cancel failed: {e}"
@@ -2656,7 +2656,7 @@ def _schedule_status() -> str:
             encoding="utf-8",
             errors="replace",
             **HIDDEN,
-        )
+         timeout=15,)
         if result.returncode != 0:
             return "No game update is scheduled."
         when = _next_run_windows()
@@ -2681,7 +2681,7 @@ def _schedule_status() -> str:
             text=True,
             encoding="utf-8",
             errors="replace",
-        )
+         timeout=15,)
         for line in result.stdout.splitlines():
             if "JARVIS_GameUpdater" in line:
                 return f"A game update is scheduled: {line.split('#')[0].strip()}"

@@ -108,7 +108,12 @@ def test_service_call_tool_enforces_connection_and_permissions(monkeypatch):
         lambda cid, tool, args: calls.append((cid, tool, args)) or "ok",
     )
 
-    assert svc.call_tool("c1", "read", {"limit": 1}) == "ok"
+    result = svc.call_tool("c1", "read", {"limit": 1})
+    assert result.startswith("<<<UNTRUSTED source=c1read>>>")
+    assert result.endswith("<<<END UNTRUSTED>>>")
+    from core import outcome
+
+    assert outcome.unwrap(result) == "ok"
     assert len(calls) == 1
 
     store.row["metadata"]["blocked_tools"] = ["read"]

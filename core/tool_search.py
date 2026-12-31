@@ -184,7 +184,12 @@ class ToolSearch:
         be hundreds with long names, so only their apps are named."""
         hidden = set(connected)
         text = ", ".join(tool["name"] for tool in self.declared)
-        more = [name for name in self._others if name not in hidden]
+        more = []
+        for name, tool in self._others.items():
+            if name in hidden:
+                continue
+            brief = str(tool.get("brief") or "").strip()
+            more.append(f"{name} ({brief})" if brief else name)
         if apps := sorted(set(apps)):
             more.append(f"the tools of the connected apps {', '.join(apps)}")
         if more:

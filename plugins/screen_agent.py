@@ -542,40 +542,21 @@ def _await_approval(
         if irreversible
         else "Next step on the screen"
     )
-    chat = _state.get("phone_chat")
-    if chat is not None:
-        # Started from the phone: every question goes to the phone for the
-        # whole task, even after the phone's turn has closed — never to a
-        # screen nobody is looking at. An ordinary step once, an irreversible
-        # one the number of times the user chose (core/remotemode).
-        from core import phonegate
-
-        asked = phonegate.ask(
-            chat,
-            title,
-            description[:400],
-            yes,
-            report=lambda _r: None,
-            on_cancel=event.set,
-            tool="screen_agent",
-            times=None if irreversible else 1,
-        )
-    else:
-        asked = confirm.request(
-            key="screen_agent",
-            title=title,
-            detail=description[:400],
-            run=yes,
-            report=lambda _r: None,
-            on_cancel=event.set,
-            # The model judges how risky a step is, so an ordinary one is still
-            # HIGH: its judgement may raise the level but not lower it.
-            risk=confirm.Risk.DESTRUCTIVE if irreversible else confirm.Risk.HIGH,
-            action="screen_agent.step",
-            args={"step": description},
-        )
+    asked = confirm.request(
+        key="screen_agent",
+        title=title,
+        detail=description[:400],
+        run=yes,
+        report=lambda _r: None,
+        on_cancel=event.set,
+        # The model judges how risky a step is, so an ordinary one is still
+        # HIGH: its judgement may raise the level but not lower it.
+        risk=confirm.Risk.DESTRUCTIVE if irreversible else confirm.Risk.HIGH,
+        action="screen_agent.step",
+        args={"step": description},
+    )
     try:
-        if chat is None and not event.is_set():
+        if not event.is_set():
             if not asked.startswith("[CONFIRMATION_PENDING]"):
                 return False
         if not event.is_set():
@@ -640,12 +621,7 @@ def confirm_mode(cfg: dict, from_phone: bool) -> str:
 
 def _phone_chat():
     """The phone's chat when this task was asked for from the phone, else None."""
-    try:
-        from core import phonegate
-
-        return phonegate.active()
-    except Exception:
-        return None
+    return None
 
 
 def _stop_from_window() -> None:

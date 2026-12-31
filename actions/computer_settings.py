@@ -77,7 +77,7 @@ def brightness_get() -> int | None:
             _OS == "Linux"
             and subprocess.run(
                 ["which", "brightnessctl"], capture_output=True
-            ).returncode
+            , timeout=10).returncode
             == 0
         ):
             cur = int(
@@ -123,7 +123,7 @@ def brightness_set(value: int) -> None:
             **HIDDEN,
         )
     elif _OS == "Linux":
-        subprocess.run(["brightnessctl", "set", f"{value}%"], capture_output=True)
+        subprocess.run(["brightnessctl", "set", f"{value}%"], capture_output=True, timeout=10)
 
 
 def brightness_up():
@@ -131,13 +131,13 @@ def brightness_up():
         subprocess.run(
             ["osascript", "-e", 'tell application "System Events" to key code 144'],
             capture_output=True,
-        )
+         timeout=10,)
     elif _OS == "Linux":
         if (
-            subprocess.run(["which", "brightnessctl"], capture_output=True).returncode
+            subprocess.run(["which", "brightnessctl"], capture_output=True, timeout=10).returncode
             == 0
         ):
-            subprocess.run(["brightnessctl", "set", "+10%"], capture_output=True)
+            subprocess.run(["brightnessctl", "set", "+10%"], capture_output=True, timeout=10)
         else:
             subprocess.run(
                 'xrandr --output $(xrandr | grep " connected" | head -1 | cut -d " " -f1)'
@@ -146,7 +146,7 @@ def brightness_up():
                 '.split("Brightness:")[1].split()[0]); print(min(1.0,b+0.1))")',
                 shell=True,
                 capture_output=True,
-            )
+             timeout=10,)
     else:
         try:
             subprocess.run(
@@ -170,13 +170,13 @@ def brightness_down():
         subprocess.run(
             ["osascript", "-e", 'tell application "System Events" to key code 145'],
             capture_output=True,
-        )
+         timeout=10,)
     elif _OS == "Linux":
         if (
-            subprocess.run(["which", "brightnessctl"], capture_output=True).returncode
+            subprocess.run(["which", "brightnessctl"], capture_output=True, timeout=10).returncode
             == 0
         ):
-            subprocess.run(["brightnessctl", "set", "10%-"], capture_output=True)
+            subprocess.run(["brightnessctl", "set", "10%-"], capture_output=True, timeout=10)
         else:
             subprocess.run(
                 'xrandr --output $(xrandr | grep " connected" | head -1 | cut -d " " -f1)'
@@ -185,7 +185,7 @@ def brightness_down():
                 '.split("Brightness:")[1].split()[0]); print(max(0.1,b-0.1))")',
                 shell=True,
                 capture_output=True,
-            )
+             timeout=10,)
     else:
         try:
             subprocess.run(
@@ -267,7 +267,7 @@ def maximize_window():
                 "using {control down, command down}",
             ],
             capture_output=True,
-        )
+         timeout=10,)
     elif _OS == "Windows":
         pyautogui.hotkey("win", "up")
     else:
@@ -275,7 +275,7 @@ def maximize_window():
             subprocess.run(
                 ["wmctrl", "-r", ":ACTIVE:", "-b", "add,maximized_vert,maximized_horz"],
                 capture_output=True,
-            )
+             timeout=10,)
         except Exception:
             pyautogui.hotkey("super", "up")
 
@@ -295,7 +295,7 @@ def snap_left():
             subprocess.run(
                 ["wmctrl", "-r", ":ACTIVE:", "-e", "0,0,0,960,1080"],
                 capture_output=True,
-            )
+             timeout=10,)
         except Exception:
             pass
 
@@ -314,7 +314,7 @@ def snap_right():
             subprocess.run(
                 ["wmctrl", "-r", ":ACTIVE:", "-e", "0,960,0,960,1080"],
                 capture_output=True,
-            )
+             timeout=10,)
         except Exception:
             pass
 
@@ -342,7 +342,7 @@ def open_task_manager():
         subprocess.Popen(["open", "-a", "Activity Monitor"])
     else:
         for cmd in [["gnome-system-monitor"], ["xfce4-taskmanager"], ["htop"]]:
-            if subprocess.run(["which", cmd[0]], capture_output=True).returncode == 0:
+            if subprocess.run(["which", cmd[0]], capture_output=True, timeout=10).returncode == 0:
                 subprocess.Popen(cmd)
                 break
 
@@ -557,7 +557,7 @@ def take_screenshot():
             ["gnome-screenshot"],
             ["import", "-window", "root", "screenshot.png"],
         ]:
-            if subprocess.run(["which", cmd[0]], capture_output=True).returncode == 0:
+            if subprocess.run(["which", cmd[0]], capture_output=True, timeout=10).returncode == 0:
                 subprocess.Popen(cmd)
                 return
         pyautogui.hotkey("ctrl", "print_screen")
@@ -574,7 +574,7 @@ def open_system_settings():
             ["xfce4-settings-manager"],
             ["kcmshell5"],
         ]:
-            if subprocess.run(["which", cmd[0]], capture_output=True).returncode == 0:
+            if subprocess.run(["which", cmd[0]], capture_output=True, timeout=10).returncode == 0:
                 subprocess.Popen(cmd)
                 return
 
@@ -586,7 +586,7 @@ def open_file_explorer():
         subprocess.Popen(["open", str(Path.home())])
     else:
         for cmd in [["nautilus"], ["thunar"], ["dolphin"], ["nemo"]]:
-            if subprocess.run(["which", cmd[0]], capture_output=True).returncode == 0:
+            if subprocess.run(["which", cmd[0]], capture_output=True, timeout=10).returncode == 0:
                 subprocess.Popen(cmd)
                 return
         subprocess.Popen(["xdg-open", str(Path.home())])
@@ -607,7 +607,7 @@ def dark_mode():
                 "to set dark mode to not dark mode",
             ],
             capture_output=True,
-        )
+         timeout=10,)
     elif _OS == "Windows":
         try:
             import winreg
@@ -634,7 +634,7 @@ def dark_mode():
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-            )
+             timeout=10,)
             current = result.stdout.strip()
             new_scheme = "'default'" if "dark" in current else "'prefer-dark'"
             subprocess.run(
@@ -646,7 +646,7 @@ def dark_mode():
                     new_scheme,
                 ],
                 capture_output=True,
-            )
+             timeout=10,)
         except Exception as e:
             print(f"[Settings] dark_mode Linux failed: {e}")
 

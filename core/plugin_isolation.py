@@ -353,12 +353,18 @@ def run_plugin_in_process(
         ),
         name=f"jarvis-plugin-{plugin_name}",
     )
+    from core.system import sandbox as _sandbox
+
     deadline = time.monotonic() + timeout
+    job_handle = None
     try:
         with _workers_lock:
             if _workers_stopping:
                 return _error_result(plugin_name, "plugin workers are shutting down")
             process.start()
+            job_handle = _sandbox.restrict_worker(
+                process.pid, max_memory_mb=policy.max_address_space_mb, max_processes=1
+            )
             _active_workers.add(process)
         send.close()
         response = None
@@ -406,6 +412,8 @@ def run_plugin_in_process(
             if process.pid is not None:
                 if _stop_worker(process):
                     _active_workers.discard(process)
+        if job_handle is not None:
+            job_handle.close()
 
 
 def isolated_plugin_declaration(plugin_path: str):

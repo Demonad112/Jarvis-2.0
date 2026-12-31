@@ -27,11 +27,11 @@ def volume_up():
                 "set volume output volume (output volume of (get volume settings) + 10)",
             ],
             capture_output=True,
-        )
+         timeout=10,)
     else:
         subprocess.run(
             ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "+10%"], capture_output=True
-        )
+        , timeout=10)
 
 
 def volume_down():
@@ -46,11 +46,11 @@ def volume_down():
                 "set volume output volume (output volume of (get volume settings) - 10)",
             ],
             capture_output=True,
-        )
+         timeout=10,)
     else:
         subprocess.run(
             ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "-10%"], capture_output=True
-        )
+        , timeout=10)
 
 
 def volume_mute_get() -> bool | None:
@@ -239,11 +239,11 @@ def volume_set(value: int):
         subprocess.run(
             ["osascript", "-e", f"set volume output volume {value}"],
             capture_output=True,
-        )
+         timeout=10,)
         return
     else:
         subprocess.run(
             ["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{value}%"],
             capture_output=True,
-        )
+         timeout=10,)
         return

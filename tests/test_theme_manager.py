@@ -32,6 +32,14 @@ def _app():
     return qt_app()
 
 
+@pytest.fixture(autouse=True)
+def _flush_qt_theme_state():
+    yield
+    app = _app()
+    apply_ui_accent(DEFAULT_UI_COLOR)
+    app.processEvents()
+
+
 def test_theme_manager_renders_styles_from_each_current_palette_without_drift():
     app = _app()
     apply_ui_accent(DEFAULT_UI_COLOR)

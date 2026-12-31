@@ -253,25 +253,37 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 shown = False
 
         if not shown:
-            # No rich panel available (an older UI, or a headless run): fall back
-            # to flat text rather than losing the review.
-            lines = []
+            # Structured Markdown for the Rust prose sheet (ADR-027) or headless
+            # UI when no dedicated Qt review panel is mounted.
+            counts = tally(findings)
+            lines = [f"# {title or 'Document Review'}", ""]
             if summary:
                 lines += [summary, ""]
+            if findings:
+                lines += [
+                    "| Severity | Count |",
+                    "| --- | ---: |",
+                    *[
+                        f"| **{lvl.capitalize()}** | {counts[lvl]} |"
+                        for lvl in _LEVELS
+                        if counts[lvl]
+                    ],
+                    "",
+                ]
             for f in findings:
-                lines.append("[" + f["severity"].upper() + "] " + f["heading"])
-                lines.append("    " + f["detail"])
+                lines.append(f"### [{f['severity'].upper()}] {f['heading']}")
+                lines.append(f["detail"])
                 if f["quote"]:
-                    lines.append('    "' + f["quote"] + '"')
+                    lines.append(f'> "{f["quote"]}"')
                 if f["suggestion"]:
-                    lines.append("    → " + f["suggestion"])
+                    lines.append(f"**Next step:** {f['suggestion']}")
                 lines.append("")
             if unclear:
-                lines.append("Not settled by the document:")
-                lines += ["  · " + u for u in unclear]
+                lines.append("## Not settled by the document")
+                lines += [f"- {u}" for u in unclear]
             if player:
                 try:
-                    player.show_content(title.upper() or "DOCUMENT", "\n".join(lines))
+                    player.show_content(title or "Document Review", "\n".join(lines))
                 except Exception:
                     pass
 

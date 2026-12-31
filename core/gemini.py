@@ -451,6 +451,22 @@ def client(timeout_ms: int = DEFAULT_TIMEOUT_MS, key: str = ""):
     )
 
 
+def live_client(key: str = "", timeout_ms: int = DEFAULT_TIMEOUT_MS):
+    """A configured genai.Client for Live (v1beta) sessions with a deadline."""
+    from google import genai
+    from google.genai import types as gtypes
+
+    key = key or api_key()
+    if not key:
+        raise RuntimeError("no Gemini API key is configured")
+    return genai.Client(
+        api_key=key,
+        http_options=gtypes.HttpOptions(
+            api_version="v1beta", timeout=max(MIN_TIMEOUT_MS, int(timeout_ms))
+        ),
+    )
+
+
 class _Reply:
     """What a Live turn hands back, shaped like the REST response's `.text` so
     every existing call site keeps working unchanged."""

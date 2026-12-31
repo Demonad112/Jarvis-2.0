@@ -137,7 +137,7 @@ def _apply_wallpaper(image_path: str) -> str:
                 f'tell application "System Events" to tell every desktop to '
                 f'set picture to POSIX file "{path}"'
             )
-            subprocess.run(["osascript", "-e", script], capture_output=True)
+            subprocess.run(["osascript", "-e", script], capture_output=True, timeout=10)
             return f"Wallpaper set: {path.name}"
 
         else:
@@ -154,7 +154,7 @@ def _apply_wallpaper(image_path: str) -> str:
                         uri,
                     ],
                     capture_output=True,
-                )
+                 timeout=10,)
                 subprocess.run(
                     [
                         "gsettings",
@@ -164,7 +164,7 @@ def _apply_wallpaper(image_path: str) -> str:
                         uri,
                     ],
                     capture_output=True,
-                )
+                 timeout=10,)
 
             elif "kde" in desktop_env:
                 # KDE Plasma
@@ -186,7 +186,7 @@ for (var i = 0; i < allDesktops.length; i++) {{
                         script,
                     ],
                     capture_output=True,
-                )
+                 timeout=10,)
 
             elif "xfce" in desktop_env:
                 subprocess.run(
@@ -200,12 +200,12 @@ for (var i = 0; i < allDesktops.length; i++) {{
                         str(path),
                     ],
                     capture_output=True,
-                )
+                 timeout=10,)
 
             else:
                 result = subprocess.run(
                     ["feh", "--bg-scale", str(path)], capture_output=True
-                )
+                , timeout=10)
                 if result.returncode != 0:
                     return (
                         f"Could not set wallpaper automatically on {desktop_env}. "
@@ -305,7 +305,7 @@ def get_current_wallpaper() -> str:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-            )
+             timeout=10,)
             return f"Current wallpaper: {result.stdout.strip()}"
 
         else:
@@ -317,7 +317,7 @@ def get_current_wallpaper() -> str:
                     text=True,
                     encoding="utf-8",
                     errors="replace",
-                )
+                 timeout=10,)
                 return f"Current wallpaper: {result.stdout.strip()}"
             return (
                 "Wallpaper path retrieval not supported for this desktop environment."
