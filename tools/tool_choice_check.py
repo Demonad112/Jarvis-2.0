@@ -79,8 +79,9 @@ def _asker(client, model: str, prompt: str, tools: list):
                 )
                 break
             except Exception as error:
-                # A free key allows a few requests a minute.
-                if wait is None or getattr(error, "code", None) != 429:
+                # Retry rate limits and transient 5xx server errors so one
+                # flaky response does not invalidate the whole comparison.
+                if wait is None or getattr(error, "code", None) not in (429, 500, 502, 503, 504):
                     raise
                 time.sleep(wait)
         for candidate in reply.candidates or ():
