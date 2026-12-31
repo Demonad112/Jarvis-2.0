@@ -22,6 +22,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     private val dao = DeviceDb.open(app).dao()
     private val vault = KeyVault(app)
     private val provider: Provider = Gemini()
+    private val weather = WeatherClient()
     val alarms = Reminders(app)
     private val preferences = app.preferences
     private val modelKey = stringPreferencesKey("model")
@@ -247,15 +248,16 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     .map { message(it.role, it.text.take(8000)) }.toMutableList()
                 dao.addLine(Line(chatId = id, role = "user", text = text))
                 history += message("user", text)
-                val rules = "You are JARVIS, a concise Android assistant. Use phone tools for actual phone actions. " +
+                val rules = "You are JARVIS, a concise Android assistant. Use phone tools for actual phone actions, " +
+                    "live web search, weather, telemetry, lists, countdowns, alarms/timers, device controls, apps, drafts, and media. " +
                     "Only report what the tool confirms. Clarify ambiguous times. " +
-                    "One reminder is a relative delay in minutes. Do not claim to have sent a shared draft. " +
+                    "One reminder is a relative delay in minutes. Never claim a draft was sent or a call was placed. " +
                     instructions
                 val result = provider.reply(key, model, rules, history, true)
                 val calls = parts(result).mapNotNull { it.optJSONObject("functionCall") }
                 val answer = if (calls.isEmpty()) visibleText(result) else {
                     val results = if (calls.size > 3) calls.map { it to resultOf("Too many actions in one turn.") }
-                    else calls.map { call -> call to perform(PhoneTools.parse(call)) }
+                    else calls.map { call -> call to perform(PhoneTools.parse(call), key) }
                     history += result
                     history += functionResults(results)
                     val outcomes = results.joinToString("\n") { it.second.optString("outcome") }
@@ -301,12 +303,10 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         throw ProviderError(e.safeMessage("Replace the unreadable key in Settings."))
     }
 
-    private suspend fun perform(action: Action?): JSONObject {
+    private suspend fun perform(action: Action?, key: String): JSONObject {
         if (action == null) return resultOf("Unsupported action or invalid arguments.")
-        if (action == Action.Battery) {
-            val battery = batteryStatus(app)
-            return resultOf(battery.percent?.let { "Battery at $it%, ${battery.condition.lowercase()}." }
-                ?: "Battery status is unavailable.")
+        if (!action.requiresApproval) {
+            return executeReadOnly(action, key)
         }
         val reminder = (action as? Action.Remind)?.let {
             Reminder(UUID.randomUUID().toString(), it.title,
@@ -319,23 +319,172 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
             ?: resultOf("Approval expired.")
     }
 
+    private suspend fun executeReadOnly(action: Action, key: String): JSONObject = when (action) {
+        Action.Battery -> {
+            val battery = batteryStatus(app)
+            resultOf(battery.percent?.let { "Battery at $it%, ${battery.condition.lowercase()}." }
+                ?: "Battery status is unavailable.")
+        }
+        Action.DeviceTelemetry -> resultOf(withContext(Dispatchers.IO) { formatDeviceTelemetryReport(app) })
+        is Action.WebSearch -> try {
+            resultOf(withContext(Dispatchers.IO) { provider.webSearch(key, model, action.query) })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            resultOf(e.safeMessage("Web search failed."))
+        }
+        is Action.WeatherReport -> try {
+            resultOf(withContext(Dispatchers.IO) { weather.forecast(action.location) })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            resultOf(e.safeMessage("Weather lookup failed."))
+        }
+        is Action.ListManager -> withContext(Dispatchers.IO) {
+            when (action.op) {
+                ListOp.List -> {
+                    val names = dao.listNames()
+                    if (names.isEmpty()) resultOf("No saved lists yet.")
+                    else resultOf("Saved lists: ${names.joinToString(", ")}.")
+                }
+                ListOp.Read -> {
+                    val items = dao.listItems(action.listName)
+                    if (items.isEmpty()) resultOf("Your ${action.listName} list is empty.")
+                    else resultOf("${action.listName} list: ${items.joinToString(", ") { it.text }}.")
+                }
+                else -> resultOf("List modification requires approval.")
+            }
+        }
+        is Action.CountdownEvents -> withContext(Dispatchers.IO) {
+            val events = dao.countdowns()
+            if (events.isEmpty()) resultOf("No countdown events saved.")
+            else {
+                val now = System.currentTimeMillis()
+                val formatted = events.joinToString("; ") { event ->
+                    "${event.title}: ${formatCountdownRemaining(event.targetEpochMs, now)}"
+                }
+                resultOf("Countdowns: $formatted.")
+            }
+        }
+        else -> resultOf("Action requires user approval.")
+    }
+
     fun approve(pending: Review, launch: (Intent) -> Boolean) {
         if (review !== pending || turn?.isActive != true) return
         review = null
-        if (pending.reminder == null) {
-            val intent = PhoneTools.intent(pending.action)
-            val opened = intent != null && launch(intent)
-            pending.reply.complete(resultOf(if (!opened) "No Android app handled the action." else
-                when (pending.action) {
-                    is Action.Draft -> "Share sheet opened. The draft has not been sent."
-                    is Action.Maps -> "The map search opened."
-                    else -> "Android settings opened."
-                }))
-        } else {
-            viewModelScope.launch {
-                val outcome = saveReminder(pending.reminder)
+        when (val action = pending.action) {
+            is Action.Remind -> {
+                val reminder = requireNotNull(pending.reminder)
+                viewModelScope.launch {
+                    val outcome = saveReminder(reminder)
+                    report(outcome)
+                    pending.reply.complete(resultOf(outcome))
+                }
+            }
+            is Action.ListManager -> {
+                viewModelScope.launch {
+                    val outcome = withContext(Dispatchers.IO) {
+                        when (action.op) {
+                            ListOp.Add -> {
+                                val text = requireNotNull(action.item)
+                                dao.addListItem(
+                                    ListItem(
+                                        listName = action.listName,
+                                        text = text,
+                                        created = System.currentTimeMillis()
+                                    )
+                                )
+                                "Added \"$text\" to ${action.listName} list."
+                            }
+                            ListOp.Remove -> {
+                                val text = requireNotNull(action.item)
+                                val removed = dao.removeListItem(action.listName, text)
+                                if (removed > 0) "Removed \"$text\" from ${action.listName} list."
+                                else "\"$text\" was not found on ${action.listName} list."
+                            }
+                            ListOp.Clear -> {
+                                val cleared = dao.clearList(action.listName)
+                                if (cleared > 0) "Cleared $cleared item(s) from ${action.listName} list."
+                                else "${action.listName} list was already empty."
+                            }
+                            else -> "No list change made."
+                        }
+                    }
+                    report(outcome)
+                    pending.reply.complete(resultOf(outcome))
+                }
+            }
+            is Action.CountdownEvents -> {
+                viewModelScope.launch {
+                    val outcome = withContext(Dispatchers.IO) {
+                        when (action.op) {
+                            CountdownOp.Add -> {
+                                val title = requireNotNull(action.title)
+                                val dateIso = requireNotNull(action.dateIso)
+                                val targetMs = parseCountdownEpochMs(dateIso)
+                                if (targetMs == null) {
+                                    "Invalid countdown date \"$dateIso\"."
+                                } else {
+                                    dao.addCountdown(
+                                        CountdownEvent(
+                                            id = UUID.randomUUID().toString(),
+                                            title = title,
+                                            targetEpochMs = targetMs,
+                                            created = System.currentTimeMillis()
+                                        )
+                                    )
+                                    "Saved countdown \"$title\" (${formatCountdownRemaining(targetMs)})."
+                                }
+                            }
+                            CountdownOp.Remove -> {
+                                val title = requireNotNull(action.title)
+                                val removed = dao.removeCountdown(title)
+                                if (removed > 0) "Removed countdown \"$title\"."
+                                else "No countdown named \"$title\" was found."
+                            }
+                            else -> "No countdown change made."
+                        }
+                    }
+                    report(outcome)
+                    pending.reply.complete(resultOf(outcome))
+                }
+            }
+            is Action.DeviceControl -> {
+                val outcome = executeDeviceControl(app, action, launch)
                 report(outcome)
                 pending.reply.complete(resultOf(outcome))
+            }
+            is Action.OpenApp -> {
+                val intent = resolveAppLaunchIntent(app, action.appName)
+                val opened = intent != null && launch(intent)
+                val outcome = if (opened) "Opened ${action.appName}."
+                else "Could not find an installed app matching \"${action.appName}\"."
+                pending.reply.complete(resultOf(outcome))
+            }
+            is Action.MediaControl -> {
+                val outcome = executeMediaControl(app, action, launch)
+                pending.reply.complete(resultOf(outcome))
+            }
+            else -> {
+                val intent = PhoneTools.intent(action)
+                val opened = intent != null && launch(intent)
+                pending.reply.complete(resultOf(if (!opened) "No Android app handled the action." else
+                    when (action) {
+                        is Action.Draft -> "Share sheet opened. The draft has not been sent."
+                        is Action.Maps -> "The map search opened."
+                        Action.SettingsScreen -> "Android settings opened."
+                        is Action.SetAlarmOrTimer -> when (action.kind) {
+                            AlarmKind.Alarm -> "Clock alarm screen opened."
+                            AlarmKind.Timer -> "Clock timer screen opened."
+                        }
+                        is Action.CommsDraft -> when (action.channel) {
+                            CommsChannel.Sms -> "SMS draft opened for ${action.recipient}. The message has not been sent."
+                            CommsChannel.WhatsApp -> "WhatsApp draft opened for ${action.recipient}. The message has not been sent."
+                            CommsChannel.Email -> "Email draft opened for ${action.recipient}. The email has not been sent."
+                            CommsChannel.Call -> "Phone dialer opened for ${action.recipient}. Confirm to place the call."
+                        }
+                        else -> "Action opened."
+                    }))
             }
         }
     }

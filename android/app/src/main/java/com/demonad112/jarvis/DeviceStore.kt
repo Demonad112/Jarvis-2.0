@@ -5,6 +5,8 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -27,6 +29,22 @@ data class Line(@PrimaryKey(autoGenerate = true) val id: Long = 0, val chatId: S
 data class Reminder(@PrimaryKey val id: String, val title: String, val due: Long,
     val exact: Boolean, val fired: Boolean = false)
 
+@Entity(indices = [Index("listName")])
+data class ListItem(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val listName: String,
+    val text: String,
+    val created: Long
+)
+
+@Entity(indices = [Index("targetEpochMs")])
+data class CountdownEvent(
+    @PrimaryKey val id: String,
+    val title: String,
+    val targetEpochMs: Long,
+    val created: Long
+)
+
 @Dao
 interface DeviceDao {
     @Query("SELECT * FROM Chat ORDER BY created DESC") fun chats(): Flow<List<Chat>>
@@ -42,16 +60,69 @@ interface DeviceDao {
     @Insert suspend fun addReminder(reminder: Reminder)
     @Query("UPDATE Reminder SET fired = 1 WHERE id = :id AND fired = 0") suspend fun markFired(id: String): Int
     @Query("DELETE FROM Reminder WHERE id = :id") suspend fun removeReminder(id: String)
+
+    // Tier 1 personal lists (shopping / work / todo)
+    @Query("SELECT * FROM ListItem WHERE listName = :listName ORDER BY id")
+    suspend fun listItems(listName: String): List<ListItem>
+    @Query("SELECT DISTINCT listName FROM ListItem ORDER BY listName")
+    suspend fun listNames(): List<String>
+    @Query("SELECT * FROM ListItem ORDER BY listName, id")
+    suspend fun allListItems(): List<ListItem>
+    @Insert suspend fun addListItem(item: ListItem): Long
+    @Query("DELETE FROM ListItem WHERE listName = :listName AND LOWER(text) = LOWER(:text)")
+    suspend fun removeListItem(listName: String, text: String): Int
+    @Query("DELETE FROM ListItem WHERE listName = :listName")
+    suspend fun clearList(listName: String): Int
+
+    // Tier 1 countdown events
+    @Query("SELECT * FROM CountdownEvent ORDER BY targetEpochMs")
+    suspend fun countdowns(): List<CountdownEvent>
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addCountdown(event: CountdownEvent)
+    @Query("DELETE FROM CountdownEvent WHERE LOWER(title) = LOWER(:title)")
+    suspend fun removeCountdown(title: String): Int
 }
 
-@Database(entities = [Chat::class, Line::class, Reminder::class], version = 1, exportSchema = false)
+internal val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `ListItem` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`listName` TEXT NOT NULL, " +
+                "`text` TEXT NOT NULL, " +
+                "`created` INTEGER NOT NULL)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_ListItem_listName` ON `ListItem` (`listName`)"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `CountdownEvent` (" +
+                "`id` TEXT NOT NULL, " +
+                "`title` TEXT NOT NULL, " +
+                "`targetEpochMs` INTEGER NOT NULL, " +
+                "`created` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`id`))"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_CountdownEvent_targetEpochMs` ON `CountdownEvent` (`targetEpochMs`)"
+        )
+    }
+}
+
+@Database(
+    entities = [Chat::class, Line::class, Reminder::class, ListItem::class, CountdownEvent::class],
+    version = 2,
+    exportSchema = false
+)
 abstract class DeviceDb : RoomDatabase() {
     abstract fun dao(): DeviceDao
     companion object {
         @Volatile private var instance: DeviceDb? = null
         fun open(context: Context): DeviceDb = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, DeviceDb::class.java,
-                "jarvis.db").build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, DeviceDb::class.java, "jarvis.db")
+                .addMigrations(MIGRATION_1_2)
+                .build()
+                .also { instance = it }
         }
     }
 }
