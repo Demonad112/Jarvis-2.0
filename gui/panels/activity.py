@@ -22,7 +22,6 @@ from PyQt6.QtWidgets import (
 
 from gui.themes.tokens import C
 from gui.themes.typography import (
-    FONT_MONO,
     FONT_UI,
     Tracking,
     TypeScale,

@@ -584,7 +584,7 @@ class SettingsComponentTests(unittest.TestCase):
             panel._refresh_timer.stop()
             panel.close()
 
-    def test_chat_bubbles_use_theme_surface_and_empty_state_is_structured(self):
+    def test_chat_has_no_bubbles_and_its_empty_state_is_structured(self):
         from types import SimpleNamespace
 
         class ScrollBar:
@@ -636,7 +636,9 @@ class SettingsComponentTests(unittest.TestCase):
                     self.assertTrue(apply_ui_theme(mode))
                     self.assertTrue(apply_ui_accent(accent))
                     MainWindow._refresh_chat(owner)
-                    self.assertIn(f"background:{C.PANEL3}", view.html)
+                    self.assertNotIn("background", view.html)
+                    self.assertIn(f"color:{C.TEXT_MED};line-height", view.html)
+                    self.assertIn(f"color:{C.TEXT};line-height", view.html)
                     self.assertIn("Hello", view.html)
                     self.assertIn("Hi", view.html)
 

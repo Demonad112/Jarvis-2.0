@@ -297,13 +297,17 @@ from gui.components.panel import (
     FRAME_PAD_NARROW,
     HEADER_HEIGHT,
     NARROW,
-    HeaderButton,
+    ComposerFrame,
+    IconButton,
+    ModePill,
     PanelTabs,
     ShortLabel,
     SidePanel,
     Tag,
+    chip_qss,
     paint_spill,
     surface_qss,
+    tinted,
 )
 from gui.components.sphere import START_TIME, START_TURN, Centrepiece, Palette
 from gui.panels.activity import ActivityPanel
@@ -7788,29 +7792,58 @@ class _WindowHeader(QWidget):
 
 
 class _ChatBrowser(QTextBrowser):
-    """Rich-text chat surface with response time shown on copy-icon hover."""
+    """The conversation. Its marks are small icons that say on hover what they
+    do; the one under an answer also says when the answer came."""
+
+    _MARKS = {
+        "copy-user": "Copy message",
+        "copy-answer": "Copy response",
+        "delete-turn": "Delete this turn",
+    }
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._response_times: dict[str, str] = {}
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.document().setDocumentMargin(0)
         self.viewport().setMouseTracking(True)
         self.viewport().setToolTip(" ")
 
     def set_response_times(self, values: dict[str, str]):
         self._response_times = values
 
+    def loadResource(self, kind, url: QUrl):
+        """``mark:copy.svg?TEXT_DIM`` is an icon in the colour of a token."""
+        if url.scheme() == "mark":
+            return tinted(
+                url.path(), getattr(C, url.query()), 14, self.devicePixelRatioF()
+            )
+        return super().loadResource(kind, url)
+
     def viewportEvent(self, event):
         if event.type() == QEvent.Type.ToolTip:
-            anchor = self.anchorAt(event.pos())
-            if anchor.startswith("copy-answer:"):
-                turn_id = anchor.split(":", 1)[1]
-                timestamp = self._response_times.get(turn_id)
-                if timestamp:
-                    QToolTip.showText(event.globalPos(), timestamp, self.viewport())
-                    return True
-            QToolTip.hideText()
+            mark, _, turn_id = self.anchorAt(event.pos()).partition(":")
+            words = self._MARKS.get(mark)
+            if words:
+                owner = self.window()
+                words = owner._tr(words) if hasattr(owner, "_tr") else words
+                stamp = self._response_times.get(turn_id)
+                if mark == "copy-answer" and stamp:
+                    words += f" · {stamp}"
+                QToolTip.showText(event.globalPos(), words, self.viewport())
+            else:
+                QToolTip.hideText()
             return True
         return super().viewportEvent(event)
+
+
+def _chat_mark(action: str, turn_id: str) -> str:
+    """A small icon in the conversation that does one thing to a turn."""
+    icon = "clear.svg" if action == "delete-turn" else "copy.svg"
+    return (
+        f'<a href="{action}:{turn_id}"><img src="mark:{icon}?TEXT_DIM" '
+        f'width="14" height="14" style="vertical-align:middle;"></a>'
+    )
 
 
 class _HoverHintButton(QPushButton):
@@ -7831,16 +7864,6 @@ class _HoverHintButton(QPushButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip(hint)
         self.setAccessibleName(hint)
-
-    def setHint(self, hint: str):
-        changed = self._hint != hint
-        self._hint = hint
-        self.setToolTip(hint)
-        self.setAccessibleName(hint)
-        if self.underMouse():
-            self.setText(hint)
-            if changed:
-                self._animate_width()
 
     def _animate_width(self, target: int | None = None):
         self._width_animation.stop()
@@ -9643,7 +9666,7 @@ class MainWindow(QMainWindow):
         # Preserve each original icon once so repeated theme changes never tint
         # an already-tinted pixmap and gradually damage its alpha mask.
         for widget in QApplication.allWidgets():
-            if isinstance(widget, HeaderButton):
+            if isinstance(widget, (IconButton, ModePill)):
                 widget.restyle()
                 continue
             if not isinstance(widget, QPushButton) or widget.icon().isNull():
@@ -9724,12 +9747,7 @@ class MainWindow(QMainWindow):
         self._style_tab_scrollers(self._editor_tabs)
         for editor in self._project_editors.values():
             editor.apply_theme()
-        put(
-            self._chat_view,
-            f"QTextBrowser {{ background:{C.PANEL2}; color:{C.TEXT}; border:1px solid {C.BORDER}; "
-            f"border-radius:10px; padding:7px; selection-background-color:{C.PRI_GHO}; }}"
-            + _scroll_qss(),
-        )
+        put(self._chat_view, self._chat_view_qss())
         put(
             self._log,
             _inset_qss("QTextEdit"),
@@ -9746,51 +9764,30 @@ class MainWindow(QMainWindow):
             )
         put(
             self._input,
-            f"QLineEdit {{ background:transparent; color:{C.TEXT}; border:0; padding:5px 7px; "
-            f"selection-background-color:{C.PRI_GHO}; }}"
-            f"QLineEdit:focus {{ border:0; }}",
+            f"QLineEdit {{ background:transparent; color:{C.WHITE}; border:0; padding:0 6px; "
+            f"placeholder-text-color:{C.TEXT_DIM}; "
+            f"selection-background-color:{C.PRI_GHO}; selection-color:{C.WHITE}; }}",
         )
+        put(self._composer_context, chip_qss("QFrame#ChatGoalChip"))
+        put(self._file_hint, chip_qss("QLabel#ChatFileChip"))
         put(
-            self._chat_composer,
-            f"QFrame#ChatComposer {{ background:{C.PANEL2}; border:1px solid {C.BORDER}; border-radius:14px; }}",
-        )
-        self._chat_add_button.setStyleSheet(
-            f"QToolButton {{ background:transparent; color:{C.TEXT_MED}; "
-            f"border:1px solid transparent; border-radius:10px; font-size:18px; padding-right:7px; }}"
-            f"QToolButton:hover {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; border-color:{C.BORDER}; }}"
-            f'QToolButton::menu-indicator {{ image:url("{self._chat_menu_chevron}"); '
-            f"subcontrol-origin:padding; subcontrol-position:right center; width:9px; height:9px; right:4px; }}"
-        )
-        put(
-            self._chat_send_btn,
-            f"QPushButton {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; border:1px solid {C.PRI_DIM}; "
-            f"border-radius:10px; padding:0; }}"
-            f"QPushButton:hover {{ background:{C.PRI_DIM}; border-color:{C.PRI}; }}"
-            f"QPushButton:pressed {{ background:{C.PRI}; }}",
+            self._pending_image_button,
+            chip_qss("QPushButton#ChatScreenshotChip")
+            + f"QPushButton#ChatScreenshotChip:hover {{ border-color: {C.PRI}; }}",
         )
         for button in self._right_panel.findChildren(QPushButton):
-            if button not in (
-                self._interrupt_btn,
-                self._stop_all_btn,
-                self._mute_btn,
-                self._chat_send_btn,
+            if isinstance(button, (IconButton, ModePill)) or button in (
+                self._pending_image_button,
                 self._chat_latest_btn,
-                self._lecture_btn,
             ):
-                put(
-                    button,
-                    f"QPushButton {{ background:transparent; color:{C.TEXT_MED}; border:1px solid transparent; "
-                    f"border-radius:9px; padding:5px 10px; }}"
-                    f"QPushButton:hover {{ background:{C.PANEL2}; color:{C.TEXT}; border-color:{C.BORDER}; }}"
-                    f"QPushButton:pressed {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; }}",
-                )
-        put(
-            self._interrupt_btn,
-            f"QPushButton {{ background: {C.PANEL2}; color: {C.MUTED_C_TEXT};"
-            f" border: 1px solid {C.MUTED_C}; border-radius: 5px; }}"
-            f"QPushButton:hover {{ background: {C.DARK}; border-color: {C.MUTED_C}; }}",
-        )
-        self._style_mute_btn()
+                continue
+            put(
+                button,
+                f"QPushButton {{ background:transparent; color:{C.TEXT_MED}; border:1px solid transparent; "
+                f"border-radius:9px; padding:5px 10px; }}"
+                f"QPushButton:hover {{ background:{C.PANEL2}; color:{C.TEXT}; border-color:{C.BORDER}; }}"
+                f"QPushButton:pressed {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; }}",
+            )
 
         put(self._content_tabs, _tabs_qss())
         self._content_tabs.setStyleSheet(_tabs_qss() + f"""
@@ -10675,7 +10672,7 @@ class MainWindow(QMainWindow):
         button = getattr(self, "_maximize_window_btn", None)
         if button is not None:
             maximized = self.isMaximized()
-            button.set_icon_name(
+            button.show_icon(
                 "window-restore.svg" if maximized else "window-maximize.svg"
             )
             button.set_name(
@@ -11141,6 +11138,8 @@ class MainWindow(QMainWindow):
         self._clock_lbl = ShortLabel(
             "00:00:00", figure_font(TypeScale.CLOCK, Weights.MEDIUM), "WHITE"
         )
+        # In a narrow window the microphone's name gives way, not the time.
+        self._clock_lbl.setMinimumWidth(self._clock_lbl.sizeHint().width())
         self._date_lbl = ShortLabel("", ui_font(TypeScale.DATA), "TEXT_DIM")
         time_column = QVBoxLayout()
         time_column.setSpacing(1)
@@ -11157,11 +11156,11 @@ class MainWindow(QMainWindow):
         right.addLayout(time_column)
         right.addWidget(self._microphone_lbl)
 
-        self._view_btn = HeaderButton("view.svg", self._tr("View"))
+        self._view_btn = IconButton("view.svg", self._tr("View"))
         self._view_menu = QMenu(self._view_btn)
         self._view_menu.aboutToShow.connect(self._rebuild_view_menu)
         self._view_btn.setMenu(self._view_menu)
-        self._drawer_btn = HeaderButton(
+        self._drawer_btn = IconButton(
             "settings.svg", self._tr("Open Settings Center")
         )
         self._drawer_btn.setObjectName("HeaderSettingsButton")
@@ -11173,17 +11172,17 @@ class MainWindow(QMainWindow):
         buttons.addWidget(self._drawer_btn)
         if self._custom_chrome_enabled:
             buttons.addSpacing(8)
-            self._maximize_window_btn = HeaderButton(
+            self._maximize_window_btn = IconButton(
                 "window-maximize.svg", self._tr("Maximize window")
             )
             for button, callback in (
                 (
-                    HeaderButton("window-minimize.svg", self._tr("Minimize window")),
+                    IconButton("window-minimize.svg", self._tr("Minimize window")),
                     self.showMinimized,
                 ),
                 (self._maximize_window_btn, self._toggle_window_maximized),
                 (
-                    HeaderButton("close.svg", self._tr("Close JARVIS"), danger=True),
+                    IconButton("close.svg", self._tr("Close JARVIS"), danger=True),
                     self.close,
                 ),
             ):
@@ -12100,52 +12099,41 @@ class MainWindow(QMainWindow):
         lay.setContentsMargins(*SidePanel.MARGINS)
         lay.setSpacing(8)
 
-        def _sec(txt):
-            l = QLabel(f"▸ {txt}")
-            l.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-            l.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
-            return l
-
         self._work_tabs = PanelTabs(("chat.svg", "clock.svg", "list.svg"))
         chat_page = QWidget()
         chat_lay = QVBoxLayout(chat_page)
-        chat_lay.setContentsMargins(2, 12, 2, 2)
-        chat_lay.setSpacing(8)
+        chat_lay.setContentsMargins(2, 8, 2, 0)
+        chat_lay.setSpacing(12)
         chat_tools = QHBoxLayout()
         chat_tools.setSpacing(5)
         chat_title = QLabel(self._tr("Recent conversation"))
-        chat_title.setStyleSheet(f"color:{C.TEXT_DIM}; background:transparent;")
-        chat_title.setFont(QFont(FONT_UI, 10))
+        self._style_panel_title(chat_title)
         chat_tools.addWidget(chat_title)
         chat_tools.addStretch(1)
-        self._chat_switcher_btn = QPushButton("☷")
-        self._chat_switcher_btn.setFixedSize(28, 28)
+        chat_tools.setSpacing(2)
+        small = {"size": (28, 28), "glyph": 15}
+        self._chat_switcher_btn = IconButton(
+            "list.svg", self._tr("Show saved chats"), **small
+        )
         self._chat_switcher_btn.setCheckable(True)
-        self._chat_switcher_btn.setToolTip(self._tr("Show saved chats"))
-        self._chat_switcher_btn.setAccessibleName(self._tr("Show saved chats"))
         self._chat_switcher_btn.clicked.connect(self._toggle_chat_switcher)
-        chat_tools.addWidget(self._chat_switcher_btn)
-
-        self._new_chat_btn = QPushButton("+")
-        self._new_chat_btn.setFixedSize(28, 28)
-        self._new_chat_btn.setToolTip(self._tr("Start a new chat"))
-        self._new_chat_btn.setAccessibleName(self._tr("Start a new chat"))
+        self._new_chat_btn = IconButton(
+            "plus.svg", self._tr("Start a new chat"), **small
+        )
         self._new_chat_btn.clicked.connect(self._start_new_chat)
-        chat_tools.addWidget(self._new_chat_btn)
-
-        self._clear_chat_btn = QPushButton("×")
-        self._clear_chat_btn.setFixedSize(28, 28)
+        self._clear_chat_btn = IconButton(
+            "clear.svg", self._tr("Clear current chat"), **small
+        )
         self._clear_chat_btn.setToolTip(
             self._tr("Clear this chat. Other saved chats remain unchanged.")
         )
-        self._clear_chat_btn.setAccessibleName(self._tr("Clear current chat"))
-        self._clear_chat_btn.setStyleSheet(
-            f"QPushButton {{ background:transparent; color:{C.TEXT_MED}; "
-            f"border:1px solid {C.BORDER}; border-radius:5px; }}"
-            f"QPushButton:hover {{ color:{C.RED_TEXT}; border-color:{C.RED}; }}"
-        )
         self._clear_chat_btn.clicked.connect(self._clear_chat)
-        chat_tools.addWidget(self._clear_chat_btn)
+        for button in (
+            self._chat_switcher_btn,
+            self._new_chat_btn,
+            self._clear_chat_btn,
+        ):
+            chat_tools.addWidget(button)
         chat_lay.addLayout(chat_tools)
 
         self._chat_switcher_panel = QFrame()
@@ -12162,6 +12150,9 @@ class MainWindow(QMainWindow):
         self._chat_switcher_list = QListWidget()
         self._chat_switcher_list.setObjectName("chat_switcher_list")
         self._chat_switcher_list.setMaximumHeight(150)
+        self._chat_switcher_list.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
         self._chat_switcher_list.setStyleSheet(
             f"QListWidget {{ background:{C.PANEL2}; color:{C.TEXT}; "
             f"border:0; border-radius:5px; }}"
@@ -12186,12 +12177,7 @@ class MainWindow(QMainWindow):
         self._chat_view.setOpenLinks(False)
         self._chat_view.setOpenExternalLinks(False)
         self._chat_view.anchorClicked.connect(self._chat_link_clicked)
-        self._chat_view.setFont(QFont(FONT_UI, 11))
-        self._chat_view.setStyleSheet(
-            f"QTextBrowser {{ background: {C.PANEL2}; color: {C.TEXT}; "
-            f"border: 1px solid {C.BORDER}; border-radius: 10px; padding: 7px; "
-            f"selection-background-color: {C.PRI_GHO}; }}" + _scroll_qss()
-        )
+        self._chat_view.setStyleSheet(self._chat_view_qss())
         chat_history_layout.addWidget(self._chat_view, 0, 0)
         self._chat_latest_btn = _HoverHintButton(
             self._tr("Latest"), chat_history_surface
@@ -12541,21 +12527,23 @@ class MainWindow(QMainWindow):
         self._refresh_chat()
         self._refresh_history()
 
-        sep = QFrame()
-        sep.setFrameShape(QFrame.Shape.HLine)
-        sep.setStyleSheet(f"color: {C.BORDER}; margin: 2px 0;")
-        lay.addWidget(sep)
-
         self._drop_zone = FileDropZone()
         self._drop_zone.file_selected.connect(self._on_file_selected)
         self._drop_zone.hide()
 
-        self._file_hint = QLabel(
-            self._tr("Attach with + or drop a file into the message field")
+        # The file that was attached last; without one there is no line.
+        self._file_hint = ShortLabel(
+            "", ui_font(TypeScale.SECONDARY), "ACCENT_TEXT"
         )
-        self._file_hint.setFont(QFont(FONT_MONO, 8))
-        self._file_hint.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
-        self._file_hint.setWordWrap(True)
+        self._file_hint.setObjectName("ChatFileChip")
+        self._file_hint.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
+        self._file_hint.setContentsMargins(10, 0, 10, 0)
+        self._file_hint.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._file_hint.setFixedHeight(28)
+        self._file_hint.setStyleSheet(chip_qss("QLabel#ChatFileChip"))
+        self._file_hint.hide()
         self._active_chat_goal = ""
         self._chat_plan_mode = False
         try:
@@ -12568,10 +12556,7 @@ class MainWindow(QMainWindow):
         # state remain in the access control inside the composer row.
         self._composer_context = QFrame()
         self._composer_context.setObjectName("ChatGoalChip")
-        self._composer_context.setStyleSheet(
-            f"QFrame#ChatGoalChip {{ background:{C.PRI_GHO}; "
-            f"border:1px solid {C.PRI_DIM}; border-radius:8px; }}"
-        )
+        self._composer_context.setStyleSheet(chip_qss("QFrame#ChatGoalChip"))
         goal_row = QHBoxLayout(self._composer_context)
         goal_row.setContentsMargins(9, 4, 5, 4)
         goal_row.setSpacing(6)
@@ -12606,97 +12591,57 @@ class MainWindow(QMainWindow):
         )
         self._composer_goal_clear.clicked.connect(self._clear_chat_goal)
         goal_row.addWidget(self._composer_goal_clear)
+        self._composer_goal_label.setFont(ui_font(TypeScale.SECONDARY))
         self._composer_context.hide()
-        lay.addWidget(self._composer_context)
-        lay.addWidget(self._build_input_row())
+        composer = self._build_input_row()
+        foot = QVBoxLayout()
+        foot.setContentsMargins(2, 0, 2, 2)
+        foot.setSpacing(8)
+        foot.addWidget(self._build_control_row(w))
+        foot.addSpacing(2)
+        for chip in (
+            self._composer_context,
+            self._pending_image_button,
+            self._file_hint,
+        ):
+            foot.addWidget(chip)
+        foot.addWidget(composer)
+        lay.addLayout(foot)
         self._refresh_composer_context()
-        lay.addWidget(self._file_hint)
-
-        self._file_hint.setMaximumHeight(20)
-        action_row = QHBoxLayout()
-        action_row.setSpacing(6)
-        self._interrupt_btn = _HoverHintButton(self._tr("Interrupt"))
-        self._interrupt_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "stop.svg"))
-        )
-        self._interrupt_btn.setIconSize(QSize(14, 14))
-        self._interrupt_btn.setToolTip(self._tr("Interrupt · Esc"))
-        self._interrupt_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._interrupt_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: {C.PRI_GHO}; color: {C.MUTED_C_TEXT};
-                border: 1px solid {C.MUTED_C}; border-radius: 9px;
-                padding: 0 7px; text-align: left;
-            }}
-            QPushButton:hover {{
-                background: {C.PRI_GHO}; border: 1px solid {C.MUTED_C};
-            }}
-            QPushButton:pressed {{
-                background: {C.DARK};
-            }}
-        """)
-        self._interrupt_btn.clicked.connect(self._do_interrupt)
-        action_row.addWidget(self._interrupt_btn)
-        self._stop_all_btn = _HoverHintButton(self._tr("Stop everything"))
-        self._stop_all_btn.setObjectName("StopEverything")
-        self._stop_all_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "stop-all.svg"))
-        )
-        self._stop_all_btn.setStyleSheet(
-            f"QPushButton {{ background:{C.PANEL2}; color:{C.TEXT_MED}; "
-            f"border:1px solid {C.BORDER}; border-radius:9px; "
-            f"padding:0 7px; text-align:left; }}"
-            f"QPushButton:hover {{ color:{C.MUTED_C_TEXT}; border-color:{C.MUTED_C}; }}"
-        )
-        self._stop_all_btn.setIconSize(QSize(14, 14))
-        self._stop_all_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._stop_all_btn.setToolTip(self._tr("Stop everything") + " · Ctrl+Alt+F9")
-        self._stop_all_btn.setAccessibleName(self._tr("Stop everything"))
-        self._stop_all_btn.clicked.connect(self._do_stop_everything)
-        action_row.addWidget(self._stop_all_btn)
-
-        self._mute_btn = _HoverHintButton(self._tr("Mute"))
-        self._mute_btn.setToolTip(self._tr("Mute · F4"))
-        self._mute_btn.setIconSize(QSize(15, 15))
-        self._mute_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._mute_btn.clicked.connect(self._toggle_mute)
-        self._style_mute_btn()
-        action_row.addWidget(self._mute_btn)
-        self._lecture_btn = _HoverHintButton(self._tr("Lecture"))
-        self._lecture_btn.setFixedHeight(30)
-        self._lecture_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "record.svg"))
-        )
-        self._lecture_btn.setIconSize(QSize(14, 14))
-        self._lecture_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._lecture_btn.setToolTip("Start an unlimited lecture recording")
-        self._lecture_btn.setStyleSheet(
-            f"QPushButton {{ background:{C.PANEL2}; color:{C.TEXT_MED}; border:1px solid {C.BORDER}; "
-            f"border-radius:9px; padding:0 7px; text-align:left; }} "
-            f"QPushButton:hover {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO}; border-color:{C.PRI_DIM}; }}"
-        )
-        self._lecture_btn.clicked.connect(self._toggle_lecture_recording)
-        action_row.addWidget(self._lecture_btn)
-        self._lecture_library_btn = QPushButton()
-        self._lecture_library_btn.setFixedSize(28, 28)
-        self._lecture_library_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "files.svg"))
-        )
-        self._lecture_library_btn.setIconSize(QSize(14, 14))
-        self._lecture_library_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._lecture_library_btn.setToolTip("Browse saved lecture recordings")
-        self._lecture_library_btn.setStyleSheet(
-            f"QPushButton {{ background:{C.PANEL2}; border:1px solid {C.BORDER}; "
-            f"border-radius:8px; }} QPushButton:hover {{ border-color:{C.PRI}; }}"
-        )
-        self._lecture_library_btn.clicked.connect(self._show_lecture_library)
-        action_row.addWidget(self._lecture_library_btn)
-        action_row.addStretch(1)
-        # Here rather than beside the message, which it left no room for.
-        action_row.addWidget(self._access_status_button)
-        lay.addLayout(action_row)
-
         return w
+
+    @staticmethod
+    def _chat_view_qss() -> str:
+        return (
+            f"QTextBrowser {{ background: transparent; color: {C.TEXT}; border: 0; "
+            f"padding: 0; selection-background-color: {C.PRI_GHO}; "
+            f"selection-color: {C.WHITE}; }}" + _scroll_qss()
+        )
+
+    def _build_control_row(self, panel: SidePanel) -> QWidget:
+        """On the line between conversation and message field, below every tab:
+        what JARVIS may do, and the two ways to stop him."""
+        row = QWidget()
+        lay = QHBoxLayout(row)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        shape = {"size": (30, 28), "glyph": 15, "pill": True}
+        self._interrupt_btn = IconButton("stop.svg", self._tr("Interrupt"), **shape)
+        self._interrupt_btn.setToolTip(self._tr("Interrupt · Esc"))
+        self._interrupt_btn.clicked.connect(self._do_interrupt)
+        self._stop_all_btn = IconButton(
+            "stop-all.svg", self._tr("Stop everything"), tone="RED_TEXT", **shape
+        )
+        self._stop_all_btn.setObjectName("StopEverything")
+        self._stop_all_btn.setToolTip(self._tr("Stop everything") + " · Ctrl+Alt+F9")
+        self._stop_all_btn.clicked.connect(self._do_stop_everything)
+        lay.addStretch(1)
+        lay.addWidget(self._access_status_button)
+        lay.addStretch(1)
+        lay.addWidget(self._interrupt_btn)
+        lay.addWidget(self._stop_all_btn)
+        panel.line_through = row
+        return row
 
     def _build_quick_drawer(self) -> QWidget:
         """Floating overlay panel shown when the ⚙ header button is toggled."""
@@ -16346,121 +16291,75 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 session.output_buffer = (session.output_buffer + text)[-100_000:]
 
     def _build_input_row(self) -> QFrame:
-        composer = QFrame()
+        composer = ComposerFrame()
         self._chat_composer = composer
-        composer.setObjectName("ChatComposer")
-        composer.setStyleSheet(
-            f"QFrame#ChatComposer {{ background:{C.PANEL2}; border:1px solid {C.BORDER}; border-radius:14px; }}"
-        )
         row = QHBoxLayout(composer)
-        row.setContentsMargins(8, 5, 7, 5)
-        row.setSpacing(6)
+        row.setContentsMargins(6, 0, 6, 0)
+        row.setSpacing(2)
+        inside = {"size": (30, 32), "glyph": 17}
+        self._mute_btn = IconButton("microphone.svg", self._tr("Mute"), **inside)
+        self._mute_btn.clicked.connect(self._toggle_mute)
+        self._style_mute_btn()
+        row.addWidget(self._mute_btn)
+
         self._input = ChatInput()
-        self._input.setPlaceholderText(self._tr("Message or paste a screenshot..."))
-        self._input.setFont(QFont(FONT_UI, 10))
+        self._input.setPlaceholderText(self._tr("Message JARVIS..."))
+        self._input.setAccessibleName(self._tr("Message"))
+        self._input.setFont(ui_font(TypeScale.SECTION))
         self._input.setMinimumWidth(0)
         self._input.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
         )
-        self._input.setMinimumHeight(38)
-        self._input.setMaximumHeight(52)
-        self._input.setStyleSheet(f"""
-            QLineEdit {{
-                background: {C.PANEL2}; color: {C.WHITE};
-                border: 1px solid {C.BORDER}; border-radius: 10px; padding: 3px 7px;
-            }}
-            QLineEdit:focus {{ border: 1px solid {C.PRI}; }}
-        """)
+        self._input.setFixedHeight(34)
         self._input.returnPressed.connect(self._send)
         self._input.image_pasted.connect(self._on_chat_image_pasted)
         self._input.image_paste_failed.connect(
             lambda message: self._append_activity(f"ERR: {message}")
         )
-        row.addWidget(self._input)
+        row.addWidget(self._input, 1)
 
+        # Stands above the field, as the goal does.
         self._pending_image_button = QPushButton(self._tr("Screenshot  ×"))
-        self._pending_image_button.setFixedHeight(26)
+        self._pending_image_button.setObjectName("ChatScreenshotChip")
+        self._pending_image_button.setFont(ui_font(TypeScale.SECONDARY))
+        self._pending_image_button.setFixedHeight(28)
         self._pending_image_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self._pending_image_button.setToolTip("Remove the pasted screenshot")
-        self._pending_image_button.setStyleSheet(f"""
-            QPushButton {{
-                background: {C.PRI_GHO}; color: {C.ACCENT_TEXT};
-                border: 1px solid {C.PRI_DIM}; border-radius: 8px; padding: 0 7px;
-            }}
-            QPushButton:hover {{ border-color: {C.PRI}; }}
-        """)
         self._pending_image_button.clicked.connect(self._clear_pending_chat_image)
         self._pending_image_button.hide()
-        row.addWidget(self._pending_image_button)
 
-        self._access_status_button = QToolButton()
+        self._access_status_button = ModePill()
         self._access_status_button.setObjectName("ChatAccessStatus")
-        self._access_status_button.setFixedHeight(30)
-        self._access_status_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._access_status_button.setToolButtonStyle(
-            Qt.ToolButtonStyle.ToolButtonTextOnly
-        )
-        self._access_status_button.setPopupMode(
-            QToolButton.ToolButtonPopupMode.InstantPopup
-        )
-        self._access_status_button.setStyleSheet(f"""
-            QToolButton {{ background:{C.PANEL}; color:{C.TEXT_MED};
-                border:1px solid {C.BORDER}; border-radius:8px;
-                padding:0 7px; font-size:8pt; }}
-            QToolButton:hover {{ color:{C.ACCENT_TEXT}; border-color:{C.PRI_DIM};
-                background:{C.PRI_GHO}; }}
-            QToolButton::menu-indicator {{ image:none; }}
-        """)
-        self._access_status_button.setToolTip(
-            self._tr("Current assistant mode and computer permissions")
-        )
 
-        self._chat_add_button = QToolButton()
-        self._chat_add_button.setText("+")
-        self._chat_add_button.setFixedSize(38, 34)
-        self._chat_add_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._chat_add_button.setToolTip(
-            self._tr("Add a file, set a goal, or choose the current mode")
+        self._chat_add_button = IconButton(
+            "plus.svg", self._tr("Add a file or a goal"), **inside
         )
-        # QSS treats file: URLs as relative paths on some Windows Qt builds,
-        # producing <app-root>/file:/<app-root>/... and a missing-icon warning.
-        # Give the stylesheet the native absolute path instead.
-        menu_chevron = (BASE_DIR / "assets" / "icons" / "chevron-down.svg").as_posix()
-        self._chat_menu_chevron = menu_chevron
-        self._chat_add_button.setStyleSheet(
-            f"QToolButton {{ background:transparent; color:{C.TEXT_MED}; "
-            f"border:1px solid transparent; border-radius:10px; font-size:18px; padding-right:7px; }}"
-            f"QToolButton:hover {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; border-color:{C.BORDER}; }}"
-            f'QToolButton::menu-indicator {{ image:url("{menu_chevron}"); '
-            f"subcontrol-origin:padding; subcontrol-position:right center; width:9px; height:9px; right:4px; }}"
+        self._chat_add_button.setToolTip(
+            self._tr(
+                "Add a file or a goal. A file can also be dropped here, and a "
+                "screenshot pasted."
+            )
         )
         add_menu = QMenu(self._chat_add_button)
-        add_menu.setStyleSheet(
-            f"QMenu {{ background:{C.PANEL}; color:{C.TEXT}; "
-            f"border:1px solid {C.BORDER_B}; padding:5px; }}"
-            f"QMenu::item {{ padding:7px 22px 7px 25px; border-radius:5px; }}"
-            f"QMenu::item:selected {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO}; }}"
-            f"QMenu::separator {{ height:1px; background:{C.BORDER}; margin:4px 7px; }}"
-        )
-        file_action = add_menu.addAction(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "files.svg")), self._tr("File")
-        )
-        file_action.triggered.connect(self._drop_zone._browse)
-        goal_action = add_menu.addAction(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "goal.svg")),
-            self._tr("Set a goal..."),
-        )
-        goal_action.triggered.connect(self._set_chat_goal)
-        add_menu.addSeparator()
-        mode_menu = add_menu.addMenu(self._tr("Computer control"))
-        self._chat_mode_menu = mode_menu
-        mode_group = QActionGroup(mode_menu)
+        add_menu.aboutToShow.connect(lambda: add_menu.setStyleSheet(menu_qss()))
+        for words, callback in (
+            ("File", self._drop_zone._browse),
+            ("Set a goal...", self._set_chat_goal),
+            ("Lecture recordings", self._show_lecture_library),
+        ):
+            add_menu.addAction(self._tr(words)).triggered.connect(
+                lambda _checked=False, run=callback: run()
+            )
+        self._chat_add_button.setMenu(add_menu)
+        row.addWidget(self._chat_add_button)
+
+        mode_group = QActionGroup(self)
         mode_group.setExclusive(True)
         mode_specs = (
-            ("off", "Off", "chat.svg"),
-            ("ask", "Ask first", "agent.svg"),
-            ("on", "On", "controls.svg"),
-            ("plan", "Plan only", "plan.svg"),
+            ("off", "Off"),
+            ("ask", "Ask first"),
+            ("on", "On"),
+            ("plan", "Plan only"),
         )
         mode_hints = {
             "off": "JARVIS answers and reads, and changes nothing.",
@@ -16469,10 +16368,8 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             "plan": "Prepare steps without running tools.",
         }
         self._chat_mode_actions = {}
-        for mode, title, icon_name in mode_specs:
-            action = mode_menu.addAction(
-                QIcon(str(BASE_DIR / "assets" / "icons" / icon_name)), self._tr(title)
-            )
+        for mode, title in mode_specs:
+            action = QAction(self._tr(title), self)
             action.setCheckable(True)
             action.setChecked(mode == self._chat_interaction_mode)
             action.setData(mode)
@@ -16485,27 +16382,23 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             )
             self._chat_mode_actions[mode] = action
         self._show_chat_mode(self._chat_interaction_mode)
-        self._chat_add_button.setMenu(add_menu)
-        self._chat_add_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        row.addWidget(self._chat_add_button)
         self._input.file_dropped.connect(self._drop_zone._set_file)
         self._refresh_access_status()
 
-        self._chat_send_btn = QPushButton()
-        self._chat_send_btn.setFixedSize(34, 34)
-        self._chat_send_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "send.svg"))
+        self._lecture_time_lbl = ShortLabel(
+            "", figure_font(TypeScale.DATA), "RED_TEXT"
         )
-        self._chat_send_btn.setIconSize(QSize(15, 15))
-        self._chat_send_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._lecture_time_lbl.hide()
+        self._lecture_btn = IconButton("waveform.svg", self._tr("Lecture"), **inside)
+        self._lecture_btn.clicked.connect(self._toggle_lecture_recording)
+        self._update_lecture_button()
+        self._chat_send_btn = IconButton(
+            "send-solid.svg", self._tr("Send message"), **inside
+        )
         self._chat_send_btn.setToolTip(self._tr("Send message · Enter"))
-        self._chat_send_btn.setStyleSheet(f"""
-            QPushButton {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT};
-                border:1px solid {C.PRI_DIM}; border-radius:10px; padding:0; }}
-            QPushButton:hover {{ background:{C.PRI_DIM}; border-color:{C.PRI}; }}
-        """)
         self._chat_send_btn.clicked.connect(self._send)
-        row.addWidget(self._chat_send_btn)
+        for widget in (self._lecture_time_lbl, self._lecture_btn, self._chat_send_btn):
+            row.addWidget(widget)
 
         return composer
 
@@ -16562,13 +16455,6 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
     def _show_chat_mode(self, mode: str) -> None:
         self._chat_interaction_mode = mode
-        name = self._tr(_COMPUTER_CHOICES[mode])
-        title = f"{self._tr('Computer control')}: {name}"
-        mode_menu = getattr(self, "_chat_mode_menu", None)
-        if mode_menu is not None:
-            mode_menu.setTitle(title)
-        if hasattr(self, "_chat_add_button"):
-            self._chat_add_button.setToolTip(title)
         for key, action in getattr(self, "_chat_mode_actions", {}).items():
             action.setChecked(key == mode)
 
@@ -16621,14 +16507,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         if button is None:
             return
 
-        from memory.config_manager import (
-            get_computer_control,
-            get_provider_environment,
-            get_ui_opacity,
-        )
+        from memory.config_manager import get_computer_control
 
         control = get_computer_control()
-        ai_environment = get_provider_environment().title()
         choice = "plan" if self._chat_plan_mode else control["choice"]
         hint = {
             "off": "JARVIS answers and reads, and changes nothing.",
@@ -16645,7 +16526,12 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         button.setAccessibleName(title)
         button.setToolTip(self._tr(hint))
 
-        menu = QMenu(button)
+        # One menu for good: a choice in it leads back here while it closes.
+        menu = button.menu()
+        if menu is None:
+            menu = QMenu(button)
+            button.setMenu(menu)
+            menu.aboutToShow.connect(lambda: self._fill_access_menu(button.menu()))
         # Force Qt to paint the popup with the application palette instead of
         # the native Windows menu surface (which can remain white regardless
         # of the parent widget's stylesheet).
@@ -16658,12 +16544,23 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         menu_palette.setColor(QPalette.ColorRole.Text, QColor(C.TEXT))
         menu.setPalette(menu_palette)
         menu.setStyleSheet(menu_qss())
-        for line in (title, self._tr(hint), f"AI environment  ·  {ai_environment}"):
+
+    def _fill_access_menu(self, menu: QMenu) -> None:
+        """The four choices, then what they mean, then their settings."""
+        from memory.config_manager import get_provider_environment
+
+        menu.clear()
+        menu.addActions(self._chat_mode_actions.values())
+        menu.addSeparator()
+        environment = get_provider_environment().title()
+        for line in (
+            self._access_status_button.toolTip(),
+            f"AI environment  ·  {environment}",
+        ):
             menu.addAction(line).setEnabled(False)
         menu.addSeparator()
         settings_action = menu.addAction(self._tr("Computer control settings…"))
         settings_action.triggered.connect(self._open_permissions_settings)
-        button.setMenu(menu)
 
     def _computer_control_over(self) -> None:
         self._show_computer_control()
@@ -17856,12 +17753,10 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
     def _on_file_selected(self, path: str):
         self._current_file = path
         p = Path(path)
-        cat = _file_category(p)
-        icon, _ = _FILE_ICONS.get(cat, _FILE_ICONS["unknown"])
         size = _fmt_size(p.stat().st_size)
-        self._file_hint.setText(
-            f"{icon}  {p.name}  ·  {size}  ·  Tell {self._assistant_name} what to do with it"
-        )
+        self._file_hint.setText(f"FILE  ·  {p.name}  ·  {size}")
+        self._file_hint.set_note(f"Tell {self._assistant_name} what to do with it")
+        self._file_hint.show()
         self._log.append_log(f"FILE: {p.name} ({size}) loaded")
         if self.on_text_command:
             msg = (
@@ -18832,30 +18727,17 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             hours, remainder = divmod(seconds, 3600)
             minutes, secs = divmod(remainder, 60)
             elapsed = f"{hours:02d}:{minutes:02d}:{secs:02d}"
-            self._lecture_btn.setHint(self._tr("Stop recording"))
-            self._lecture_btn.setIcon(
-                QIcon(str(BASE_DIR / "assets" / "icons" / "stop.svg"))
+            self._lecture_btn.show_icon("waveform.svg", "RED_TEXT")
+            self._lecture_btn.set_name(
+                self._tr("Stop recording"), f"Stop lecture recording - {elapsed}"
             )
-            self._lecture_btn.setToolTip(f"Stop lecture recording - {elapsed}")
-            self._lecture_btn.setStyleSheet(f"""
-                QPushButton {{ background:{C.PRI_GHO}; color:{C.MUTED_C_TEXT};
-                    border:1px solid {C.MUTED_C}; border-radius:9px;
-                    padding:0 7px; text-align:left; }}
-                QPushButton:hover {{ background:{C.PRI_GHO}; border-color:{C.MUTED_C}; }}
-            """)
+            self._lecture_time_lbl.setText(elapsed)
         else:
-            self._lecture_btn.setHint(self._tr("Lecture"))
-            self._lecture_btn.setIcon(
-                QIcon(str(BASE_DIR / "assets" / "icons" / "record.svg"))
+            self._lecture_btn.show_icon("waveform.svg")
+            self._lecture_btn.set_name(
+                self._tr("Lecture"), "Start an unlimited lecture recording"
             )
-            self._lecture_btn.setToolTip("Start an unlimited lecture recording")
-            self._lecture_btn.setStyleSheet(f"""
-                QPushButton {{ background:{C.PANEL2}; color:{C.TEXT_MED};
-                    border:1px solid {C.BORDER}; border-radius:9px;
-                    padding:0 7px; text-align:left; }}
-                QPushButton:hover {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO};
-                    border-color:{C.PRI_DIM}; }}
-            """)
+        self._lecture_time_lbl.setVisible(active)
 
     def _set_muted(self, muted: bool, note: str = ""):
         muted = bool(muted)
@@ -18878,39 +18760,15 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
     def _style_mute_btn(self):
         if self._muted:
-            self._mute_btn.setHint(self._tr("Unmute"))
-            self._mute_btn.setIcon(
-                QIcon(str(BASE_DIR / "assets" / "icons" / "microphone-muted.svg"))
+            self._mute_btn.show_icon("microphone-muted.svg", "MUTED_C_TEXT")
+            self._mute_btn.set_name(
+                self._tr("Unmute"), "Microphone muted · click to unmute · F4"
             )
-            self._mute_btn.setText(
-                self._tr("Unmute") if self._mute_btn.underMouse() else ""
-            )
-            self._mute_btn.setToolTip("Microphone muted · click to unmute · F4")
-            self._mute_btn.setStyleSheet(f"""
-                QPushButton {{
-                    background: {C.PANEL2}; color: {C.MUTED_C_TEXT};
-                    border: 1px solid {C.MUTED_C}; border-radius: 9px;
-                    padding: 0 7px; text-align: left;
-                }}
-                QPushButton:hover {{ background:{C.PRI_GHO}; }}
-            """)
         else:
-            self._mute_btn.setHint(self._tr("Mute"))
-            self._mute_btn.setIcon(
-                QIcon(str(BASE_DIR / "assets" / "icons" / "microphone.svg"))
+            self._mute_btn.show_icon("microphone.svg")
+            self._mute_btn.set_name(
+                self._tr("Mute"), "Microphone active · click to mute · F4"
             )
-            self._mute_btn.setText(
-                self._tr("Mute") if self._mute_btn.underMouse() else ""
-            )
-            self._mute_btn.setToolTip("Microphone active · click to mute · F4")
-            self._mute_btn.setStyleSheet(f"""
-                QPushButton {{
-                    background: {C.PANEL2}; color: {C.GREEN_TEXT};
-                    border: 1px solid {C.GREEN}; border-radius: 9px;
-                    padding: 0 7px; text-align: left;
-                }}
-                QPushButton:hover {{ background: {C.PRI_GHO}; }}
-            """)
 
     def _send(self):
         if self._pending_chat_image is not None:
@@ -19116,8 +18974,8 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             if len(raw_request) > 320:
                 if raw_id in self._expanded_chat_turns:
                     request_more = (
-                        f'<div style="margin-top:4px;"><a href="collapse-turn:{turn_id}" '
-                        f'style="color:{C.TEXT_DIM};text-decoration:none;font-size:9pt;">Show less</a></div>'
+                        f'<p style="margin:3px 0 0 0;font-size:12px;"><a href="collapse-turn:{turn_id}" '
+                        f'style="color:{C.ACCENT_TEXT};text-decoration:none;">Show less</a></p>'
                     )
                 else:
                     short_request = raw_request[:320].rsplit(" ", 1)[0].rstrip()
@@ -19125,47 +18983,45 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                         _html.escape(short_request).replace("\n", "<br>") + "…"
                     )
                     request_more = (
-                        f'<div style="margin-top:4px;"><a href="expand-turn:{turn_id}" '
-                        f'style="color:{C.ACCENT_TEXT};text-decoration:none;font-size:9pt;">Show more</a></div>'
+                        f'<p style="margin:3px 0 0 0;font-size:12px;"><a href="expand-turn:{turn_id}" '
+                        f'style="color:{C.ACCENT_TEXT};text-decoration:none;">Show more</a></p>'
                     )
-            status = _html.escape(str(row.get("status", "pending")).upper())
-            status_label = (
-                "WAITING"
-                if status == "PENDING"
-                else "ERROR" if status == "ERROR" else ""
-            )
+            status = str(row.get("status", "pending")).upper()
             if result:
-                answer, answer_color = result, C.TEXT
+                answer = result
+                answer_color = C.MUTED_C_TEXT if status == "ERROR" else C.TEXT
             elif status == "PENDING":
                 answer, answer_color = "Waiting for JARVIS...", C.TEXT_DIM
             else:
-                answer, answer_color = "No response recorded.", C.MUTED_C
-            response_stamp = str(row.get("response_time") or row.get("time") or "")
-            stamp_title = _html.escape(response_stamp, quote=True)
+                answer, answer_color = "No response recorded.", C.MUTED_C_TEXT
+            failed = (
+                f'<p style="margin:0 0 4px 0;color:{C.MUTED_C_TEXT};font-size:12px;'
+                f'font-weight:600;">{self._tr("Error")}</p>'
+                if status == "ERROR"
+                else ""
+            )
+            asked = re.search(r"\b\d\d:\d\d", str(row.get("time") or ""))
+            copy_answer = (
+                f'<p style="margin:6px 0 0 0;">{_chat_mark("copy-answer", turn_id)}</p>'
+                if result
+                else ""
+            )
+            # What was asked stands on the right, the answer on the left. Empty
+            # cells keep both from running over the whole width.
             cards.append(
-                f'<table width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:4px;">'
-                f'<tr><td align="right"><table width="84%" cellspacing="0" cellpadding="0">'
-                f'<tr><td style="padding:7px 9px;background:{C.PANEL3};border:1px solid {C.BORDER};'
-                f'border-right:2px solid {C.ACC};border-radius:11px;">'
                 f'<table width="100%" cellspacing="0" cellpadding="0"><tr>'
-                f'<td style="color:{C.TEXT_MED};font-size:8pt;font-weight:600;padding-bottom:2px;">You</td>'
-                f'<td align="right"><a href="copy-user:{turn_id}" title="Copy message" '
-                f'style="color:{C.TEXT_DIM};text-decoration:none;font-size:10pt;">⧉</a>'
-                f'&nbsp;&nbsp;<a href="delete-turn:{turn_id}" title="Delete this turn" '
-                f'style="color:{C.TEXT_DIM};text-decoration:none;font-size:10pt;">×</a></td>'
-                f'</tr></table><div style="color:{C.TEXT};font-size:9pt;line-height:1.35;">{request_display}</div>{request_more}'
-                f'</td></tr></table></td></tr><tr><td height="5"></td></tr>'
-                f'<tr><td align="left"><table width="96%" cellspacing="0" cellpadding="0">'
-                f'<tr><td style="padding:3px 8px 1px 8px;background:transparent;">'
-                f'<div style="color:{C.ACCENT_TEXT};font-size:8pt;font-weight:bold;margin-bottom:3px;">JARVIS'
-                f'{(" · " + status_label) if status_label else ""}</div>'
-                f'<div style="color:{answer_color};font-size:10pt;line-height:1.4;">{answer}</div>'
-                f'<div style="margin-top:3px;"><a href="copy-answer:{turn_id}" title="Copy response · {stamp_title}" '
-                f'style="color:{C.TEXT_DIM};text-decoration:none;font-size:10pt;">⧉</a>'
-                f"</div>"
-                f"</td></tr></table></td></tr>"
-                f'<tr><td style="padding:7px 3% 3px 3%;"><div style="border-top:1px solid {C.BORDER};opacity:0.55;"></div></td></tr>'
-                f"</table>"
+                f'<td width="12%"></td><td align="right">'
+                f'<p style="margin:0;color:{C.TEXT_MED};line-height:120%;">{request_display}</p>'
+                f"{request_more}"
+                f'<p style="margin:3px 0 0 0;color:{C.TEXT_DIM};font-size:11px;">'
+                f'{_chat_mark("copy-user", turn_id)}&nbsp;&nbsp;'
+                f'{_chat_mark("delete-turn", turn_id)}'
+                f'{"&nbsp;&nbsp;" + asked.group(0) if asked else ""}</p></td></tr></table>'
+                f'<table width="100%" cellspacing="0" cellpadding="0" '
+                f'style="margin-top:20px;margin-bottom:30px;"><tr><td>'
+                f"{failed}"
+                f'<p style="margin:0;color:{answer_color};line-height:120%;">{answer}</p>'
+                f'{copy_answer}</td><td width="6%"></td></tr></table>'
             )
         if not cards:
             empty_title = _html.escape(self._tr("No messages yet"))
@@ -19176,17 +19032,17 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 self._tr("Previous conversations and saved memories are unchanged.")
             )
             cards.append(
-                f'<div style="padding:30px 12px 20px;text-align:center;">'
-                f'<div style="color:{C.TEXT};font-size:12pt;font-weight:600;'
-                f'margin-bottom:7px;">{empty_title}</div>'
-                f'<div style="color:{C.TEXT_MED};font-size:10pt;line-height:1.45;'
-                f'margin-bottom:7px;">{empty_hint}</div>'
-                f'<div style="color:{C.TEXT_DIM};font-size:9pt;line-height:1.4;">'
-                f"{empty_note}</div></div>"
+                f'<div style="text-align:center;">'
+                f'<p style="margin:44px 12px 10px 12px;color:{C.WHITE};font-size:20px;'
+                f'font-weight:600;">{empty_title}</p>'
+                f'<p style="margin:0 12px 10px 12px;color:{C.TEXT_MED};font-size:14px;'
+                f'line-height:120%;">{empty_hint}</p>'
+                f'<p style="margin:0 12px;color:{C.TEXT_DIM};font-size:12px;'
+                f'line-height:120%;">{empty_note}</p></div>'
             )
         self._chat_view.setHtml(
-            f'<html><body style="font-family:Inter,Segoe UI,sans-serif;font-size:10pt;color:{C.TEXT};'
-            f'background-color:{C.PANEL2};margin:0;">'
+            f'<html><body style="font-family:Inter,Segoe UI,sans-serif;font-size:'
+            f'{TypeScale.ANSWER}px;color:{C.TEXT};margin:0;">'
             + "".join(cards)
             + "</body></html>"
         )
@@ -19406,8 +19262,8 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                     preview = preview[:69].rstrip() + "…"
                 updated = str(chat.get("updated_at") or chat.get("created_at") or "")
                 label = (
-                    f"{title}\n{preview or 'No messages yet'}"
-                    f" · {len(turns)} messages · {updated}"
+                    f"{title}\n{len(turns)} messages · {updated}"
+                    f" · {preview or 'No messages yet'}"
                 )
                 item = QListWidgetItem(label)
                 item.setData(Qt.ItemDataRole.UserRole, chat_id)
@@ -19587,6 +19443,8 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
     def _apply_state(self, state: str):
         self.hud.set_activity_state(state)
+        busy = str(state).upper() in {"THINKING", "PROCESSING", "SPEAKING"}
+        self._interrupt_btn.show_icon("stop.svg", "RED_TEXT" if busy else "")
 
     def _check_config(self) -> bool:
         from memory.config_manager import ready_to_start

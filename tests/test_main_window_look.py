@@ -6,7 +6,9 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -17,9 +19,9 @@ from PyQt6.QtCore import QCoreApplication, QPoint, QRectF, Qt
 
 QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
 
-from PyQt6.QtGui import QImage, QPalette
+from PyQt6.QtGui import QFont, QImage, QPalette
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QToolTip, QWidget
+from PyQt6.QtWidgets import QApplication, QScrollArea, QToolTip, QWidget
 
 import ui
 from gui.app import main_window as implementation
@@ -209,6 +211,16 @@ def test_the_goal_stands_in_the_header_and_leaves_with_the_chat_goal(window):
     assert window._header_goal.isHidden()
 
 
+def test_tags_in_a_shortened_goal_are_read_as_text(app):
+    from gui.components.panel import ShortLabel
+
+    label = ShortLabel("Make the <h1>heading</h1> bigger", QFont(), "TEXT")
+    label.set_note("Goal of this chat")
+    label.resize(40, 20)
+    label.grab()
+    assert "&lt;h1&gt;heading" in label.toolTip()
+
+
 def test_the_tabs_fill_their_tray_and_drop_the_icons_first(app):
     from gui.components.panel import PanelTabs
 
@@ -251,6 +263,106 @@ def test_header_panels_and_sphere_stand_side_by_side(window, app, size):
     assert right[0] + right[2] == size[0] - pad
     assert left[1] + left[3] == right[1] + right[3] == size[1] - 34 - gap
     assert left[2] >= 260 and right[2] >= 300
+
+
+def test_both_ways_to_stop_are_in_view_on_every_tab(window, app):
+    window.resize(820, 580)
+    window.show()
+    whole = window._right_panel.rect()
+    for state in ("LISTENING", "THINKING"):
+        window._apply_state(state)
+        for tab in range(window._work_tabs.count()):
+            window._work_tabs.setCurrentIndex(tab)
+            app.processEvents()
+            for button in (window._interrupt_btn, window._stop_all_btn):
+                assert button.isVisible() and button.isEnabled()
+                corner = button.mapTo(window._right_panel, QPoint(0, 0))
+                assert whole.contains(button.rect().translated(corner))
+        red = "RED_TEXT" if state == "THINKING" else ""
+        assert window._interrupt_btn.tone == red
+        assert C.RED_TEXT in _colours(window._stop_all_btn)
+
+
+def test_the_computer_control_pill_holds_the_choices_and_their_settings(window):
+    pill = window._access_status_button
+    menu = pill.menu()
+    menu.aboutToShow.emit()
+    words = [action.text() for action in menu.actions() if not action.isSeparator()]
+    assert words[:4] == ["Off", "Ask first", "On", "Plan only"]
+    assert words[-1] == "Computer control settings…"
+    window._refresh_access_status()
+    assert pill.menu() is menu, "it may still be open"
+
+    pill.setText("Computer control: Ask first")
+    pill.resize(pill.sizeHint())
+    assert pill.shown_text() == "Computer control: Ask first"
+    pill.resize(pill.minimumSizeHint())
+    assert pill.shown_text() == "Ask first"
+
+
+def test_the_plus_of_the_message_field_holds_file_goal_and_recordings(window):
+    menu = window._chat_add_button.menu()
+    names = [action.text() for action in menu.actions()]
+    assert names == ["File", "Set a goal...", "Lecture recordings"]
+    assert "screenshot" in window._chat_add_button.toolTip()
+
+
+def test_a_lecture_recording_shows_its_time_in_red(window, app):
+    window.show()
+    assert not window._lecture_time_lbl.isVisible()
+    window._lecture_recorder = SimpleNamespace(recording=True)
+    window._lecture_started_monotonic = time.monotonic() - 754
+    try:
+        window._update_lecture_button()
+        app.processEvents()
+        assert window._lecture_time_lbl.text() == "00:12:34"
+        assert window._lecture_time_lbl.isVisible()
+        assert C.RED_TEXT in _colours(window._lecture_btn)
+    finally:
+        window._lecture_recorder = None
+    window._update_lecture_button()
+    assert not window._lecture_time_lbl.isVisible()
+
+
+def test_an_attached_file_is_named_above_the_message_field(window, tmp_path):
+    assert window._file_hint.isHidden()
+    report = tmp_path / "report.pdf"
+    report.write_bytes(b"0" * 2048)
+    window._on_file_selected(str(report))
+    assert not window._file_hint.isHidden()
+    assert "report.pdf" in window._file_hint.text()
+
+
+def test_failed_and_waiting_answers_have_a_colour_of_their_own(window):
+    turns = [
+        {"id": "a", "request": "One", "result": "It broke", "status": "error"},
+        {"id": "b", "request": "Two", "result": "", "status": "pending"},
+    ]
+    with patch.object(window, "_active_chat_turns", return_value=turns):
+        window._refresh_chat()
+    document = window._chat_view.document()
+
+    def colour(words):
+        return document.find(words).charFormat().foreground().color().name()
+
+    assert colour("It broke") == C.MUTED_C_TEXT.lower()
+    assert "Error" in document.toPlainText(), "not by colour alone"
+    assert colour("Waiting") == C.TEXT_DIM.lower()
+    assert colour("One") == C.TEXT_MED.lower()
+
+
+def test_every_system_detail_is_in_view_on_a_laptop(window, app):
+    window.resize(1440, 810)
+    window.show()
+    QTest.qWait(50)
+    rows = window._left_panel.findChild(DetailRows)
+    area = rows.parentWidget()
+    while not isinstance(area, QScrollArea):
+        area = area.parentWidget()
+    assert area.verticalScrollBar().maximum() == 0
+    window.resize(1440, 1000)
+    QTest.qWait(50)
+    assert {label.height() for label in rows.findChildren(QWidget)} == {21}
 
 
 def _colours(widget) -> set[str]:

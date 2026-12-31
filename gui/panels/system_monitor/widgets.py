@@ -294,8 +294,11 @@ class MetricTrendChart(QWidget):
         self._load = load
         self._samples: list[tuple[float, float]] = []
         self.setAccessibleName(title)
-        self.setMinimumHeight(128)
+        self.setMinimumHeight(96)  # where the window is low
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+
+    def sizeHint(self) -> QSize:
+        return QSize(200, 128)
 
     def retranslate_painted(self, translate: Callable[[str], str]) -> None:
         """Change the painted words after a live switch of the language."""
@@ -474,7 +477,7 @@ class _Value(QLabel):
         super().__init__("--")
         self.setFont(figure_font(TypeScale.SECONDARY))
         self.setMinimumWidth(1)
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -497,8 +500,11 @@ class _Value(QLabel):
 class DetailRows(QWidget):
     """Facts to read off: the name on the left, the value on the right.
 
+    The rows move together a little where the window is low.
     No style here sets a background: a tooltip would inherit it and have none.
     """
+
+    _ROW, _LOW_ROW = 21, 18
 
     def __init__(self, rows: list[tuple[str, str]], parent=None):
         super().__init__(parent)
@@ -513,7 +519,8 @@ class DetailRows(QWidget):
             label.setStyleSheet(f"color:{C.TEXT_DIM};")
             value = _Value()
             for widget in (label, value):
-                widget.setFixedHeight(21)
+                widget.setMinimumHeight(self._LOW_ROW)
+                widget.setMaximumHeight(self._ROW)
             # Each value takes what its own name leaves.
             line = QHBoxLayout()
             line.setSpacing(12)
@@ -523,6 +530,12 @@ class DetailRows(QWidget):
             self.names[key] = label
             self._values[key] = value
             self.set_value(key, "--", C.TEXT_DIM)
+
+    def sizeHint(self) -> QSize:
+        return QSize(super().sizeHint().width(), self._ROW * len(self._values))
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(super().minimumSizeHint().width(), self._LOW_ROW * len(self._values))
 
     def text(self, key: str) -> str:
         return self._values[key].text()

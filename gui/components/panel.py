@@ -1,14 +1,15 @@
-"""The frame of the window in the Graphite look: panels, their tabs, the tags
-and buttons of the header.
+"""The frame of the window in the Graphite look: panels, their tabs, the parts
+of the header and of the message field.
 
-The measures come from ``Panel``, ``Tabs``, ``ConnectionTag``, ``IconButton``
-and ``Header`` in design/graphite/components/bundle.js and bundle.css.
+The measures come from ``Panel``, ``Tabs``, ``ConnectionTag``, ``IconButton``,
+``Header``, ``ControlMode`` and ``Composer`` in design/graphite/components/bundle.js and bundle.css.
 Everything painted here reads its colours when it paints, so a change of the
 theme or the accent needs no restyling.
 """
 
 from __future__ import annotations
 
+import html
 import math
 from collections.abc import Sequence
 
@@ -24,6 +25,7 @@ from PyQt6.QtGui import (
     QPixmap,
 )
 from PyQt6.QtWidgets import (
+    QFrame,
     QLabel,
     QPushButton,
     QSizePolicy,
@@ -98,6 +100,7 @@ class SidePanel(QWidget):
         super().__init__()
         self.setObjectName(name)
         self.lit = lit
+        self.line_through: QWidget | None = None  # a row on a line of its own
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.restyle()
 
@@ -113,6 +116,10 @@ class SidePanel(QWidget):
         p = QPainter(self)
         width = self.width()
         p.fillRect(QRectF(1, self.RULE, width - 2, 1), qcol(C.BORDER))
+        if self.line_through is not None:
+            row = self.line_through
+            y = row.mapTo(self, row.rect().center()).y()
+            p.fillRect(QRectF(1, y, width - 2, 1), qcol(C.BORDER))
 
         edge = QLinearGradient(0.22 * width, 0, 0.78 * width, 0)
         edge.setColorAt(0, qcol(C.EDGE, 0))
@@ -287,11 +294,13 @@ class ShortLabel(QLabel):
     def _explain(self, cut: bool) -> None:
         self._cut = cut
         tip = "\n".join(filter(None, (self.text() if cut else "", self._note)))
+        if "<" in tip:  # a goal or a file name with tags in it
+            tip = f"<qt>{html.escape(tip)}</qt>".replace("\n", "<br>")
         if self.toolTip() != tip:
             self.setToolTip(tip)
 
     def _room(self) -> QRectF:
-        return QRectF(self.rect())
+        return QRectF(self.contentsRect())
 
     def _colour(self) -> str:
         return getattr(C, self._token)
@@ -375,53 +384,179 @@ class Tag(ShortLabel):
         p.end()
 
 
-class HeaderButton(QPushButton):
-    """A button that is only a picture: grey, white when pointed at or on."""
+class IconButton(QPushButton):
+    """A button that is only a picture: grey, white when pointed at or on.
 
-    SIZE = 32
+    ``tone`` names a colour token for a picture that says something, such as
+    red for stop. ``danger`` fills the button with red under the pointer.
+    """
 
-    def __init__(self, icon: str, name: str, *, danger: bool = False):
+    def __init__(
+        self,
+        icon: str,
+        name: str,
+        *,
+        size: tuple[int, int] = (32, 32),
+        glyph: int = 16,
+        tone: str = "",
+        danger: bool = False,
+        pill: bool = False,
+    ):
         super().__init__()
         self.icon_name = icon
+        self.tone = tone
+        self._glyph = glyph
         self._danger = danger
-        self.setFixedSize(self.SIZE, self.SIZE)
+        self._pill = pill
+        self.setFixedSize(*size)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         # A click leaves the keyboard where it was, as in the message field.
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.set_name(name)
         self.restyle()
 
-    def set_name(self, name: str) -> None:
-        self.setToolTip(name)
+    def set_name(self, name: str, tip: str = "") -> None:
+        """What is read out, and the tooltip if it says more."""
+        self.setToolTip(tip or name)
         self.setAccessibleName(name)
 
-    def set_icon_name(self, icon: str) -> None:
-        self.icon_name = icon
-        self.update()
+    def show_icon(self, icon: str, tone: str = "") -> None:
+        if (icon, tone) != (self.icon_name, self.tone):
+            self.icon_name, self.tone = icon, tone
+            self.restyle()
+            self.update()
 
     def restyle(self) -> None:
+        radius = self.height() // 2 if self._pill else Radius.FIELD
+        fill = C.PANEL2 if self._pill else "transparent"
+        line = C.BORDER_A if self._pill else "transparent"
         hover = C.RED if self._danger else C.PANEL3
+        toned = getattr(C, self.tone.removesuffix("_TEXT")) if self.tone else C.BORDER_H
         self.setStyleSheet(
-            f"QPushButton {{ background: transparent; border: 1px solid transparent; "
-            f"border-radius: {Radius.FIELD}px; padding: 0; }}"
+            f"QPushButton {{ background: {fill}; border: 1px solid {line}; "
+            f"border-radius: {radius}px; padding: 0; }}"
             f"QPushButton:checked {{ background: {C.PANEL3}; border-color: {C.BORDER_B}; }}"
-            f"QPushButton:hover {{ background: {hover}; }}"
+            f"QPushButton:hover {{ background: {hover}; "
+            f"border-color: {toned if self._pill else 'transparent'}; }}"
             f"QPushButton:pressed {{ background: {C.RED if self._danger else C.PRI_GHO}; }}"
             f"QPushButton:focus {{ border: {Focus.RING_WIDTH}px solid {C.FOCUS}; }}"
             f"QPushButton::menu-indicator {{ image: none; width: 0; }}"
         )
 
+    def _colour(self) -> str:
+        if not self.isEnabled():
+            return C.TEXT_DIM
+        if self._danger and (self.underMouse() or self.isDown()):
+            return C.ON_STATUS
+        if self.tone:
+            return getattr(C, self.tone)
+        if self.underMouse() or self.isChecked() or self.isDown():
+            return C.WHITE
+        return C.TEXT_MED
+
     def paintEvent(self, event):
         super().paintEvent(event)
-        if not self.isEnabled():
-            colour = C.TEXT_DIM
-        elif self._danger and (self.underMouse() or self.isDown()):
-            colour = C.ON_STATUS
-        elif self.underMouse() or self.isChecked() or self.isDown():
-            colour = C.WHITE
-        else:
-            colour = C.TEXT_MED
         p = QPainter(self)
-        place = QPointF((self.width() - 16) / 2, (self.height() - 16) / 2)
-        p.drawPixmap(place, tinted(self.icon_name, colour, 16, self.devicePixelRatioF()))
+        size = self._glyph
+        place = QPointF(
+            round((self.width() - size) / 2), round((self.height() - size) / 2)
+        )
+        p.drawPixmap(
+            place, tinted(self.icon_name, self._colour(), size, self.devicePixelRatioF())
+        )
         p.end()
+
+
+# ── Conversation ─────────────────────────────────────────────────────────────
+
+
+class ModePill(QPushButton):
+    """How far JARVIS may use the mouse and keyboard; a click opens its menu.
+
+    In a narrow panel the words before the colon go, never the choice."""
+
+    _MARK = 21  # the lock and its gap
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedHeight(28)
+        self.setFont(ui_font(TypeScale.SECONDARY))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.restyle()
+
+    def restyle(self) -> None:
+        self.setStyleSheet("QPushButton::menu-indicator { image: none; width: 0; }")
+
+    def _needs(self, text: str) -> int:
+        words = QFontMetricsF(self.font()).horizontalAdvance(text)
+        return math.ceil(words) + self._MARK + 26
+
+    def shown_text(self) -> str:
+        text = self.text()
+        return text if self._needs(text) <= self.width() else text.split(": ")[-1]
+
+    def sizeHint(self) -> QSize:
+        return QSize(self._needs(self.text()), 28)
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(self._needs(self.text().split(": ")[-1]), 28)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        lively = self.underMouse() or self.isDown()
+        text = self.shown_text()
+        width = min(self.width(), self._needs(text))
+        shape = QRectF((self.width() - width) / 2, 0, width, 28)
+        shape.adjust(0.5, 0.5, -0.5, -0.5)
+        ring = self.hasFocus()
+        p.setPen(
+            QPen(qcol(C.FOCUS), Focus.RING_WIDTH)
+            if ring
+            else QPen(qcol(C.BORDER_H if lively else C.BORDER_A))
+        )
+        p.setBrush(qcol(C.PANEL2))
+        p.drawRoundedRect(shape, shape.height() / 2, shape.height() / 2)
+        colour = C.WHITE if lively else C.TEXT_MED
+        p.drawPixmap(
+            QPointF(round(shape.left() + 12), 7),
+            tinted("lock.svg", colour, 14, self.devicePixelRatioF()),
+        )
+        p.setFont(self.font())
+        p.setPen(qcol(colour))
+        p.drawText(
+            shape.adjusted(12 + self._MARK, 0, 0, 0),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            text,
+        )
+        p.end()
+
+
+class ComposerFrame(QFrame):
+    """The frame of the message field; its outline follows the keyboard."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("ChatComposer")
+        self.setFixedHeight(44)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        inside = self.focusWidget()
+        typing = inside is not None and inside.hasFocus()
+        p.setPen(QPen(qcol(C.PRI_DIM if typing else C.BORDER_A)))
+        p.setBrush(qcol(C.PANEL2))
+        shape = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        p.drawRoundedRect(shape, Radius.FIELD - 0.5, Radius.FIELD - 0.5)
+        p.end()
+
+
+def chip_qss(selector: str) -> str:
+    """A fact that goes with the next message: goal, screenshot, file."""
+    return (
+        f"{selector} {{ background: {C.PRI_GHO}; color: {C.ACCENT_TEXT}; "
+        f"border: 1px solid {C.PRI_DIM}; border-radius: {Radius.FIELD}px; }}"
+    )
