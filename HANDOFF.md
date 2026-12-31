@@ -1,3 +1,11 @@
+# Handoff: releases are off (2026-12-31)
+
+- `ccf9f6c` deleted `.github/workflows/release.yml` and `7b97016` uploaded an older copy as `release.yml.txt`, so merges publish nothing. Latest release: v2.0.12. Not known whether this was meant.
+- To restore, take `ccf9f6c^` (signing step, `RELEASE_TOKEN` secret), not the `.txt`. The README badge and `docs/development.md` still describe releases as working.
+- `CLAUDE.md` says releases are off; change that bullet when they are restored.
+
+---
+
 # Handoff: Graphite look of the Qt window (2026-12-31)
 
 - Goal: the look in `design/graphite/` replaces the present one in `gui/`; no change in behaviour. The plan has phases 0 to 9 and was approved by the user on 2026-12-30.

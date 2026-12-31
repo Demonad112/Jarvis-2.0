@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 JARVIS is two programs: a window that draws, and a Python core that listens, talks to the model and runs tools.
 
 ## Commands
@@ -23,6 +25,9 @@ $env:QT_QPA_PLATFORM = "offscreen"
 cd desktop; cargo fmt --check; cargo clippy --locked --all-targets -- -D warnings; cargo test --locked
 ```
 
+- Full suite: `python -m pytest -q tests`. Run targeted files locally and leave the full suite to GitHub Actions. One test: `tests/test_x.py::test_name`.
+- Qt window to PNG: `design\preview_window.py` (main window), `design\preview_screens.py <name>` (dialogs and panels).
+- Tests are meant for Windows; a result from a Linux container does not verify a change.
 - On a local PC run one pytest at a time: overlapping runs can fail on the shared temp folder.
 - Close any running JARVIS before starting one: one profile allows one instance.
 - No Python linter or formatter is configured.
@@ -36,6 +41,9 @@ cd desktop; cargo fmt --check; cargo clippy --locked --all-targets -- -D warning
 
 ## Architecture
 
+- `main.py` assembles the core: tool declarations, dispatch, life cycle. `jarvis_core/` is the same core without a window and what it offers one.
+- Two voice paths: Gemini Live (one connection), or a pipeline of speech recognition, model and voice from `providers/`.
+- A tool call goes: gateway and policy, question (`core/confirm.py`), run beside the conversation (`core/tool_lanes.py`), then `core/secret_filter.py` cleans the result before the model sees it.
 - The core knows the window only through `core/ui_port.py` (`UiPort`) and must work with Qt uninstalled; CI tests this.
 - The Qt window (`gui/`) runs in the core's process. The Rust window (`desktop/`) is a separate process that starts the core with `--connect`.
 - `core/ipc/messages.py` is the only source of the IPC message types. After changing it run `python -m core.ipc.rust`; never hand-edit `desktop/crates/protocol/src/generated.rs` or `tests/examples.json` beside it.
@@ -63,7 +71,7 @@ cd desktop; cargo fmt --check; cargo clippy --locked --all-targets -- -D warning
 - `tests.yml` runs on pull requests, not on branch pushes; a job runs only when its code changed, and a release runs all of them.
 - Tests are Windows only: add no macOS or Linux test jobs, and a failure that only happens there needs no work.
 - `origin` is `Demonad112/Jarvis-2.0`; `upstream` is read-only. Pass `--repo Demonad112/Jarvis-2.0` to `gh`.
-- **Every change merged to `main` publishes a release**, except `*.md`, `docs/` and `LICENSE`. The version comes from `pyproject.toml` if it was raised, otherwise the patch number goes up.
+- **Releases are off:** the workflow sits in `.github/workflows/release.yml.txt`, so merging publishes nothing. That file is older than the last active version (`git show ccf9f6c^:.github/workflows/release.yml`). When active, every merge to `main` publishes a release, except `*.md`, `docs/` and `LICENSE`; the version comes from `pyproject.toml` if it was raised, otherwise the patch number goes up.
 - `requirements.txt` (used by `setup.py` and CI) and `pyproject.toml` must name the same packages for the same systems; only version limits may differ.
 
 ## Further reading
