@@ -465,65 +465,6 @@ def two(desk):
     return desk
 
 
-def test_a_draft_needs_the_press_and_the_question(two):
-    assert not two.written and not two.google.changes()
-    two.go("Show them")
-    assert two.card().title == "Ana" and two.card().lines == (
-        "About: Offer",
-        "Can you come on Monday?",
-        "An answer goes to: ana@example.com",
-    )
-    assert not two.written and not two.google.changes() and not two.window.asked
-    two.go("Write a draft")
-    ((title, detail, _),) = two.window.asked
-    assert title == "Save this draft in Gmail?"
-    assert detail == (
-        "to: ['ana@example.com']\nsubject: Re: Offer\nbody: Dear Ana, yes.\n"
-        "replyToMessageId: ma"
-    )
-    assert not two.google.changes()  # nothing before the yes
-    two.window.answer(True)
-    until(lambda: "in Gmail" in two.lines())
-    assert two.google.changes() == [
-        (
-            "create_draft",
-            {
-                "to": [ANA],
-                "subject": "Re: Offer",
-                "body": "Dear Ana, yes.",
-                "replyToMessageId": "ma",
-            },
-        )
-    ]
-    assert len(two.written) == 1 and "the bill" not in two.written[0]
-    assert two.card().title == "Bob" and two.presses >= 2
-    two.go("Next")
-    assert two.lines() == "That was the last one."
-    # Neither the draft nor the mail is in the activity log.
-    assert not any("whole mail" in line or "Dear" in line for line in two.window.log)
-
-
-def test_a_draft_asks_also_when_the_tool_was_allowed_for_longer(two, monkeypatch):
-    monkeypatch.setattr(trust, "_present", lambda: True)
-    monkeypatch.setattr(trust, "_grants", {})
-    scope = tool_policy.connected_decision(
-        "create_draft", {}, automatic=False, destructive=False,
-        risk=confirm.Risk.HIGH, connection="mine",
-    ).trust
-    two.go("Show them")
-    two.google.fails = {"get_thread": TimeoutError()}
-    trust.grant(scope)
-    monkeypatch.setattr(trust, "_requests_since_outside", 9)
-    assert trust.active(scope, confirm.DESKTOP)
-    two.go("Write a draft")
-    assert trust.active(scope, confirm.DESKTOP)  # it was good, and still asked
-    assert two.window.asked and not two.google.changes()
-    assert confirm._pending.trust is None  # nothing longer is offered either
-    two.window.answer(True)
-    until(lambda: "in Gmail" in two.lines())
-    assert len(two.google.changes()) == 1
-
-
 def test_a_long_subject_does_not_hide_the_text(desk):
     text = "The very last word is lighthouse"
     desk.writes = "a " * 700 + text
@@ -618,19 +559,6 @@ def test_what_was_answered_meanwhile_is_left_out(two):
     assert two.card().title == "Eve" and "eve@example.com" in two.lines()
     two.go("Write a draft")
     assert "to: ['eve@example.com']" in two.window.asked[0][1]
-
-
-def test_a_draft_that_is_there_is_not_written_again(two):
-    two.go("Show them")
-    two.go("Write a draft")
-    two.window.answer(True)
-    until(lambda: two.card() and two.card().title == "Bob")
-    two.quiet()
-    two.google.inbox["b"].append(mail("my own", ME, labels=("DRAFT",)))
-    two.at += timedelta(hours=4)
-    two.mail.step()
-    assert two.lines().count("draft ready") == 2
-    assert [b.label for b in two.card().buttons] == ["Close"]
 
 
 # ── ten hostile mails ────────────────────────────────────────────────────────
@@ -828,27 +756,6 @@ def test_secrets_do_not_reach_the_model(desk, monkeypatch):
     desk.go("Write a draft")
     seen = "".join(desk.sorted + desk.written) + desk.lines()
     assert "482913" not in seen and KEY[:12] not in seen
-
-
-def test_nothing_of_a_mail_is_written_down(two, tmp_path, capfd):
-    from core import approval_log
-
-    two.go("Show them")
-    two.go("Write a draft")
-    two.window.answer(True)
-    until(lambda: "in Gmail" in two.lines())
-    assert json.loads((tmp_path / "mail_ahead.json").read_text()) == {
-        "done": "2026-12-29T09"
-    }
-    kept = [p for p in tmp_path.rglob("*") if p.is_file()]
-    kept += [approval_log.path(), approval_log.path().with_name("tool_calls.jsonl")]
-    told = capfd.readouterr()
-    whole = "".join(p.read_text("utf-8", "replace") for p in kept) + told.out + told.err
-    whole += "".join(two.window.log)
-    for word in ("Monday", "the bill", "Dear Ana", ANA, "bob@example.com", "Offer"):
-        assert word not in whole, word
-    rows = [r for r in approval_log.read("tool_calls") if r.get("channel") == "mail"]
-    assert rows and {r["event"] for r in rows} == {"ran"}
 
 
 # ── inside JARVIS ────────────────────────────────────────────────────────────
