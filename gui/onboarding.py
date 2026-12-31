@@ -196,7 +196,7 @@ class OnboardingDialog(QDialog):
                 padding:0; font-size:16px;
             }}
             QPushButton#OnboardingClose:hover {{
-                background:{C.PRI_GHO}; color:{C.PRI};
+                background:{C.PRI_GHO}; color:{C.ACCENT_TEXT};
                 border-color:{C.BORDER_B};
             }}
             QStackedWidget, QScrollArea, QWidget#OnboardingPage {{
@@ -232,7 +232,7 @@ class OnboardingDialog(QDialog):
                 background:{C.PANEL2}; color:{C.TEXT};
                 border:1px solid {C.BORDER_B};
                 selection-background-color:{C.PRI_GHO};
-                selection-color:{C.PRI};
+                selection-color:{C.ACCENT_TEXT};
                 outline:0;
             }}
             QScrollBar:vertical {{
@@ -255,10 +255,10 @@ class OnboardingDialog(QDialog):
                 border:1px solid {C.BORDER}; border-radius:7px;
                 padding:9px 14px; min-height:22px;
             }}
-            QPushButton:hover {{ border-color:{C.PRI}; color:{C.PRI}; }}
+            QPushButton:hover {{ border-color:{C.PRI}; color:{C.ACCENT_TEXT}; }}
             QPushButton:disabled {{ color:{C.TEXT_DIM}; border-color:{C.BORDER}; }}
             QPushButton#OnboardingPrimary {{
-                background:{C.PRI_GHO}; color:{C.PRI};
+                background:{C.PRI_GHO}; color:{C.ACCENT_TEXT};
                 border:1px solid {C.PRI_DIM}; font-weight:600;
             }}
             QPushButton#OnboardingPrimary:hover {{ border-color:{C.PRI}; }}
@@ -279,7 +279,7 @@ class OnboardingDialog(QDialog):
         header_layout.setSpacing(5)
         brand = QLabel("J.A.R.V.I.S.")
         brand.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
-        brand.setStyleSheet(f"color:{C.PRI}; letter-spacing:2px;")
+        brand.setStyleSheet(f"color:{C.ACCENT_TEXT}; letter-spacing:2px;")
         header_layout.addWidget(brand)
         self._header_title = QLabel()
         self._header_title.setFont(QFont("Segoe UI", 18, QFont.Weight.DemiBold))
@@ -384,7 +384,7 @@ class OnboardingDialog(QDialog):
         layout.addWidget(self._country_combo)
         self._country_error = QLabel()
         self._country_error.setWordWrap(True)
-        self._country_error.setStyleSheet(f"color:{C.RED}; background:transparent;")
+        self._country_error.setStyleSheet(f"color:{C.RED_TEXT}; background:transparent;")
         self._country_error.hide()
         layout.addWidget(self._country_error)
         self._country_combo.currentIndexChanged.connect(
@@ -593,7 +593,7 @@ class OnboardingDialog(QDialog):
         key = self._api_input.text().strip()
         if not key:
             self._api_status.setText(self._t("Enter a Gemini API key."))
-            self._api_status.setStyleSheet(f"color:{C.RED};")
+            self._api_status.setStyleSheet(f"color:{C.RED_TEXT};")
             self._api_input.setFocus()
             return
         if self._worker is not None:
@@ -620,12 +620,12 @@ class OnboardingDialog(QDialog):
                     "The Gemini API key could not be verified: {error}", error=message
                 )
             )
-            self._api_status.setStyleSheet(f"color:{C.RED};")
+            self._api_status.setStyleSheet(f"color:{C.RED_TEXT};")
             self._next_btn.setEnabled(True)
             return
 
         self._api_status.setText(self._t("API key verified."))
-        self._api_status.setStyleSheet(f"color:{C.GREEN};")
+        self._api_status.setStyleSheet(f"color:{C.GREEN_TEXT};")
         payload = {
             "gemini_api_key": self._api_input.text().strip(),
             "ui_language": self._language,

@@ -44,31 +44,63 @@ def load_fonts() -> list[str]:
 
 
 class TypeScale:
-    """Stable pixel sizes for UI text; diagnostic output may use mono fonts."""
+    """Pixel sizes of the Graphite look (design/graphite/tokens.json, ``type``).
 
-    MICRO = 10  # dense metadata, timestamps
-    CAPTION = 11
-    SECONDARY = 12
+    Everything is set in Inter except ``CONSOLE``, which is for the console,
+    the terminal and code.
+    """
+
+    # Instrument
+    WORDMARK = 44  # the name under the sphere
+    FIGURE = 21  # the value in a gauge
+    HEADER_NAME = 15
+    STATE = 14  # the state chip
+    CLOCK = 13
+    TAB = 12
+    PANEL_TITLE = 12
+    DATA = 11  # under a gauge, axes, header and footer
+    CONSOLE = 13
+    # Reading
+    DISPLAY = 28  # onboarding titles, the mark of an empty state
+    METRIC = 22  # a large figure outside a gauge
+    TITLE = 20  # an empty state or a dialog
+    ANSWER = 15  # the conversation, both sides
     BODY = 14
-    SECTION = 13
-    TITLE = 20
-    METRIC = 22
-    DISPLAY = 28  # hero headings, onboarding titles, empty-state headlines
+    SECTION = 13  # a card or a settings section
+    SECONDARY = 12  # descriptions, detail rows, button labels
+    CAPTION = 11  # badges
+    MICRO = 10  # dense metadata; the smallest text there is
+
+
+class Tracking:
+    """Space between letters in pixels, where the look asks for it."""
+
+    WORDMARK = 13.0
+    STATE = 0.3
+    TAB = 0.2
+    PANEL_TITLE = 0.2
 
 
 class Weights:
     """Named QFont weights so call sites read as design intent."""
 
     REGULAR = QFont.Weight.Normal
+    MEDIUM = QFont.Weight.Medium  # clock, tabs, panel titles
     DEMIBOLD = QFont.Weight.DemiBold
     BOLD = QFont.Weight.Bold
 
 
-def ui_font(pixel_size: int = TypeScale.BODY, weight=QFont.Weight.Normal) -> QFont:
+def ui_font(
+    pixel_size: int = TypeScale.BODY,
+    weight=QFont.Weight.Normal,
+    tracking: float = 0.0,
+) -> QFont:
     font = QFont(FONT_UI)
     font.setFamilies(["Inter", "Geist", _SYSTEM_UI])
     font.setPixelSize(pixel_size)
     font.setWeight(weight)
+    if tracking:
+        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, tracking)
     return font
 
 

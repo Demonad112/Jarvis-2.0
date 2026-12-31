@@ -1,6 +1,8 @@
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from gui.app.main_window import MainWindow
 from memory.config_snapshot import ConfigSnapshot, ConfigSnapshotStore
 
@@ -157,3 +159,114 @@ def test_main_window_reports_external_task_limit_restart_boundary(tmp_path):
 
     assert len(logs) == 1
     assert "engine is recreated" in logs[0]
+
+
+def _profile(monkeypatch, tmp_path, **settings):
+    from memory import config_manager
+
+    path = tmp_path / "api_keys.json"
+    if settings:
+        path.write_text(json.dumps(settings), encoding="utf-8")
+    monkeypatch.setattr(config_manager, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(config_manager, "CONFIG_FILE", path)
+    return config_manager, lambda: json.loads(path.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("old", ("#00d4ff", "#00D4FF", "#f2f2f2", "#ffffff", "#000000"))
+def test_new_look_forgets_an_old_default_accent_once(monkeypatch, tmp_path, old):
+    config, read = _profile(monkeypatch, tmp_path, ui_color=old, user_name="Tony")
+    assert config.migrate_qt_look()
+    assert "ui_color" not in read()
+    assert read()["user_name"] == "Tony"
+
+    saved = (tmp_path / "api_keys.json").read_bytes()
+    assert not config.migrate_qt_look()
+    assert (tmp_path / "api_keys.json").read_bytes() == saved
+
+    config.update_settings({"ui_color": old})  # chosen again: a real choice now
+    assert not config.migrate_qt_look()
+    assert read()["ui_color"] == old
+
+
+def test_new_look_leaves_every_other_choice(monkeypatch, tmp_path):
+    kept = {
+        "ui_color": "#2764ff",
+        "hud_style": "helix",
+        "workspace_layout": {"main": [220, 800, 400]},
+    }
+    config, read = _profile(monkeypatch, tmp_path, **kept)
+    assert config.migrate_qt_look()
+    assert {key: read()[key] for key in kept} == kept
+
+
+def test_a_colour_chosen_in_a_new_profile_is_never_taken_for_an_old_one(
+    monkeypatch, tmp_path
+):
+    config, read = _profile(monkeypatch, tmp_path)
+    config.migrate_qt_look()
+    config.update_settings({"ui_color": "#00d4ff"})
+    assert not config.migrate_qt_look()
+    assert read()["ui_color"] == "#00d4ff"
+
+
+def test_a_later_step_of_the_look_runs_once_after_the_first(monkeypatch, tmp_path):
+    config, read = _profile(monkeypatch, tmp_path, ui_color="#ffffff")
+    assert config.migrate_qt_look()
+    config.update_settings({"ui_color": "#ffffff", "hud_style": "helix"})
+    monkeypatch.setattr(
+        config,
+        "_QT_LOOK_STEPS",
+        (*config._QT_LOOK_STEPS, lambda data: data.update(hud_style="graphite")),
+    )
+    assert config.migrate_qt_look()
+    assert read()["hud_style"] == "graphite"
+    assert read()["ui_color"] == "#ffffff", "the first step does not run again"
+    assert not config.migrate_qt_look()
+
+
+def test_a_damaged_config_is_left_alone_by_the_new_look(monkeypatch, tmp_path):
+    config, _read = _profile(monkeypatch, tmp_path)
+    path = tmp_path / "api_keys.json"
+    path.write_text("{broken", encoding="utf-8")
+    assert not config.migrate_qt_look()
+    assert path.read_text(encoding="utf-8") == "{broken"
+
+
+def _saving_window(path, monkeypatch):
+    from gui.app import main_window
+
+    monkeypatch.setattr(main_window, "API_FILE", path)
+    return SimpleNamespace(
+        _log=SimpleNamespace(append_log=lambda _line: None),
+        _preview_ui_opacity=lambda _value: None,
+        _apply_theme_state=lambda **_state: True,
+        setWindowTitle=lambda _text: None,
+        _title_lbl=SimpleNamespace(
+            setText=lambda _text: None, setToolTip=lambda _text: None
+        ),
+        hud=SimpleNamespace(),
+        on_voice_change=None,
+    )
+
+
+def test_the_default_accent_is_never_written(monkeypatch, tmp_path):
+    from gui.themes.tokens import DEFAULT_UI_COLOR
+
+    path = tmp_path / "api_keys.json"
+    path.write_text('{"ui_color": "#2764ff"}', encoding="utf-8")
+    window = _saving_window(path, monkeypatch)
+
+    def saved():
+        return json.loads(path.read_text(encoding="utf-8")).get("ui_color")
+
+    def appearance(colour):
+        assert MainWindow._apply_appearance_settings(window, "", "", colour, "", 100)
+
+    def identity(colour):
+        assert MainWindow._apply_name_update(window, "JARVIS", "Tony", colour)
+
+    for save in (appearance, identity):
+        save(DEFAULT_UI_COLOR)
+        assert saved() is None
+        save("#00d4ff")
+        assert saved() == "#00d4ff"

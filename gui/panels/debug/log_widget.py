@@ -61,15 +61,15 @@ class LogWidget(QTextEdit):
         for line in content.splitlines():
             lowered = line.lower()
             if line.startswith("[stderr]") or "err" in lowered:
-                color = C.RED
+                color = C.RED_TEXT
             elif lowered.startswith("you:"):
                 color = C.WHITE
             elif lowered.startswith(f"{self._ai_name_lc}:") or lowered.startswith(
                 "jarvis:"
             ):
-                color = C.PRI
+                color = C.ACCENT_TEXT
             elif lowered.startswith("file:"):
-                color = C.GREEN
+                color = C.GREEN_TEXT
             else:
                 color = C.TEXT_MED
             char_format = QTextCharFormat()
@@ -91,7 +91,7 @@ class LogWidget(QTextEdit):
         cur.movePosition(cur.MoveOperation.End)
         fmt = cur.charFormat()
         fmt.setForeground(
-            QBrush(qcol(C.RED if text.startswith("[stderr]") else C.TEXT_MED))
+            QBrush(qcol(C.RED_TEXT if text.startswith("[stderr]") else C.TEXT_MED))
         )
         cur.insertText(text.rstrip("\r\n") + "\n", fmt)
         self.setTextCursor(cur)
@@ -130,9 +130,9 @@ class LogWidget(QTextEdit):
             fmt = cur.charFormat()
             col = {
                 "you": qcol(C.WHITE),
-                "ai": qcol(C.PRI),
-                "err": qcol(C.RED),
-                "file": qcol(C.GREEN),
+                "ai": qcol(C.ACCENT_TEXT),
+                "err": qcol(C.RED_TEXT),
+                "file": qcol(C.GREEN_TEXT),
                 # SYS lines are the bulk of the log. Amber fought the cyan HUD
                 # and, being a fixed status colour rather than a hue-linked one,
                 # stayed amber even after the accent picker retinted everything

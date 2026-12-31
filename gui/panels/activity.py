@@ -46,7 +46,7 @@ class ActivityPanel(QWidget):
 
         heading = QLabel("ACTIVITY LOG")
         heading.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
-        heading.setStyleSheet(f"color:{C.PRI}; background:transparent;")
+        heading.setStyleSheet(f"color:{C.ACCENT_TEXT}; background:transparent;")
         root.addWidget(heading)
 
         controls = QHBoxLayout()
@@ -97,7 +97,7 @@ class ActivityPanel(QWidget):
         clear_button.setStyleSheet(
             f"QPushButton {{ color:{C.TEXT_DIM}; background:transparent; "
             f"border:1px solid {C.BORDER}; border-radius:5px; }}"
-            f"QPushButton:hover {{ color:{C.RED}; border-color:{C.RED}; }}"
+            f"QPushButton:hover {{ color:{C.RED_TEXT}; border-color:{C.RED}; }}"
         )
         clear_button.clicked.connect(self.clear)
         controls.addWidget(clear_button)
@@ -258,10 +258,10 @@ class ActivityPanel(QWidget):
             and (not query or query in event["message"].casefold())
         ]
         colours = {
-            "errors": C.RED,
-            "warnings": C.ACC,
-            "actions": C.GREEN,
-            "conversations": C.PRI,
+            "errors": C.RED_TEXT,
+            "warnings": C.ACC_TEXT,
+            "actions": C.GREEN_TEXT,
+            "conversations": C.ACCENT_TEXT,
             "system": C.TEXT_MED,
         }
         labels = {

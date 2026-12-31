@@ -1,8 +1,11 @@
-"""Semantic JARVIS theme tokens with independent theme and accent controls.
+"""Colour, space and motion of the Graphite look (design/graphite/tokens.json).
 
-Dark and Light control the pure black/white canvas. The selected custom hue
-is applied consistently to secondary surfaces, outlines, controls and HUD
-accents without changing the canvas mode.
+Dark and Light choose the whole palette. A custom accent changes the ice
+(``PRI`` and the tokens made from it) and nothing else: surfaces, words and the
+colours of the states stay as they are.
+
+A live theme switch replaces colour values in finished stylesheets, so no two
+tokens may have the same value; ``_distinct`` sees to that.
 """
 
 from __future__ import annotations
@@ -14,34 +17,67 @@ from PyQt6.QtGui import QColor
 
 
 class C:
-    BG = "#000000"
-    PANEL = "#020609"
-    PANEL2 = "#03090d"
-    PANEL3 = "#050d12"
-    BORDER = "#0d3347"
-    BORDER_B = "#1a5c7a"
-    BORDER_A = "#0f4060"
-    BORDER_H = "#2e7893"
-    PRI = "#00d4ff"
-    ACCENT = "#00d4ff"
-    PRI_DIM = "#007a99"
-    PRI_GHO = "#001f2e"
-    ACC = "#ff6b00"
-    ACC2 = "#ffcc00"
-    GREEN = "#00ff88"
-    GREEN_D = "#00aa55"
-    RED = "#ff3355"
-    MUTED_C = "#ff3366"
-    TEXT = "#8ffcff"
-    TEXT_DIM = "#4a9fb0"
-    TEXT_MED = "#5ab8cc"
-    WHITE = "#d8f8ff"
-    DARK = "#000000"
-    BAR_BG = "#000000"
-    SUCCESS = GREEN
-    WARNING = ACC2
-    DANGER = RED
-    INFO = PRI
+    """The colours in use now, as hex values; filled by ``_apply_palette``.
+
+    Coloured words use the ``_TEXT`` tokens. The plain colours are for marks,
+    lines and fills.
+    """
+
+    # Ground and surfaces
+    BG: str
+    GRID: str  # lines on the ground
+    DARK: str  # footer, command palette
+    PANEL: str
+    PANEL_HI: str  # upper end of a panel
+    PANEL2: str  # inside a panel: fields, lists, resting buttons
+    PANEL3: str  # raised inside a panel: the selected tab, toasts
+    BAR_BG: str  # ground of thin meters
+    TRACK: str  # unfilled part of a gauge
+    # Outlines, from resting to hovered
+    BORDER: str
+    BORDER_A: str
+    BORDER_B: str
+    BORDER_H: str
+    EDGE: str  # line of light on the top edge of a panel
+    # Ice: structure and data. The accent changes these.
+    PRI: str
+    PRI_DIM: str
+    PRI_GHO: str
+    ACCENT_TEXT: str
+    FOCUS: str
+    ON_PRI: str  # words on primary_fill()
+    ACCENT: str  # the accent as chosen
+    # Gold: JARVIS is live
+    WARM: str
+    WARM_DIM: str
+    WARM_GHO: str
+    WARM_TEXT: str
+    AMBER: str
+    WIRE: str  # wires of the sphere
+    # Words
+    TEXT: str
+    TEXT_MED: str
+    TEXT_DIM: str
+    WHITE: str  # strongest ink; near-black in light
+    # States
+    GREEN: str
+    GREEN_D: str
+    GREEN_GHO: str
+    GREEN_TEXT: str
+    ACC: str  # attention
+    ACC_TEXT: str
+    ACC2: str  # warning
+    ACC2_TEXT: str
+    RED: str
+    RED_TEXT: str
+    MUTED_C: str
+    MUTED_C_TEXT: str
+    ON_STATUS: str  # words on RED and GREEN_D
+    # Other names
+    SUCCESS: str
+    WARNING: str
+    DANGER: str
+    INFO: str
 
 
 class Space:
@@ -55,6 +91,7 @@ class Space:
 
 class Radius:
     SM = 6
+    FIELD = 8  # fields, compact buttons, icon buttons, the selected tab
     MD = 10
     LG = 14
     XL = 18
@@ -79,65 +116,103 @@ class Focus:
     SELECTED_ALPHA = 64
 
 
-DEFAULT_UI_COLOR = "#00d4ff"
+DEFAULT_UI_COLOR = "#8ccbdb"  # ice; the light theme has its own, darker one
 _THEME_SETTINGS = QSettings("JARVIS", "JARVIS")
 THEME_MODE = str(_THEME_SETTINGS.value("appearance/theme", "dark") or "dark").lower()
 if THEME_MODE not in {"dark", "light"}:
     THEME_MODE = "dark"
 
-# Custom Colour tints the canvas and every surface. Black/White presets
-# switch to a separate neutral palette with monochrome foregrounds.
-_DARK_SURFACES = {
-    # Deep midnight-blue Helix Containment surfaces keep the HUD crisp while
-    # remaining hue-tintable and giving each token a unique hex for live switching.
-    "BG": "#02060c",
-    "PANEL": "#050d18",
-    "PANEL2": "#0a1729",
-    "PANEL3": "#11233d",
-    "DARK": "#010408",
-    "BAR_BG": "#040a14",
-}
-_LIGHT_SURFACES = {
-    "BG": "#f8fafc",
-    "PANEL": "#ffffff",
-    "PANEL2": "#f8fafc",
-    "PANEL3": "#f1f5f9",
-    "DARK": "#f8fafc",
-    "BAR_BG": "#f8fafc",
-}
-_DARK_ACCENT_BASE = {
-    "BORDER": "#163054",
-    "BORDER_B": "#295796",
-    "BORDER_A": "#1f4273",
-    "BORDER_H": "#3e7bd1",
-    "PRI": DEFAULT_UI_COLOR,
-    "PRI_DIM": "#1a759c",
-    "PRI_GHO": "#092338",
-    "TEXT": "#edf7ff",
-    "TEXT_DIM": "#7296b8",
-    "TEXT_MED": "#9abbd9",
+_DARK = {
+    "BG": "#0d1115",
+    "GRID": "#1c242a",
+    "DARK": "#12171c",
+    "PANEL": "#1c2329",
+    "PANEL_HI": "#26303a",
+    "PANEL2": "#242d35",
+    "PANEL3": "#38434c",
+    "BAR_BG": "#171d22",
+    "TRACK": "#3f4a53",
+    "BORDER": "#343c44",
+    "BORDER_A": "#3e4750",
+    "BORDER_B": "#515c66",
+    "BORDER_H": "#74828e",
+    "EDGE": "#a3adba",
+    "PRI": "#8ccbdb",
+    "PRI_DIM": "#5f8496",
+    "PRI_GHO": "#293945",
+    "WARM": "#ecc686",
+    "WARM_DIM": "#8f7f5b",
+    "WARM_GHO": "#38352c",
+    "WIRE": "#cfe8f1",
+    "TEXT": "#eef2f5",
+    "TEXT_MED": "#bdc5cc",
+    "TEXT_DIM": "#a6b0b9",
     "WHITE": "#ffffff",
+    "GREEN": "#5bd6b0",
+    "GREEN_D": "#36a883",
+    "GREEN_GHO": "#1e3833",
+    "ACC2": "#e9d65f",
+    "ACC": "#f39a63",
+    "RED": "#f7808a",
+    "MUTED_C": "#f590a8",
+    "AMBER": "#d3ad74",
+    "ACCENT_TEXT": "#8ccbdb",
+    "WARM_TEXT": "#f3dca8",
+    "FOCUS": "#8ccbdb",
+    "ON_PRI": "#12171c",
+    "ON_STATUS": "#12171c",
+    "GREEN_TEXT": "#8fe3c8",
+    "ACC2_TEXT": "#e9d65f",
+    "ACC_TEXT": "#f39a63",
+    "RED_TEXT": "#fa949c",  # the design's #f7808a has only 4.05:1 on PANEL3
+    "MUTED_C_TEXT": "#f590a8",
 }
-_LIGHT_ACCENT_BASE = {
-    "BORDER": "#d8dee5",
-    "BORDER_B": "#b7c1cc",
-    "BORDER_A": "#c6d0da",
-    "BORDER_H": "#98a6b2",
-    "PRI": DEFAULT_UI_COLOR,
-    "PRI_DIM": "#007a99",
-    "PRI_GHO": "#e8f7fb",
-    "TEXT": "#1f2933",
-    "TEXT_DIM": "#61707d",
-    "TEXT_MED": "#45515d",
-    "WHITE": "#111820",
+_LIGHT = {
+    "BG": "#e9edf0",
+    "GRID": "#dbe1e6",
+    "DARK": "#f3f6f8",
+    "PANEL": "#fdfefe",
+    "PANEL_HI": "#f6f8fa",
+    "PANEL2": "#eff3f5",
+    "PANEL3": "#d9e0e6",
+    "BAR_BG": "#e4e9ed",
+    "TRACK": "#cfd7de",
+    "BORDER": "#d4dbe1",
+    "BORDER_A": "#c4cdd5",
+    "BORDER_B": "#a9b5bf",
+    "BORDER_H": "#8996a2",
+    "EDGE": "#ffffff",
+    "PRI": "#3491aa",
+    "PRI_DIM": "#256f85",
+    "PRI_GHO": "#dceef4",
+    "WARM": "#c08a2e",
+    "WARM_DIM": "#dcbd80",
+    "WARM_GHO": "#faefd8",
+    "WIRE": "#3f7588",
+    "TEXT": "#1b232a",
+    "TEXT_MED": "#46515b",
+    "TEXT_DIM": "#55616c",
+    "WHITE": "#0c1217",
+    "GREEN": "#23a47d",
+    "GREEN_D": "#4cc49e",
+    "GREEN_GHO": "#dbf2ea",
+    "ACC2": "#d1b400",
+    "ACC": "#dd6f2b",
+    "RED": "#e0465c",
+    "MUTED_C": "#d9507a",
+    "AMBER": "#b98b45",
+    "ACCENT_TEXT": "#1c6175",
+    "WARM_TEXT": "#7d5414",
+    "FOCUS": "#256f86",
+    "ON_PRI": "#ffffff",
+    "ON_STATUS": "#0c1217",
+    "GREEN_TEXT": "#0d6a4e",
+    "ACC2_TEXT": "#6d5c00",
+    "ACC_TEXT": "#9c4310",
+    "RED_TEXT": "#b3263a",
+    "MUTED_C_TEXT": "#ab2850",
 }
-_HUE_LINKED = tuple((*_DARK_SURFACES.keys(), *_DARK_ACCENT_BASE.keys()))
-_STATUS_COLORS = ("ACC", "ACC2", "GREEN", "GREEN_D", "RED", "MUTED_C")
-_STATUS_DEFAULTS = {key: getattr(C, key) for key in _STATUS_COLORS}
-_PALETTE_DEFAULTS: dict[str, str] = {
-    **_DARK_SURFACES,
-    **_DARK_ACCENT_BASE,
-}
+_ACTIVE_ACCENT = DEFAULT_UI_COLOR
 
 
 def _valid_hex(value: str) -> bool:
@@ -150,170 +225,119 @@ def _valid_hex(value: str) -> bool:
         return False
 
 
-def _shift_hue(base_hex: str, accent_hex: str) -> str:
-    base_rgb = tuple(int(base_hex[i : i + 2], 16) / 255 for i in (1, 3, 5))
-    accent_rgb = tuple(int(accent_hex[i : i + 2], 16) / 255 for i in (1, 3, 5))
-    base_h, sat, val = colorsys.rgb_to_hsv(*base_rgb)
-    accent_h, accent_s, _ = colorsys.rgb_to_hsv(*accent_rgb)
-    if accent_s < 0.08:
-        # Neutral selections have no meaningful hue. Keep the base hue and
-        # reduce saturation rather than reading an undefined hue variable.
-        h = base_h
-        sat *= 0.12
-    else:
-        # Use one selected hue across every semantic token. Preserve each
-        # token's saturation/value for hierarchy, but remove competing hues.
-        h = accent_h
-    r, g, b = colorsys.hsv_to_rgb(h, sat, val)
-    return "#{:02x}{:02x}{:02x}".format(round(r * 255), round(g * 255), round(b * 255))
+def _channels(value: str) -> tuple[int, int, int]:
+    return int(value[1:3], 16), int(value[3:5], 16), int(value[5:7], 16)
 
 
-def _init_aliases() -> None:
+def contrast(first: str, second: str) -> float:
+    """Contrast of two hex colours as WCAG defines it, from 1 to 21."""
+
+    def light(value: str) -> float:
+        parts = [part / 255 for part in _channels(value)]
+        red, green, blue = (
+            part / 12.92 if part <= 0.04045 else ((part + 0.055) / 1.055) ** 2.4
+            for part in parts
+        )
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    low, high = sorted((light(first), light(second)))
+    return (high + 0.05) / (low + 0.05)
+
+
+def _readable(colour: str, grounds: tuple[str, ...], ratio: float) -> str:
+    """The colour, moved towards white or black until it can be read."""
+    goal = "#ffffff" if THEME_MODE == "dark" else "#000000"
+    for step in range(51):
+        moved = mix(colour, goal, step / 50)
+        if min(contrast(moved, ground) for ground in grounds) >= ratio:
+            return moved
+    return goal
+
+
+def _accent_palette(accent: str, base: dict[str, str]) -> dict[str, str]:
+    """What a custom accent changes. The shares are those of the default ice."""
+    dark = THEME_MODE == "dark"
+    hue, saturation, value = colorsys.rgb_to_hsv(
+        *(part / 255 for part in _channels(accent))
+    )
+    dim = "#{:02x}{:02x}{:02x}".format(
+        *(
+            round(part * 255)
+            for part in colorsys.hsv_to_rgb(
+                hue, saturation, value * (0.68 if dark else 0.78)
+            )
+        )
+    )
+    ghost = mix(base["PANEL"], accent, 0.14)
+    grounds = (base["PANEL3"], ghost)
+    fill = accent if dark else dim
+    inks = ("#12171c", "#ffffff") if dark else ("#ffffff", "#12171c")
+    return {
+        "PRI": accent,
+        "PRI_DIM": dim,
+        "PRI_GHO": ghost,
+        "ACCENT_TEXT": _readable(accent, grounds, 4.5),
+        "FOCUS": _readable(accent, grounds, 3.0),
+        # Black or white always reaches 4.5:1; the inks of the look go first.
+        "ON_PRI": next(
+            (ink for ink in inks if contrast(ink, fill) >= 4.5), "#000000"
+        ),
+    }
+
+
+def _distinct(palette: dict[str, str]) -> dict[str, str]:
+    """Give every token a value of its own, a step of blue apart if need be.
+
+    ``PRI`` keeps its value, so the accent is exactly the chosen colour.
+    """
+    used: set[str] = set()
+    result = dict(palette)
+    for key in sorted(palette, key=lambda name: name != "PRI"):
+        value = palette[key].lower()
+        red, green, blue = _channels(value)
+        step = -1 if blue > 127 else 1
+        while value in used:
+            blue += step
+            value = f"#{red:02x}{green:02x}{blue:02x}"
+        used.add(value)
+        result[key] = value
+    return result
+
+
+def _apply_palette() -> None:
+    palette = dict(_DARK if THEME_MODE == "dark" else _LIGHT)
+    if _ACTIVE_ACCENT != DEFAULT_UI_COLOR:
+        palette.update(_accent_palette(_ACTIVE_ACCENT, palette))
+    for key, value in _distinct(palette).items():
+        setattr(C, key, value)
+    C.ACCENT = _ACTIVE_ACCENT
     C.SUCCESS = C.GREEN
     C.WARNING = C.ACC2
     C.DANGER = C.RED
     C.INFO = C.PRI
 
 
-def _tint_surface(base_hex: str, accent_hex: str, mode: str) -> str:
-    """Apply the selected hue to a surface while preserving its luminance level."""
-    base_rgb = tuple(int(base_hex[i : i + 2], 16) / 255 for i in (1, 3, 5))
-    accent_rgb = tuple(int(accent_hex[i : i + 2], 16) / 255 for i in (1, 3, 5))
-    _, _, value = colorsys.rgb_to_hsv(*base_rgb)
-    hue, accent_saturation, _ = colorsys.rgb_to_hsv(*accent_rgb)
-    if accent_saturation < 0.08:
-        return base_hex
-    # Keep the dark/light luminance ladder intact; only tint its hue.
-    saturation = min(
-        0.78 if mode == "dark" else 0.20,
-        accent_saturation * (0.78 if mode == "dark" else 0.55),
-    )
-    red, green, blue = colorsys.hsv_to_rgb(hue, saturation, value)
-    return "#{:02x}{:02x}{:02x}".format(
-        round(red * 255), round(green * 255), round(blue * 255)
-    )
-
-
-def _apply_palette() -> None:
-    surfaces = _DARK_SURFACES if THEME_MODE == "dark" else _LIGHT_SURFACES
-    accent_base = _DARK_ACCENT_BASE if THEME_MODE == "dark" else _LIGHT_ACCENT_BASE
-    neutral_accent = (
-        colorsys.rgb_to_hsv(
-            *(int(_ACTIVE_ACCENT[i : i + 2], 16) / 255 for i in (1, 3, 5))
-        )[1]
-        < 0.08
-    )
-
-    default_accent = _ACTIVE_ACCENT == DEFAULT_UI_COLOR
-
-    if neutral_accent:
-        # Black and White presets are genuinely monochrome, not a tinted
-        # custom palette with a black/white canvas.
-        surfaces = (
-            {
-                "BG": "#000000",
-                "PANEL": "#000000",
-                "PANEL2": "#000000",
-                "PANEL3": "#000000",
-                "DARK": "#000000",
-                "BAR_BG": "#000000",
-            }
-            if THEME_MODE == "dark"
-            else {
-                "BG": "#ffffff",
-                "PANEL": "#ffffff",
-                "PANEL2": "#ffffff",
-                "PANEL3": "#ffffff",
-                "DARK": "#ffffff",
-                "BAR_BG": "#ffffff",
-            }
-        )
-
-    # In Custom Colour mode every major surface, including the canvas, is
-    # tinted from the selected hue. Black/White presets use neutral surfaces.
-    for key, value in surfaces.items():
-        # The DEFAULT preset restores the original neutral light/dark surfaces
-        # while retaining JARVIS cyan for interactive accents. Only a
-        # user-selected custom colour should tint the entire canvas.
-        if not neutral_accent and not default_accent:
-            value = _tint_surface(value, _ACTIVE_ACCENT, THEME_MODE)
-        setattr(C, key, value)
-
-    for key, base in accent_base.items():
-        if neutral_accent:
-            if THEME_MODE == "dark":
-                neutral = {
-                    "BORDER": "#ffffff",
-                    "BORDER_B": "#ffffff",
-                    "BORDER_A": "#ffffff",
-                    "BORDER_H": "#ffffff",
-                    "PRI": "#ffffff",
-                    "PRI_DIM": "#ffffff",
-                    "PRI_GHO": "#000000",
-                    "TEXT": "#ffffff",
-                    "TEXT_DIM": "#ffffff",
-                    "TEXT_MED": "#ffffff",
-                    "WHITE": "#ffffff",
-                }
-            else:
-                neutral = {
-                    "BORDER": "#000000",
-                    "BORDER_B": "#000000",
-                    "BORDER_A": "#000000",
-                    "BORDER_H": "#000000",
-                    "PRI": "#000000",
-                    "PRI_DIM": "#000000",
-                    "PRI_GHO": "#ffffff",
-                    "TEXT": "#000000",
-                    "TEXT_DIM": "#000000",
-                    "TEXT_MED": "#000000",
-                    "WHITE": "#000000",
-                }
-            value = neutral[key]
-        elif key == "PRI":
-            value = _ACTIVE_ACCENT
-        elif default_accent:
-            # DEFAULT restores the authored JARVIS cyan palette exactly;
-            # hue shifting is reserved for a genuinely custom colour.
-            value = base
-        else:
-            value = _shift_hue(base, _ACTIVE_ACCENT)
-        setattr(C, key, value)
-
-    # Keep status/telemetry colours semantic in every appearance preset.
-    # Green = healthy/load, amber = warning/memory, orange = attention,
-    # red = error/muted. A monochrome canvas must not erase telemetry meaning.
-    for key, base in _STATUS_DEFAULTS.items():
-        setattr(C, key, base)
-    _init_aliases()
-
-
-_ACTIVE_ACCENT = DEFAULT_UI_COLOR
+def primary_fill() -> str:
+    """Fill of the one accent button and of selected text, under ``ON_PRI``."""
+    return C.PRI if THEME_MODE == "dark" else C.PRI_DIM
 
 
 def apply_ui_accent(accent_hex: str) -> bool:
-    """Apply a custom accent without changing the selected light/dark mode.
-
-    The custom colour is independent from the Dark/White canvas mode.
-    Any valid hex value changes the interface hue without switching modes.
-    """
+    """Apply an accent without changing Dark or Light."""
     global _ACTIVE_ACCENT
     selected = (accent_hex or "").strip().lower()
     if not _valid_hex(selected):
         return False
     if selected == "#f2f2f2":
-        # Migrate the temporary neutral default written by the previous
-        # monochrome implementation back to JARVIS cyan. It was not a
-        # deliberate custom accent and otherwise desaturates the full palette.
+        # Written as the default by an earlier version, never chosen.
         selected = DEFAULT_UI_COLOR
     _ACTIVE_ACCENT = selected
-    C.ACCENT = selected
     _apply_palette()
     return True
 
 
 def apply_ui_theme(mode: str) -> bool:
-    """Switch between near-black and white surfaces, preserving custom accent."""
+    """Switch between Dark and Light and keep the accent."""
     global THEME_MODE
     selected = str(mode or "").strip().lower()
     if selected in {"black", "dark"}:
@@ -335,8 +359,8 @@ def current_theme_mode() -> str:
 
 
 def current_palette() -> dict[str, str]:
-    """Snapshot all dynamic palette tokens for safe live stylesheet replacement."""
-    return {key: getattr(C, key) for key in (*_HUE_LINKED, *_STATUS_COLORS)}
+    """Every token with its present value, for the live stylesheet switch."""
+    return {key: getattr(C, key) for key in _DARK}
 
 
 def rgba(hex_color: str, alpha: int) -> str:

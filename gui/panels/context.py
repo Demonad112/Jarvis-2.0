@@ -133,7 +133,7 @@ class ContextPanel(QWidget):
         button.setMinimumHeight(32)
         button.clicked.connect(lambda: self._dispatch_action(action))
         button.setStyleSheet(
-            f"QPushButton {{ color:{C.PRI}; background:{C.PANEL2}; "
+            f"QPushButton {{ color:{C.ACCENT_TEXT}; background:{C.PANEL2}; "
             f"border:1px solid {C.BORDER}; border-radius:7px; padding:6px 8px; }}"
             f"QPushButton:hover {{ border-color:{C.PRI_DIM}; background:{C.PRI_GHO}; }}"
             f"QPushButton:pressed {{ background:{C.BORDER}; }}"
@@ -153,7 +153,7 @@ class ContextPanel(QWidget):
         layout.setSpacing(8)
         heading = QLabel(title)
         heading.setStyleSheet(
-            f"color:{C.PRI}; font-size:9px; font-weight:700; letter-spacing:.4px;"
+            f"color:{C.ACCENT_TEXT}; font-size:9px; font-weight:700; letter-spacing:.4px;"
         )
         layout.addWidget(heading)
         self._body.addWidget(card)
@@ -199,7 +199,7 @@ class ContextPanel(QWidget):
         total_row.addStretch(1)
         self.token_total = QLabel("—")
         self.token_total.setStyleSheet(
-            f"color:{C.PRI}; background:transparent; font-size:21px; font-weight:700;"
+            f"color:{C.ACCENT_TEXT}; background:transparent; font-size:21px; font-weight:700;"
         )
         total_row.addWidget(self.token_total)
         layout.addLayout(total_row)
@@ -257,7 +257,7 @@ class ContextPanel(QWidget):
         )
         self.connection_details_toggle.setMinimumHeight(25)
         self.connection_details_toggle.setStyleSheet(
-            f"QPushButton {{ color:{C.PRI}; background:transparent; border:0; text-align:left; padding:2px; }}"
+            f"QPushButton {{ color:{C.ACCENT_TEXT}; background:transparent; border:0; text-align:left; padding:2px; }}"
             f"QPushButton:hover {{ color:{C.TEXT}; background:{C.PRI_GHO}; }}"
         )
         self.connection_details_toggle.clicked.connect(
@@ -286,7 +286,7 @@ class ContextPanel(QWidget):
         self.issues_toggle = QPushButton(self._tr("Show issue details"))
         self.issues_toggle.setMinimumHeight(25)
         self.issues_toggle.setStyleSheet(
-            f"QPushButton {{ color:{C.PRI}; background:transparent; border:0; text-align:left; padding:2px; }}"
+            f"QPushButton {{ color:{C.ACCENT_TEXT}; background:transparent; border:0; text-align:left; padding:2px; }}"
             f"QPushButton:hover {{ color:{C.TEXT}; background:{C.PRI_GHO}; }}"
         )
         self.issues_toggle.clicked.connect(
@@ -434,7 +434,7 @@ class ContextPanel(QWidget):
             self.connection_details_toggle.setText(self._tr("Show connection details"))
         details = connection_text.casefold()
         self.connection_details.setStyleSheet(
-            f"color:{C.RED if 'error' in details or 'failed' in details else C.TEXT}; background:transparent;"
+            f"color:{C.RED_TEXT if 'error' in details or 'failed' in details else C.TEXT}; background:transparent;"
         )
 
         actions = section("AI ACTIONS")
@@ -476,10 +476,10 @@ class ContextPanel(QWidget):
             self.issues_full.hide()
             self.issues_toggle.setText(self._tr("Show issue details"))
         self.issues_label.setStyleSheet(
-            f"color:{C.RED if issues != 'No issues' else C.TEXT}; background:transparent;"
+            f"color:{C.RED_TEXT if issues != 'No issues' else C.TEXT}; background:transparent;"
         )
         self.issues_full.setStyleSheet(
-            f"color:{C.RED if issues != 'No issues' else C.TEXT_MED}; background:transparent;"
+            f"color:{C.RED_TEXT if issues != 'No issues' else C.TEXT_MED}; background:transparent;"
         )
         self.updated_label.setText(
             datetime.now().astimezone().strftime("Updated %H:%M:%S")

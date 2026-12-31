@@ -839,6 +839,47 @@ def save_hud_style(style: str) -> None:
     _save_flag("hud_style", s if s in HUD_STYLES else "helix")
 
 
+def _new_default_accent(data: dict) -> None:
+    """Forget accents that were only the old default or a Black/White preset."""
+    old = {"#00d4ff", "#f2f2f2", "#ffffff", "#000000"}
+    if str(data.get("ui_color") or "").strip().lower() in old:
+        del data["ui_color"]
+
+
+# What a change of the Qt window's look needs once in an existing profile.
+# "qt_look" in the config counts the steps done: a new step goes to the end,
+# and then also runs for people who have the earlier ones.
+_QT_LOOK_STEPS = (_new_default_accent,)
+
+
+def migrate_qt_look() -> bool:
+    """Bring the settings of the Qt window's look up to date. True if written.
+
+    The count is written into a new profile too, so that a colour chosen there
+    is never taken for an old default. A failure leaves everything as it was
+    and is tried again at the next start.
+    """
+
+    def done(data: dict) -> int:
+        value = data.get("qt_look")
+        return value if type(value) is int and value >= 0 else 0
+
+    if done(_read_raw_config()) >= len(_QT_LOOK_STEPS):
+        return False
+
+    def update(data: dict) -> None:
+        for step in _QT_LOOK_STEPS[done(data) :]:
+            step(data)
+        data["qt_look"] = max(done(data), len(_QT_LOOK_STEPS))
+
+    try:
+        _update_config(update)
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"[Look] settings not updated: {exc}")
+        return False
+    return True
+
+
 # ── Live-session tuning ──────────────────────────────────────────────────────
 # Everything here is optional and has a working default, so an untouched
 # config behaves exactly like a configured one. Each value is also a way out:

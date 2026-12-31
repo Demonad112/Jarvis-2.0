@@ -51,11 +51,11 @@ def _center_style(glass_opacity: int = 100) -> str:
         QDialog#SettingsCenter, QWidget#SettingsCenter {{ background:{dialog_surface}; color:{C.TEXT}; border:1px solid {C.BORDER}; border-radius:{Radius.MD}px; }}
         QWidget#SettingsContent {{ background:transparent; }}
         QFrame#SettingsTitleBar {{ background:{title_surface}; border-bottom:1px solid {C.BORDER}; border-top-left-radius:{Radius.MD}px; border-top-right-radius:{Radius.MD}px; }}
-        QLabel#SettingsWindowTitle {{ color:{C.PRI}; background:transparent; letter-spacing:1px; }}
+        QLabel#SettingsWindowTitle {{ color:{C.ACCENT_TEXT}; background:transparent; letter-spacing:1px; }}
         QPushButton#SettingsCloseButton {{ background:transparent; color:{C.TEXT_MED}; border:1px solid transparent; border-radius:5px; padding:0; font-size:18px; }}
-        QPushButton#SettingsCloseButton:hover {{ color:{C.WHITE}; background:{C.RED}; border-color:{C.RED}; }}
+        QPushButton#SettingsCloseButton:hover {{ color:{C.ON_STATUS}; background:{C.RED}; border-color:{C.RED}; }}
         QPushButton#SettingsMaximizeButton {{ background:transparent; color:{C.TEXT_MED}; border:1px solid transparent; border-radius:5px; padding:0; font-size:15px; }}
-        QPushButton#SettingsMaximizeButton:hover {{ color:{C.PRI}; background:{C.PRI_GHO}; border-color:{C.BORDER}; }}
+        QPushButton#SettingsMaximizeButton:hover {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO}; border-color:{C.BORDER}; }}
         QStackedWidget {{ background:transparent; border:0; }}
         QScrollArea {{ border:0; background:transparent; }}
         QScrollArea::viewport {{ background:transparent; border:0; }}
@@ -63,23 +63,23 @@ def _center_style(glass_opacity: int = 100) -> str:
         QFrame#SettingsSidebar {{ background:{panel_surface}; border:1px solid {C.BORDER}; border-radius:{Radius.MD}px; }}
         QFrame#SettingsEmbeddedCard {{ background:transparent; border:0; }}
         QLabel {{ color:{C.TEXT}; background:transparent; }}
-        QLineEdit {{ background:{glass_rgba(C.PANEL2, glass_opacity, minimum_alpha=220)}; color:{C.TEXT}; border:1px solid {C.BORDER}; border-radius:7px; padding:8px 10px; selection-background-color:{C.PRI_GHO}; selection-color:{C.PRI}; }}
+        QLineEdit {{ background:{glass_rgba(C.PANEL2, glass_opacity, minimum_alpha=220)}; color:{C.TEXT}; border:1px solid {C.BORDER}; border-radius:7px; padding:8px 10px; selection-background-color:{C.PRI_GHO}; selection-color:{C.ACCENT_TEXT}; }}
         QLineEdit:focus {{ border-color:{C.PRI}; }}
         QLineEdit:disabled {{ color:{C.TEXT_DIM}; border-color:{C.BORDER}; }}
         QComboBox {{ background:{glass_rgba(C.PANEL2, glass_opacity, minimum_alpha=220)}; color:{C.TEXT}; border:1px solid {C.BORDER}; border-radius:7px; padding:6px 30px 6px 10px; min-height:24px; }}
         QComboBox:hover {{ border-color:{C.BORDER_B}; }}
         QComboBox:focus {{ border-color:{C.PRI}; }}
         QComboBox::drop-down {{ subcontrol-origin:padding; subcontrol-position:top right; width:26px; border-left:1px solid {C.BORDER}; border-top-right-radius:7px; border-bottom-right-radius:7px; }}
-        QComboBox QAbstractItemView {{ background:{C.PANEL2}; color:{C.TEXT}; selection-background-color:{C.PRI_GHO}; selection-color:{C.PRI}; border:1px solid {C.BORDER_B}; outline:0; padding:4px; }}
+        QComboBox QAbstractItemView {{ background:{C.PANEL2}; color:{C.TEXT}; selection-background-color:{C.PRI_GHO}; selection-color:{C.ACCENT_TEXT}; border:1px solid {C.BORDER_B}; outline:0; padding:4px; }}
         QComboBox QAbstractItemView::item {{ min-height:28px; padding:5px 8px; }}
         QComboBox QAbstractItemView::item:hover {{ background:{C.PRI_GHO}; }}
         QListWidget {{ background:transparent; color:{C.TEXT_MED}; border:0; outline:0; }}
         QListWidget::item {{ padding:8px 9px; border-radius:5px; }}
         QListWidget::item:hover {{ background:{C.PRI_GHO}; color:{C.TEXT}; }}
-        QListWidget::item:selected {{ background:{C.PRI_GHO}; color:{C.PRI}; }}
+        QListWidget::item:selected {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; }}
         QPushButton {{ background:{glass_rgba(C.PANEL2, glass_opacity)}; color:{C.TEXT}; border:1px solid {C.BORDER}; border-radius:6px; padding:7px 10px; text-align:left; }}
-        QPushButton:hover {{ background:{C.PRI_GHO}; color:{C.PRI}; border-color:{C.PRI_DIM}; }}
-        QPushButton:pressed {{ background:{C.PRI_GHO}; color:{C.PRI}; border-color:{C.PRI}; }}
+        QPushButton:hover {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; border-color:{C.PRI_DIM}; }}
+        QPushButton:pressed {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; border-color:{C.PRI}; }}
         QPushButton:focus {{ border-color:{C.PRI}; }}
         QPushButton:disabled {{ background:{C.PANEL}; color:{C.TEXT_DIM}; border-color:{C.BORDER}; }}
         QScrollBar:vertical {{ background:transparent; width:9px; margin:2px; }}
@@ -543,7 +543,7 @@ class SettingsCenter(QDialog):
         selector.setStyleSheet(f"""
             QTabBar::tab {{ color:{C.TEXT_MED}; background:{C.PANEL2};
                 border:1px solid {C.BORDER}; padding:8px 14px; }}
-            QTabBar::tab:selected {{ color:{C.PRI}; background:{C.PRI_GHO};
+            QTabBar::tab:selected {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO};
                 border-color:{C.PRI_DIM}; }}
             QTabBar::tab:hover {{ color:{C.TEXT}; }}
         """)
@@ -610,7 +610,7 @@ class SettingsCenter(QDialog):
         QTimer.singleShot(0, fit)
 
     _ENTRY_WIDGET_ALIASES: dict[str, tuple[str, ...]] = {
-        "theme": ("AppearanceBlackPreset", "AppearanceDefaultPreset"),
+        "theme": ("AppearanceDarkPreset", "AppearanceDefaultPreset"),
         "thinking": ("thinking_enabled",),
         "turn_tuning": ("turn_tuning_enabled",),
         "panel_visibility": ("workspace_panel_left", "panel_visibility"),

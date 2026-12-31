@@ -3,7 +3,8 @@
 from PyQt6.QtGui import QColor
 
 from core.runtime_paths import PATHS
-from gui.themes.tokens import C
+from gui.themes.tokens import C, Radius
+from gui.themes.typography import TypeScale
 
 BASE_DIR = PATHS.resource_root
 
@@ -34,7 +35,7 @@ def glass_surface_style(
     opacity: int,
     *,
     border: str | None = None,
-    radius: int = 10,
+    radius: int = Radius.MD,
 ) -> str:
     """Build one shared translucent surface rule for settings components."""
     border_rule = f"border:1px solid {border};" if border else "border:0;"
@@ -56,10 +57,10 @@ def menu_qss() -> str:
         f"QMenu {{ background-color:{C.PANEL}; color:{C.TEXT}; "
         f"border:1px solid {C.BORDER_B}; padding:7px; }}"
         f"QMenu::item {{ color:{C.TEXT}; background-color:transparent; "
-        f"padding:7px 18px; border-radius:4px; }}"
+        f"padding:7px 18px; border-radius:{Radius.SM}px; }}"
         f"QMenu::item:disabled {{ color:{C.TEXT_MED}; "
         f"background-color:{C.PANEL}; }}"
-        f"QMenu::item:selected {{ color:{C.PRI}; background-color:{C.PRI_GHO}; }}"
+        f"QMenu::item:selected {{ color:{C.ACCENT_TEXT}; background-color:{C.PRI_GHO}; }}"
         f"QMenu::separator {{ height:1px; background-color:{C.BORDER}; "
         f"margin:5px 7px; }}"
     )
@@ -68,16 +69,16 @@ def menu_qss() -> str:
 def _card_qss(name: str) -> str:
     return (
         f"QWidget#{name} {{ background: {C.PANEL}; border: 1px solid {C.BORDER};"
-        f" border-radius: 8px; }}"
+        f" border-radius: {Radius.LG}px; }}"
     )
 
 
 def _ghost_qss() -> str:
     return (
         f"QPushButton {{ background: {C.PANEL2}; color: {C.TEXT_MED};"
-        f" border: 1px solid {C.BORDER}; border-radius: 5px; padding: 3px 12px; }}"
-        f"QPushButton:hover {{ background: {C.DARK}; color: {C.PRI}; border-color: {C.PRI_DIM}; }}"
-        f"QPushButton:checked {{ background: {C.PRI_GHO}; color: {C.PRI}; border-color: {C.PRI}; }}"
+        f" border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; padding: 3px 12px; }}"
+        f"QPushButton:hover {{ background: {C.DARK}; color: {C.ACCENT_TEXT}; border-color: {C.PRI_DIM}; }}"
+        f"QPushButton:checked {{ background: {C.PRI_GHO}; color: {C.ACCENT_TEXT}; border-color: {C.PRI}; }}"
         f"QPushButton:pressed {{ background: {C.PRI_GHO}; }}"
         f"QPushButton:disabled {{ background: {C.PANEL}; color: {C.TEXT_DIM}; border-color: {C.BORDER}; }}"
     )
@@ -86,20 +87,20 @@ def _ghost_qss() -> str:
 def _combo_qss() -> str:
     return (
         f"QComboBox {{ background: {C.PANEL2}; color: {C.TEXT}; border: 1px solid {C.BORDER};"
-        f" border-radius: 7px; padding: 6px 30px 6px 10px; min-height: 24px; }}"
+        f" border-radius: {Radius.FIELD}px; padding: 6px 30px 6px 10px; min-height: 24px; }}"
         f"QComboBox:hover {{ border-color: {C.BORDER_B}; }}"
-        f"QComboBox:focus {{ border-color: {C.PRI}; }}"
+        f"QComboBox:focus {{ border-color: {C.FOCUS}; }}"
         f"QComboBox:disabled {{ color: {C.TEXT_DIM}; background: {C.PANEL}; }}"
         f"QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: top right;"
-        f" width: 26px; border-left: 1px solid {C.BORDER}; border-top-right-radius: 7px;"
-        f" border-bottom-right-radius: 7px; background: {C.PANEL}; }}"
+        f" width: 26px; border-left: 1px solid {C.BORDER}; border-top-right-radius: {Radius.FIELD}px;"
+        f" border-bottom-right-radius: {Radius.FIELD}px; background: {C.PANEL}; }}"
         f"QComboBox::drop-down:hover {{ background: {C.PRI_GHO}; }}"
         f"QComboBox QAbstractItemView {{ background: {C.PANEL2}; color: {C.TEXT};"
-        f" selection-background-color: {C.PRI_GHO}; selection-color: {C.PRI};"
+        f" selection-background-color: {C.PRI_GHO}; selection-color: {C.ACCENT_TEXT};"
         f" border: 1px solid {C.BORDER_B}; outline: 0; padding: 4px; }}"
         f"QComboBox QAbstractItemView::item {{ min-height: 28px; padding: 5px 8px; }}"
         f"QComboBox QAbstractItemView::item:hover {{ background: {C.PRI_GHO}; }}"
-        f"QComboBox QAbstractItemView::item:selected {{ color: {C.PRI};"
+        f"QComboBox QAbstractItemView::item:selected {{ color: {C.ACCENT_TEXT};"
         f" background: {C.PRI_GHO}; }}"
     )
 
@@ -107,8 +108,8 @@ def _combo_qss() -> str:
 def _input_qss() -> str:
     return (
         f"QLineEdit {{ background: {C.PANEL2}; color: {C.WHITE}; border: 1px solid {C.BORDER};"
-        f" border-radius: 5px; padding: 4px 10px; selection-background-color: {C.PRI_GHO}; }}"
-        f"QLineEdit:focus {{ border: 1px solid {C.PRI}; }}"
+        f" border-radius: {Radius.FIELD}px; padding: 4px 10px; selection-background-color: {C.PRI_GHO}; }}"
+        f"QLineEdit:focus {{ border: 1px solid {C.FOCUS}; }}"
     )
 
 
@@ -127,9 +128,9 @@ def _scroll_qss() -> str:
 def _inset_qss(sel: str) -> str:
     return (
         f"{sel} {{ background: {C.PANEL2}; color: {C.TEXT}; border: 1px solid {C.BORDER};"
-        f" border-radius: 5px; padding: 6px; selection-background-color: {C.PRI_GHO}; }}"
-        f"QListWidget::item {{ padding: 8px 6px; border-bottom: 1px solid rgba(170,220,255,24); }}"
-        f"QListWidget::item:selected {{ background: {C.PRI_GHO}; color: {C.PRI}; }}"
+        f" border-radius: {Radius.MD}px; padding: 6px; selection-background-color: {C.PRI_GHO}; }}"
+        f"QListWidget::item {{ padding: 8px 6px; border-bottom: 1px solid {C.BORDER}; }}"
+        f"QListWidget::item:selected {{ background: {C.PRI_GHO}; color: {C.ACCENT_TEXT}; }}"
         + _scroll_qss()
     )
 
@@ -144,13 +145,14 @@ def _tabs_qss() -> str:
     return (
         "QTabWidget::pane { border: none; background: transparent; }"
         "QTabBar { background: transparent; }"
-        f"QTabBar QToolButton {{ background: {C.PANEL2}; color: {C.PRI};"
-        f" border: 1px solid {C.BORDER}; border-radius: 4px; padding: 1px; }}"
+        f"QTabBar QToolButton {{ background: {C.PANEL2}; color: {C.TEXT_MED};"
+        f" border: 1px solid {C.BORDER}; border-radius: {Radius.SM}px; padding: 1px; }}"
         f"QTabBar QToolButton:hover {{ background: {C.PRI_GHO}; border-color: {C.PRI_DIM}; }}"
         f"QTabBar QToolButton:disabled {{ color: {C.TEXT_DIM}; background: {C.PANEL}; }}"
         f"QTabBar::tab {{ background: {C.PANEL2}; color: {C.TEXT_DIM}; padding: 4px 8px;"
-        f" font-size: 8pt; margin-right: 2px; border: 1px solid {C.BORDER}; border-radius: 4px; }}"
+        f" font-size: {TypeScale.DATA}px; margin-right: 2px; border: 1px solid {C.BORDER};"
+        f" border-radius: {Radius.FIELD}px; }}"
         f"QTabBar::tab:hover {{ color: {C.TEXT}; background: {C.DARK}; }}"
-        f"QTabBar::tab:selected {{ color: {C.PRI}; background: {C.PRI_GHO}; border-color: {C.PRI_DIM}; }}"
+        f"QTabBar::tab:selected {{ color: {C.WHITE}; background: {C.PANEL3}; border-color: {C.BORDER_B}; }}"
         + close
     )

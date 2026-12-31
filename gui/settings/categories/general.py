@@ -35,7 +35,7 @@ class GeneralSettingsPage(QWidget):
         layout.setSpacing(Space.LG)
         self.error_label = QLabel("")
         self.error_label.setWordWrap(True)
-        self.error_label.setStyleSheet(f"color:{C.RED};")
+        self.error_label.setStyleSheet(f"color:{C.RED_TEXT};")
         self.error_label.hide()
         layout.addWidget(self.error_label)
 
@@ -164,7 +164,7 @@ class GeneralSettingsPage(QWidget):
             f"QCheckBox {{ spacing:6px; color:{C.TEXT}; }}"
             f"QCheckBox::indicator {{ width:18px; height:18px; border:1px solid {C.BORDER_B}; border-radius:5px; background:{C.PANEL2}; }}"
             f"QCheckBox::indicator:checked {{ background:{C.PRI}; border-color:{C.PRI}; }}"
-            f"QCheckBox:focus {{ color:{C.PRI}; }}"
+            f"QCheckBox:focus {{ color:{C.ACCENT_TEXT}; }}"
         )
         control.toggled.connect(
             lambda checked, key=state_id, action=setting_id: self._apply_toggle(
