@@ -1,3 +1,12 @@
+# Handoff: untrusted markers, test and CI review (2026-12-31)
+
+- PR 40 also fixes outside tool results that could pass as already marked (`core/tool_gateway.py`, tests in `tests/test_tool_gateway.py`).
+- Removed: CI triggers for branches that no longer exist, one duplicate compile test, the tracked `.pytest-profile/` file.
+- Open: on 9fb6cfa the Python 3.12 job (run 52963819660) ended with exit 1 at 44% and named no test. efcc50a passed 3.12 and 3.14. Cause unknown.
+- Open: two tests never run on the Windows-only CI (`test_ipc_gateway.py` Unix access rights, `test_trust.py` other systems).
+
+---
+
 # Handoff: release workflow restored (2026-12-31)
 
 - `.github/workflows/release.yml` is back as in `ccf9f6c^` (user: "Restore release workflow"); `release.yml.txt` is removed. In effect once PR 40 is merged.

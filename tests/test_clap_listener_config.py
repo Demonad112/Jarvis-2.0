@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import pytest
 
 from memory import config_manager as config
@@ -94,14 +93,3 @@ def test_save_rejects_invalid_values(monkeypatch, tmp_path, updates):
     monkeypatch.setattr(config, "CLAP_LISTENER_FILE", tmp_path / "clap_listener.json")
     with pytest.raises(ValueError):
         config.save_clap_listener(**updates)
-
-
-def test_cli_modules_compile():
-    root = Path(__file__).resolve().parents[1]
-    for relative in (
-        "cli/app.py",
-        "cli/commands/clap.py",
-        "cli/commands/clap_listener.py",
-    ):
-        path = root / relative
-        compile(path.read_text(encoding="utf-8"), str(path), "exec")
