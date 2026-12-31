@@ -61,7 +61,7 @@ def _size(text: str) -> tuple[int, int]:
     return int(match[1]), int(match[2])
 
 
-def measure(window, state: str) -> None:
+def measure(window, style: str, state: str) -> None:
     """Print the time of one repaint of the centrepiece inside the window."""
     hud, ground = window.hud, window.centralWidget()
     redrawn = []
@@ -80,7 +80,7 @@ def measure(window, state: str) -> None:
             times.append((time.perf_counter() - started) * 1000)
     times = sorted(times[5:])  # the first pictures fill the caches
     print(
-        f"{hud.hud_style} {state}, {hud.width()}x{hud.height()}: median "
+        f"{style} {state}, {hud.width()}x{hud.height()}: median "
         f"{times[100]:.2f} ms, 95% {times[190]:.2f} ms; "
         f"the ground behind it was redrawn {len(redrawn)} times"
     )
@@ -153,7 +153,7 @@ def main() -> int:
         hud._live_amp = hud._amp_disp = LEVELS[args.state]
         hud._core_phase, hud._orb_rot = START_TIME, START_TURN
         if args.time:
-            measure(window, args.state)
+            measure(window, args.style or "default style", args.state)
             return 0
         picture = window.grab()
 
