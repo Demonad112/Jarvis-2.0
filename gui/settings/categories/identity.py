@@ -14,7 +14,6 @@ from PyQt6.QtWidgets import (
 )
 
 from gui.components.settings import SettingRow, SettingsSection
-from gui.i18n import words
 from gui.themes.tokens import C, Space
 from gui.themes.typography import TypeScale, ui_font
 
@@ -51,7 +50,6 @@ class AssistantIdentityPage(QWidget):
         section = SettingsSection(
             "Assistant profile",
             "Choose how JARVIS identifies itself and addresses you.",
-            translator=self._tr,
         )
         self.assistant_name_input = QLineEdit(assistant_name)
         self.assistant_name_input.setObjectName("assistant_name")
@@ -62,7 +60,6 @@ class AssistantIdentityPage(QWidget):
                 "Assistant name",
                 "Name shown throughout the interface.",
                 self.assistant_name_input,
-                translator=self._tr,
             )
         )
 
@@ -75,7 +72,6 @@ class AssistantIdentityPage(QWidget):
                 "Your name",
                 "Leave blank to use the assistant's default form of address.",
                 self.user_name_input,
-                translator=self._tr,
             )
         )
 
@@ -91,7 +87,6 @@ class AssistantIdentityPage(QWidget):
                 "Assistant voice",
                 "Changing voice rebuilds the live session after Apply.",
                 self.voice_combo,
-                translator=self._tr,
             )
         )
         layout.addWidget(section)
@@ -99,7 +94,6 @@ class AssistantIdentityPage(QWidget):
         behavior = SettingsSection(
             "Behavior profile",
             "Tune JARVIS response behavior. These preferences apply to live model instructions.",
-            translator=self._tr,
         )
         self.personality_combo = QComboBox()
         self.personality_combo.setObjectName("assistant_personality")
@@ -119,7 +113,6 @@ class AssistantIdentityPage(QWidget):
                 "Personality",
                 "Choose the default communication attitude. Safety rules remain unchanged.",
                 self.personality_combo,
-                translator=self._tr,
             )
         )
 
@@ -140,7 +133,6 @@ class AssistantIdentityPage(QWidget):
                 "Response detail",
                 "Set the default explanation depth; JARVIS can adapt to each request.",
                 self.response_style_combo,
-                translator=self._tr,
             )
         )
 
@@ -148,9 +140,7 @@ class AssistantIdentityPage(QWidget):
         self.custom_instructions.setObjectName("assistant_custom_instructions")
         self.custom_instructions.setAccessibleName("Custom assistant instructions")
         self.custom_instructions.setPlaceholderText(
-            self._tr(
-                "Example: Prefer practical examples. Explain technical trade-offs. Use metric units."
-            )
+            "Example: Prefer practical examples. Explain technical trade-offs. Use metric units."
         )
         self.custom_instructions.setMaximumHeight(112)
         self.custom_instructions.setPlainText(str(custom_instructions or "")[:1500])
@@ -159,7 +149,6 @@ class AssistantIdentityPage(QWidget):
                 "Custom instructions",
                 "Optional preferences for tone, formatting, and workflow. Maximum 1,500 characters.",
                 self.custom_instructions,
-                translator=self._tr,
             )
         )
         layout.addWidget(behavior)
@@ -174,28 +163,19 @@ class AssistantIdentityPage(QWidget):
         actions = SettingsSection(
             "Changes",
             "Apply saves the profile. Cancel discards edits made on this page.",
-            translator=self._tr,
         )
-        self.apply_button = QPushButton(self._tr("Apply changes"))
+        self.apply_button = QPushButton("Apply changes")
         self.apply_button.setObjectName("apply_identity")
         self.apply_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.apply_button.clicked.connect(self.apply)
-        self.cancel_button = QPushButton(self._tr("Cancel"))
+        self.cancel_button = QPushButton("Cancel")
         self.cancel_button.setObjectName("cancel_identity")
         self.cancel_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.cancel_button.clicked.connect(self.cancel)
-        actions.add_row(
-            SettingRow("Save profile", "", self.apply_button, translator=self._tr)
-        )
-        actions.add_row(
-            SettingRow("Discard edits", "", self.cancel_button, translator=self._tr)
-        )
+        actions.add_row(SettingRow("Save profile", "", self.apply_button))
+        actions.add_row(SettingRow("Discard edits", "", self.cancel_button))
         layout.addWidget(actions)
         layout.addStretch(1)
-
-    @staticmethod
-    def _tr(text: str, **values: str) -> str:
-        return words(text, **values)
 
     def apply(self):
         try:
@@ -251,6 +231,6 @@ class AssistantIdentityPage(QWidget):
         self._set_feedback("Unsaved edits were discarded.", C.TEXT_MED)
 
     def _set_feedback(self, source: str, color: str, **values: str) -> None:
-        self.feedback.setText(self._tr(source, **values))
+        self.feedback.setText((source.format(**values) if values else source))
         self.feedback.setStyleSheet(f"color:{color};")
         self.feedback.show()

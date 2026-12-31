@@ -47,11 +47,8 @@ class SettingRow(QFrame):
         description: str = "",
         control: QWidget | None = None,
         parent=None,
-        *,
-        translator=None,
     ):
         super().__init__(parent)
-        self._translator = translator or (lambda text: text)
         self.setObjectName("SettingRow")
         self.setStyleSheet(_row_style())
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
@@ -62,11 +59,11 @@ class SettingRow(QFrame):
         text_column = QVBoxLayout()
         text_column.setContentsMargins(0, 0, 0, 0)
         text_column.setSpacing(Space.XS)
-        self.title_label = QLabel(self._translator(title))
+        self.title_label = QLabel(title)
         self.title_label.setObjectName("SettingTitle")
         self.title_label.setFont(ui_font(TypeScale.BODY, QFont.Weight.DemiBold))
         self.title_label.setWordWrap(True)
-        self.description_label = QLabel(self._translator(description))
+        self.description_label = QLabel(description)
         self.description_label.setObjectName("SettingDescription")
         self.description_label.setFont(ui_font(TypeScale.SECONDARY))
         self.description_label.setWordWrap(True)
@@ -81,9 +78,9 @@ class SettingRow(QFrame):
             control.setSizePolicy(
                 QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed
             )
-            control.setAccessibleName(self._translator(title))
+            control.setAccessibleName(title)
             if description:
-                control.setAccessibleDescription(self._translator(description))
+                control.setAccessibleDescription(description)
             layout.addWidget(
                 control, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
             )
@@ -95,11 +92,8 @@ class SettingRow(QFrame):
 class SettingsSection(QFrame):
     """A titled settings group with consistent spacing and row alignment."""
 
-    def __init__(
-        self, title: str, description: str = "", parent=None, *, translator=None
-    ):
+    def __init__(self, title: str, description: str = "", parent=None):
         super().__init__(parent)
-        self._translator = translator or (lambda text: text)
         self.setObjectName("SettingsSection")
         self._glass_opacity = 100
         self._inside_card = False
@@ -109,11 +103,11 @@ class SettingsSection(QFrame):
         self._layout.setContentsMargins(Space.LG, Space.MD, Space.LG, Space.SM)
         self._layout.setSpacing(Space.XS)
 
-        self.title_label = QLabel(self._translator(title))
+        self.title_label = QLabel(title)
         self.title_label.setStyleSheet(f"color:{C.WHITE};")
         self.title_label.setFont(ui_font(TypeScale.SECTION, QFont.Weight.DemiBold))
         self._layout.addWidget(self.title_label)
-        self.description_label = QLabel(self._translator(description))
+        self.description_label = QLabel(description)
         self.description_label.setFont(ui_font(TypeScale.SECONDARY))
         self.description_label.setWordWrap(True)
         self.description_label.setStyleSheet(f"color:{C.TEXT_MED};")

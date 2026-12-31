@@ -145,6 +145,9 @@ def main() -> int:
         window.show()
         for line in CONVERSATION:
             window._record_history_line(line)
+        # Sample values: a published picture shows nobody's system or name.
+        window._detail_rows.set_value("os", "Windows 11")
+        window._user_name = "User"
         for step in range(60):
             readings["cpu"] = 32.0 + 14.0 * random.random() + step / 6
             readings["mem"] = 60.0 + random.random()
