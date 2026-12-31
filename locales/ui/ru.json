@@ -2,6 +2,7 @@
   "language": "ru",
   "language_name": "Русский",
   "translations": {
+    "RECENT CONVERSATION": "ПОСЛЕДНИЙ РАЗГОВОР",
     "Lecture recordings": "Записи лекций",
     "Copy message": "Копировать сообщение",
     "Copy response": "Копировать ответ",
@@ -222,7 +223,6 @@
     "COLLECTING TELEMETRY": "СБОР ДАННЫХ",
     "LOAD": "ЗАГРУЗКА",
     "GRAPHICS": "ГРАФИКА",
-    "Recent conversation": "Последний разговор",
     "Clear chat": "Очистить чат",
     "Clear history": "Очистить историю",
     "Conversation archive · Memory stores saved facts": "Архив диалогов · Память хранит важные факты",
