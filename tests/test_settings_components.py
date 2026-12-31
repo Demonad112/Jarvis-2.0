@@ -1337,7 +1337,7 @@ class SettingsComponentTests(unittest.TestCase):
     def test_settings_search_click_through_resolves_identity_and_appearance_widgets(self):
         identity_page = AssistantIdentityPage(
             assistant_name="JARVIS",
-            user_name="Addy",
+            user_name="Alex",
             voice="Puck",
             voices=("Puck",),
             apply_changes=lambda *_args: True,

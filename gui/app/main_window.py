@@ -11826,12 +11826,6 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "_footer_hint_lbl"):
             return
 
-        # The footer keeps useful shortcuts and drops attribution before clipping.
-        if width < 820:
-            self._footer_author_lbl.hide()
-        else:
-            self._footer_author_lbl.show()
-
         if width < 620:
             self._footer_hint_lbl.setText(
                 f"[F4] {self._tr('Mute')}  ·  [F11] {self._tr('Fullscreen')}"
@@ -18173,11 +18167,11 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         lay = QHBoxLayout(w)
         lay.setContentsMargins(14, 0, 14, 0)
 
-        def _fl(txt, color=C.TEXT_MED):
+        def _fl(txt):
             l = QLabel(txt)
             l.setFont(QFont(FONT_UI, 10))
             l.setStyleSheet(
-                f"color: {C.TEXT_MED if color == C.PRI_DIM else color}; background: transparent;"
+                f"color: {C.TEXT_MED}; background: transparent;"
             )
             return l
 
@@ -18191,9 +18185,6 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         )
         lay.addWidget(self._footer_hint_lbl, 1)
         lay.addStretch(1)
-        self._footer_author_lbl = _fl("By Akrom Rustamov", C.PRI_DIM)
-        self._footer_author_lbl.setMinimumWidth(0)
-        lay.addWidget(self._footer_author_lbl)
         return w
 
     def _on_file_selected(self, path: str):
