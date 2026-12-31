@@ -231,8 +231,12 @@ jobs:
 
       - name: Publish versioned GitHub Release
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Configure the RELEASE_TOKEN repository secret with permission to publish releases."
+            exit 1
+          fi
           gh release create "${{ needs.package.outputs.tag }}" release/* \
             --repo "${{ github.repository }}" \
             --title "JARVIS ${{ needs.package.outputs.tag }}" \
