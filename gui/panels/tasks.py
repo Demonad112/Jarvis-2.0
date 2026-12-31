@@ -74,10 +74,12 @@ class TaskPanel(QWidget):
         )
         self._scroll_area.setStyleSheet(
             f"QScrollArea#TaskPanelScrollArea {{ background:transparent; border:0; }}"
-            f"QScrollBar:vertical {{ background:{C.PANEL}; width:8px; margin:2px; }}"
+            "QWidget#TaskPanelContent, QWidget#TaskPanelViewport { background:transparent; }"
+            "QScrollBar:vertical { background:transparent; width:8px; margin:2px; }"
             f"QScrollBar::handle:vertical {{ background:{C.BORDER_B}; border-radius:4px; min-height:28px; }}"
             f"QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {{ height:0; }}"
         )
+        self._scroll_area.viewport().setObjectName("TaskPanelViewport")
         content = QWidget()
         content.setObjectName("TaskPanelContent")
         content.setSizePolicy(

@@ -21,7 +21,14 @@ from PyQt6.QtWidgets import (
 )
 
 from gui.themes.tokens import C
-from gui.themes.typography import FONT_MONO, FONT_UI
+from gui.themes.typography import (
+    FONT_MONO,
+    FONT_UI,
+    Tracking,
+    TypeScale,
+    Weights,
+    ui_font,
+)
 
 
 class ActivityPanel(QWidget):
@@ -34,19 +41,20 @@ class ActivityPanel(QWidget):
         super().__init__(parent)
         self.setObjectName("ActivityPanel")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setAutoFillBackground(True)
         self.setStyleSheet(
-            f"QWidget#ActivityPanel {{ background:{C.PANEL}; border:0; }}"
+            "QWidget#ActivityPanel { background:transparent; border:0; }"
         )
         self._events: list[dict[str, str]] = []
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(9, 9, 9, 9)
+        root.setContentsMargins(2, 15, 2, 14)
         root.setSpacing(7)
 
         heading = QLabel("ACTIVITY LOG")
-        heading.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
-        heading.setStyleSheet(f"color:{C.ACCENT_TEXT}; background:transparent;")
+        heading.setFont(
+            ui_font(TypeScale.PANEL_TITLE, Weights.MEDIUM, Tracking.PANEL_TITLE)
+        )
+        heading.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
         root.addWidget(heading)
 
         controls = QHBoxLayout()
@@ -108,7 +116,7 @@ class ActivityPanel(QWidget):
         self._content_stack.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._content_stack.setAutoFillBackground(True)
         self._content_stack.setStyleSheet(
-            f"QStackedWidget#activity_content {{ background:{C.PANEL}; border:0; }}"
+            "QStackedWidget#activity_content { background:transparent; border:0; }"
         )
         self._content_stack.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding

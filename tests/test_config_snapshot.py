@@ -192,11 +192,28 @@ def test_new_look_leaves_every_other_choice(monkeypatch, tmp_path):
     kept = {
         "ui_color": "#2764ff",
         "hud_style": "orbital",
-        "workspace_layout": {"main": [220, 800, 400]},
+        "workspace_layout": {"workspace": [600, 200], "center": [500, 100, 0]},
     }
     config, read = _profile(monkeypatch, tmp_path, **kept)
     assert config.migrate_qt_look()
     assert {key: read()[key] for key in kept} == kept
+
+
+def test_saved_widths_of_the_narrower_side_panels_are_forgotten_once(
+    monkeypatch, tmp_path
+):
+    old = {"main": [220, 760], "root": [980, 400]}
+    config, read = _profile(
+        monkeypatch,
+        tmp_path,
+        workspace_layout={**old, "center": [500, 100, 0]},
+        qt_look=2,
+    )
+    assert config.migrate_qt_look()
+    assert read()["workspace_layout"] == {"center": [500, 100, 0]}
+    config.save_workspace_layout_settings(**old)  # pulled there again
+    assert not config.migrate_qt_look()
+    assert config.get_workspace_layout_settings()["main"] == old["main"]
 
 
 @pytest.mark.parametrize("before", (0, 1))

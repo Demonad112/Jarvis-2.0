@@ -7,7 +7,6 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -20,7 +19,7 @@ QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
 
 from PyQt6.QtGui import QImage, QPalette
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QLabel, QToolTip, QWidget
+from PyQt6.QtWidgets import QApplication, QToolTip, QWidget
 
 import ui
 from gui.app import main_window as implementation
@@ -108,23 +107,150 @@ def test_the_message_box_shares_its_row_with_nothing_wide(window):
     assert window._access_status_button.parent() is not window._chat_composer
 
 
-def test_connection_label_follows_the_core():
-    label = QLabel()
-    window = SimpleNamespace(
-        is_connected=None,
-        _connection_shown=None,
-        _connection_lbl=label,
-        _tr=lambda text: text,
+def test_connection_label_follows_the_core(window):
+    label = window._connection_lbl
+    window._provider = "Gemini Live"
+    window.resize(1200, 800)
+    for connected, words, colour, token in (
+        (None, "OFFLINE", C.ACC2, "ACC2_TEXT"),
+        (True, "CONNECTED", C.GREEN, "GREEN_TEXT"),
+        (False, "OFFLINE", C.ACC2, "ACC2_TEXT"),
+    ):
+        window.is_connected = None if connected is None else lambda: connected
+        window._refresh_connection()
+        assert label.text() == f"{words} · GEMINI LIVE"
+        assert label._token == token and colour in _colours(label)
+    window.resize(900, 700)
+    window._refresh_connection()
+    assert label.text() == "OFFLINE"
+
+
+def test_the_header_names_the_chosen_provider_as_settings_does():
+    from memory import config_manager
+
+    label = implementation._provider_label
+    with patch.object(config_manager, "get_provider_mode", return_value="gemini"):
+        assert label() == "Gemini Live"
+    with (
+        patch.object(config_manager, "get_provider_mode", return_value="pipeline"),
+        patch.object(config_manager, "get_pipeline") as pipeline,
+        patch.object(config_manager, "get_provider_config") as config,
+    ):
+        pipeline.return_value, config.return_value = {}, {}
+        assert label() == ""
+        pipeline.return_value = {"llm": "openai_compat"}
+        assert label() == "OpenAI-compatible"
+        config.return_value = {"catalog": "ollama"}
+        assert label() == "Ollama"
+        pipeline.return_value = {"llm": "gone"}
+        assert label() == "gone"
+
+
+def test_every_switch_of_the_view_menu_reaches_its_panel(window, app):
+    window.show()
+    app.processEvents()
+    pressed = []
+    actions = {
+        "Left panel": window._left_panel.isVisible,
+        "Right panel": window._right_panel.isVisible,
+        "Bottom panel": window._content_panel.isVisible,
+        "Console": lambda: window._bottom_tabs.isVisible()
+        and window._bottom_tabs.currentWidget() is window._debug_panel,
+        "Fullscreen": window.isFullScreen,
+    }
+    for name, shown in actions.items():
+        before = shown()
+        window._rebuild_view_menu()
+        action = next(
+            a for a in window._view_menu.actions() if a.text().split("\t")[0] == name
+        )
+        assert action.isChecked() == before, name
+        action.trigger()
+        QTest.qWait(300 if name == "Console" else 0)
+        assert shown() != before, name
+        pressed.append(name)
+        window._rebuild_view_menu()
+        action = next(
+            a for a in window._view_menu.actions() if a.text().split("\t")[0] == name
+        )
+        assert action.isChecked() != before, name
+        action.trigger()
+    assert len(pressed) == 5
+    window._reading_mode = True  # its own button leads out of it
+    window._left_toggle_btn.setEnabled(False)
+    window._rebuild_view_menu()
+    assert not window._view_menu.actions()[0].isEnabled()
+    window._reading_mode = False
+
+
+def test_the_footer_says_whether_voice_activation_is_on(window):
+    label = window._voice_lbl
+    window._voice_activation = False
+    window._refresh_voice_activation()
+    assert label.text() == "VOICE ACTIVATION OFF" and C.GREEN not in _colours(label)
+    window._voice_activation = True
+    window._refresh_voice_activation()
+    assert label.text() == "VOICE ACTIVATION ON" and C.GREEN in _colours(label)
+    window._set_muted(True)
+    assert label.text() == "VOICE ACTIVATION PAUSED"
+    assert C.GREEN not in _colours(label)
+    window._set_muted(False)
+    assert label.text() == "VOICE ACTIVATION ON"
+
+
+def test_the_goal_stands_in_the_header_and_leaves_with_the_chat_goal(window):
+    window.resize(1440, 860)
+    assert window._header_goal.isHidden()
+    window._active_chat_goal = "Finish\nthe look"
+    window._refresh_composer_context()
+    assert window._header_goal.text() == "Finish the look"
+    assert not window._header_goal.isHidden()
+    window._clear_chat_goal()
+    assert window._header_goal.isHidden()
+
+
+def test_the_tabs_fill_their_tray_and_drop_the_icons_first(app):
+    from gui.components.panel import PanelTabs
+
+    tabs = PanelTabs(("chat.svg", "clock.svg", "list.svg"))
+    for name in ("CHAT", "CONTEXT", "TASKS"):
+        tabs.addTab(QWidget(), name)
+    tabs.setStyleSheet(tabs.qss())
+    bar = tabs.tabBar()
+    icons = {}
+    for width in (296, 268, 210):
+        tabs.resize(width, 300)
+        tabs.show()
+        app.processEvents()
+        assert bar.width() == width
+        assert bar.tabRect(2).right() == width - 1
+        icons[width] = bar.shows_icons()
+    assert icons == {296: True, 268: True, 210: False}
+    tabs.close()
+
+
+@pytest.mark.parametrize("size", ((820, 580), (1000, 700), (1440, 860)))
+def test_header_panels_and_sphere_stand_side_by_side(window, app, size):
+    window.resize(*size)
+    window.show()
+    QTest.qWait(50)
+
+    def place(widget):
+        corner = widget.mapTo(window, QPoint(0, 0))
+        return corner.x(), corner.y(), widget.width(), widget.height()
+
+    pad, gap = (28, 20) if size[0] >= 1200 else (12, 12)
+    header, left, hud, right = map(
+        place,
+        (window._header_bar, window._left_panel, window.hud, window._right_panel),
     )
-    refresh = implementation.MainWindow._refresh_connection
-    refresh(window)
-    assert "Offline" in label.text() and C.ACC2_TEXT in label.styleSheet()
-    window.is_connected = lambda: True
-    refresh(window)
-    assert "Online" in label.text() and C.GREEN_TEXT in label.styleSheet()
-    window.is_connected = lambda: False
-    refresh(window)
-    assert "Offline" in label.text()
+    assert header == (pad, pad, size[0] - 2 * pad, 54)
+    assert left[:2] == (pad, pad + 54 + gap)
+    assert hud[0] == left[0] + left[2] + gap
+    assert right[0] == hud[0] + hud[2] + gap
+    assert right[0] + right[2] == size[0] - pad
+    assert left[1] + left[3] == right[1] + right[3] == size[1] - 34 - gap
+    assert left[2] >= 260 and right[2] >= 300
 
 
 def _colours(widget) -> set[str]:
