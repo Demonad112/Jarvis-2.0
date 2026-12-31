@@ -8,6 +8,7 @@ plugins {
 android {
     namespace = "com.demonad112.jarvis"
     compileSdk = 36
+    buildToolsVersion = "36.0.0"
     defaultConfig {
         applicationId = "com.demonad112.jarvis"
         minSdk = 31
