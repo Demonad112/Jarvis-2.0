@@ -31,6 +31,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
@@ -202,9 +204,22 @@ class MainActivity : ComponentActivity() {
                 dictated = null
             }
         }
+        fun speakReply(text: String) {
+            if (!foreground) return
+            val token = voice.markSynthesisStarting()
+            lifecycleScope.launch {
+                val pcm = vm.synthesizeSpeech(text)
+                if (!foreground || !voice.isPlaybackTokenActive(token)) return@launch
+                when {
+                    pcm != null -> voice.speakPcm(pcm, token)
+                    vm.voiceEngine != VoiceEngineMode.Gemini -> voice.speak(text, vm.voicePreset.localeTag, token)
+                    else -> voice.stopPlayback()
+                }
+            }
+        }
         LaunchedEffect(vm.spoken) {
             vm.spoken?.let { (id, text) ->
-                if (foreground) voice.speak(text)
+                speakReply(text)
                 vm.acknowledgePlayback(id)
             }
         }
@@ -277,7 +292,7 @@ class MainActivity : ComponentActivity() {
                                     vm.send(draft)
                                     draft = ""
                                 },
-                                speak = { vm.report(); voice.speak(it) }
+                                speak = { vm.report(); speakReply(it) }
                             )
                         }
                         Screen.SYSTEM -> SystemScreen(
@@ -294,9 +309,7 @@ class MainActivity : ComponentActivity() {
                             openSettings = { navigate(Screen.SETTINGS) }
                         )
                         Screen.HISTORY -> HistoryScreen { id ->
-                            stopTurn()
                             vm.open(id)
-                            draft = ""
                             navigate(Screen.CHAT)
                         }
                         Screen.REMINDERS -> ReminderScreen()
@@ -443,8 +456,55 @@ class MainActivity : ComponentActivity() {
                 }
             }
             item {
-                Column(Modifier.fillMaxWidth().glass().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                var voiceMenu by remember { mutableStateOf(false) }
+                Column(Modifier.fillMaxWidth().glass().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text("Assistant & voice", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = F2Text)
+                    Text("Voice engine", style = MaterialTheme.typography.labelMedium, color = F2Secondary)
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VoiceEngineMode.entries.forEach { option ->
+                            FilterChip(
+                                selected = vm.voiceEngine == option,
+                                onClick = { vm.saveVoiceSettings(engine = option) },
+                                label = { Text(option.label) }
+                            )
+                        }
+                    }
+                    Text("Voice preset", style = MaterialTheme.typography.labelMedium, color = F2Secondary)
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VoicePreset.entries.forEach { option ->
+                            FilterChip(
+                                selected = vm.voicePreset == option,
+                                onClick = { vm.saveVoiceSettings(preset = option, voice = option.geminiVoice) },
+                                label = { Text(option.label) }
+                            )
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box {
+                            TextButton(onClick = { voiceMenu = true }) {
+                                Text("Gemini voice: ${vm.geminiVoice}", color = Ice)
+                            }
+                            DropdownMenu(voiceMenu, { voiceMenu = false }) {
+                                GEMINI_VOICES.forEach { voiceName ->
+                                    DropdownMenuItem(text = { Text(voiceName) }, onClick = {
+                                        vm.saveVoiceSettings(voice = voiceName)
+                                        voiceMenu = false
+                                    })
+                                }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { vm.previewVoice() },
+                            shape = RoundedCornerShape(9.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Amber)
+                        ) {
+                            Text("Preview voice", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                     OutlinedTextField(
                         words, { words = it.take(1200) }, Modifier.fillMaxWidth(),
                         label = { Text("Assistant instructions") }, maxLines = 5
@@ -457,7 +517,7 @@ class MainActivity : ComponentActivity() {
                         vm.savePreferences(vm.instructions, vm.readAloud, it)
                     }
                     Text(
-                        "System speech recognition may send audio to your recognition provider.",
+                        "Auto mode uses Gemini voice (Charon default) and falls back to offline Android speech.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Quiet
                     )
