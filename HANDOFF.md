@@ -1,8 +1,8 @@
-# Handoff: releases are off (2026-12-31)
+# Handoff: release workflow restored (2026-12-31)
 
-- `ccf9f6c` deleted `.github/workflows/release.yml` and `7b97016` uploaded an older copy as `release.yml.txt`, so merges publish nothing. Latest release: v2.0.12. Not known whether this was meant.
-- To restore, take `ccf9f6c^` (signing step, `RELEASE_TOKEN` secret), not the `.txt`. The README badge and `docs/development.md` still describe releases as working.
-- `CLAUDE.md` says releases are off; change that bullet when they are restored.
+- `.github/workflows/release.yml` is back as in `ccf9f6c^` (user: "Restore release workflow"); `release.yml.txt` is removed. In effect once PR 40 is merged.
+- Open: the run of 2026-12-31 11:26 UTC failed in "Publish" because the `RELEASE_TOKEN` secret was not configured. Without it the next release fails the same way.
+- With `github.token`, the run before it got HTTP 403 on creating the release. Latest release: v2.0.12.
 
 ---
 

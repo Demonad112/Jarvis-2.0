@@ -71,7 +71,7 @@ cd desktop; cargo fmt --check; cargo clippy --locked --all-targets -- -D warning
 - `tests.yml` runs on pull requests, not on branch pushes; a job runs only when its code changed, and a release runs all of them.
 - Tests are Windows only: add no macOS or Linux test jobs, and a failure that only happens there needs no work.
 - `origin` is `Demonad112/Jarvis-2.0`; `upstream` is read-only. Pass `--repo Demonad112/Jarvis-2.0` to `gh`.
-- **Releases are off:** the workflow sits in `.github/workflows/release.yml.txt`, so merging publishes nothing. That file is older than the last active version (`git show ccf9f6c^:.github/workflows/release.yml`). When active, every merge to `main` publishes a release, except `*.md`, `docs/` and `LICENSE`; the version comes from `pyproject.toml` if it was raised, otherwise the patch number goes up.
+- **Every change merged to `main` publishes a release**, except `*.md`, `docs/` and `LICENSE`. The version comes from `pyproject.toml` if it was raised, otherwise the patch number goes up. Publishing needs the `RELEASE_TOKEN` repository secret.
 - `requirements.txt` (used by `setup.py` and CI) and `pyproject.toml` must name the same packages for the same systems; only version limits may differ.
 
 ## Further reading
