@@ -13,15 +13,17 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtCore import QCoreApplication, Qt
+from PyQt6.QtCore import QCoreApplication, QPoint, Qt
 
 QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
 
-from PyQt6.QtGui import QPalette
-from PyQt6.QtWidgets import QApplication, QLabel, QToolTip
+from PyQt6.QtGui import QImage, QPalette
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication, QLabel, QToolTip, QWidget
 
 import ui
 from gui.app import main_window as implementation
+from gui.components.sphere import Centrepiece
 from gui.panels.system_monitor.widgets import (
     MetricGauge,
     MetricTrendChart,
@@ -185,6 +187,105 @@ def test_a_new_centrepiece_and_the_showcase_reach_the_real_window(window):
     assert window.hud.muted and not window._muted
     window._reset_showcase_state()
     assert not window.hud.muted and not window.hud.speaking
+
+
+@pytest.fixture
+def hud(app):
+    canvas = implementation.HudCanvas("", "JARVIS")
+    canvas.set_hud_style("graphite")
+    canvas.resize(640, 650)
+    yield canvas
+    canvas._tmr.stop()
+    canvas.close()
+
+
+def test_a_double_click_on_the_sphere_mutes_and_beside_it_does_not(hud):
+    hud.grab()
+    x, y, radius = Centrepiece.place(640, 650)
+    asked = []
+    hud.muteToggleRequested.connect(lambda: asked.append(1))
+    left = Qt.MouseButton.LeftButton
+    QTest.mouseDClick(hud, left, pos=QPoint(round(x + radius), round(y)))
+    assert asked == [1]
+    QTest.mouseDClick(hud, left, pos=QPoint(round(x + 1.4 * radius), round(y)))
+    assert asked == [1]
+
+
+@pytest.mark.parametrize(
+    "state, shape",
+    [
+        ("SLEEPING", "resting"),
+        ("INITIALISING", "resting"),
+        ("IDLE", "resting"),
+        ("LISTENING", "listening"),
+        ("PROCESSING", "thinking"),
+        ("THINKING", "thinking"),
+        ("SPEAKING", "speaking"),
+    ],
+)
+def test_the_sphere_only_claims_to_listen_when_it_does(hud, state, shape):
+    hud.set_activity_state(state)
+    assert hud._shown_state()[:2] == (shape, state)
+    hud.muted = True
+    assert hud._shown_state()[0] == "muted"
+
+
+def test_every_word_of_the_centrepiece_is_translated(hud):
+    from memory.translations import translate
+
+    states = ("LISTENING", "THINKING", "PROCESSING", "SPEAKING", "SLEEPING")
+    for muted in (False, True):
+        hud.muted = muted
+        for state in (*states, "INITIALISING", "IDLE"):
+            hud.set_activity_state(state)
+            for text in filter(None, hud._shown_state()[1:]):
+                for language in ("ru", "uz"):
+                    assert translate(text, language) != text, (language, text)
+
+
+def test_a_quiet_change_of_state_is_drawn_in_low_resource_mode(app, hud):
+    hud.show()
+    app.processEvents()
+    hud.set_low_resource_visuals(True)
+    app.processEvents()
+    assert not hud._tmr.isActive()
+    before = hud.grab().toImage()
+    painted = []
+    paint = hud._centrepiece.paint
+    with patch.object(
+        hud._centrepiece, "paint", lambda *a, **k: (painted.append(a[4]), paint(*a, **k))
+    ):
+        hud.set_activity_state("SLEEPING")
+        app.processEvents()
+        hud.muted = True
+        hud.set_activity_state("MUTED")
+        app.processEvents()
+    assert painted == ["resting", "muted"]
+    assert hud.grab().toImage() != before
+
+
+def test_the_grid_runs_on_from_the_window_into_the_centrepiece(window, app):
+    window.resize(1200, 800)
+    window.show()
+    app.processEvents()
+    central, hud = window.centralWidget(), window.hud
+    corner = hud.mapTo(window, QPoint(0, 0))
+    assert corner.x() > 0 and corner.y() > 0
+    # The ground alone, as it is behind the canvas.
+    ground = QImage(central.size(), QImage.Format.Format_RGB32)
+    central.render(ground, flags=QWidget.RenderFlag.DrawWindowBackground)
+    canvas = hud.grab().toImage()
+    lines = {C.GRID}
+    top = hud.height() - 1  # below the hint, where nothing else is drawn
+    row = [x for x in range(hud.width()) if canvas.pixelColor(x, top).name() in lines]
+    y = corner.y() + top
+    behind = [
+        x
+        for x in range(hud.width())
+        if ground.pixelColor(corner.x() + x, y).name() in lines
+    ]
+    assert row and row == behind
+    assert {b - a for a, b in zip(row, row[1:])} == {45}
 
 
 def test_the_fonts_of_the_window_come_with_jarvis(app):

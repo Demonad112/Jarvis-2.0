@@ -3,12 +3,13 @@
 - Goal: the look in `design/graphite/` replaces the present one in `gui/`; no change in behaviour. The plan has phases 0 to 9 and was approved by the user on 2026-12-30.
 - Pull requests: one for phase 0, the next one for phase 1 (user: "Merge on green and start phase 1 in the next"). That replaces the plan's single pull request. Every merge publishes a release, so a phase must leave the window complete.
 - Phase 0: the Style and Showcase fault is fixed, fonts, icons and the specification are in the repository, `design/preview_window.py` and `preview_look.py --time` exist.
-- Phase 1: the sphere is `gui/components/sphere.py` (with `ground.py` for the grid), shown only by `design/variants/graphite.py`. In a cloud container at 640x650 it takes 4.7 ms (95%: 5.2) at scale 1 and 7.5 ms (8.1) at 1.5; Helix takes 4.1 and 5.4. Nothing of the plan's drop list was needed.
+- Phase 1: the sphere is `gui/components/sphere.py` (with `ground.py` for the grid), since phase 3 the default centrepiece. In a cloud container at 640x650 it takes 4.7 ms (95%: 5.2) at scale 1 and 7.5 ms (8.1) at 1.5; Helix takes 4.1 and 5.4. Nothing of the plan's drop list was needed.
 - Phase 2: both Graphite palettes, the type scale and the settings step are in (`gui/themes/`, `migrate_qt_look` in `memory/config_manager.py`). An accent changes ice only; the Black and White presets are now Dark and Light and keep the accent; the default accent is `#8ccbdb` and is never written to the config. Words use the `_TEXT` tokens everywhere, so they can be read with every accent and in the light theme.
-- The user said on 2026-12-30 to start phase 2 without the laptop measurement (`design\preview_look.py --variant graphite --time`; limit at scale 1: median 8 ms, 95% 12 ms, at most 1.3 times Helix). It is still open.
-- `qt_look` in the config counts the finished steps of `_QT_LOOK_STEPS`; add new steps at the end. Left for later on purpose: phase 3 turns `hud_style: helix` into `graphite` (the window cannot paint it before), phase 5 drops the saved `main` and `root` panel widths.
-- Still the old look after phase 2: the centrepiece, falling digits, gauges, header, panels and chat bubbles, only in the new colours. Icons are ice until phase 5.
-- "Resting" (asleep, starting, idle) is not in the specification: a dim ice core without a ring.
+- The user said on 2026-12-30 to start phase 2 without the laptop measurement (`design\preview_look.py --time`; limit at scale 1: median 8 ms, 95% 12 ms, at most 1.3 times Helix). It is still open.
+- Phase 3: `HudCanvas` stands on the bare ground without a card and draws the sphere by default; Helix, Orbital and Reactor stay in the Style list. Name, state chip, sound bars and hint are the same for all four. The falling digits are gone. `hud_style: helix` becomes `graphite` once. In a cloud container at 640x650 the sphere takes 3.7 ms while listening (95%: 3.9) at scale 1, Helix 3.1; inside the window at 798x716 4.0 ms (4.3). Not verified: a real Windows PC, and the Russian and Uzbek words on the chip and in the hint.
+- `qt_look` in the config counts the finished steps of `_QT_LOOK_STEPS`; add new steps at the end. Left for later on purpose: phase 5 drops the saved `main` and `root` panel widths.
+- Still the old look after phase 3: gauges, header, panels and chat bubbles, only in the new colours. Icons are ice until phase 5.
+- "Resting" (asleep, starting, idle) is not in the specification: a dim ice core without a ring or a hint.
 - Not verified: painting time on the user's laptop; the window on Windows; Russian and Uzbek wording of the coming texts.
 
 ---
