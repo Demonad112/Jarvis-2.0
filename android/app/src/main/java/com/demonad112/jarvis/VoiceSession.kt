@@ -2,6 +2,9 @@ package com.demonad112.jarvis
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -10,10 +13,12 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.util.Locale
 import java.util.UUID
 
 internal enum class Capture { OFF, STARTING, LISTENING, PROCESSING }
@@ -22,10 +27,14 @@ internal class VoiceSession(context: Context, private val onError: (String) -> U
     private val app = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private var engine: TextToSpeech? = null
+    private var offlineVoices: List<Voice> = emptyList()
     private var recognizer: SpeechRecognizer? = null
     private var utterance by mutableStateOf<String?>(null)
     private var captureTimeout: Runnable? = null
     private var playbackTimeout: Runnable? = null
+    @Volatile private var pcmStopped = false
+    @Volatile private var activeTrack: AudioTrack? = null
+    private var pcmThread: Thread? = null
 
     var capture by mutableStateOf(Capture.OFF)
         private set
@@ -51,10 +60,11 @@ internal class VoiceSession(context: Context, private val onError: (String) -> U
             main.post {
                 val tts = engine ?: return@post
                 if (status != TextToSpeech.SUCCESS) return@post
-                val voice = tts.voices?.firstOrNull {
-                    !it.isNetworkConnectionRequired && it.locale.language == app.resources.configuration.locales[0].language
-                }
-                canSpeak = voice != null && tts.setVoice(voice) == TextToSpeech.SUCCESS &&
+                offlineVoices = tts.voices.orEmpty()
+                    .filter { !it.isNetworkConnectionRequired }
+                    .sortedByDescending { it.quality }
+                val preferred = selectOfflineVoice(null)
+                canSpeak = preferred != null && tts.setVoice(preferred) == TextToSpeech.SUCCESS &&
                     tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(id: String) = update(id) {
                             clearPlaybackTimeout()
@@ -70,20 +80,130 @@ internal class VoiceSession(context: Context, private val onError: (String) -> U
         }
     }
 
+    private fun selectOfflineVoice(preferredLocaleTag: String?): Voice? {
+        if (offlineVoices.isEmpty()) return null
+        if (!preferredLocaleTag.isNullOrBlank()) {
+            val target = Locale.forLanguageTag(preferredLocaleTag)
+            val exact = offlineVoices.firstOrNull {
+                it.locale.language.equals(target.language, ignoreCase = true) &&
+                    it.locale.country.equals(target.country, ignoreCase = true)
+            }
+            if (exact != null) return exact
+            val langOnly = offlineVoices.firstOrNull {
+                it.locale.language.equals(target.language, ignoreCase = true)
+            }
+            if (langOnly != null) return langOnly
+        }
+        val deviceLang = app.resources.configuration.locales[0].language
+        return offlineVoices.firstOrNull { it.locale.language == deviceLang } ?: offlineVoices.firstOrNull()
+    }
+
     private fun update(id: String, action: () -> Unit) {
         main.post { if (utterance == id) action() }
     }
 
-    fun speak(text: String) {
-        val tts = engine
-        if (!canSpeak || tts == null) {
-            onError("Install an offline Android speech voice for this language to play replies.")
-            return
-        }
+    fun markSynthesisStarting(): String {
         cancelCapture()
         stopPlayback()
         val id = UUID.randomUUID().toString()
         utterance = id
+        return id
+    }
+
+    fun isPlaybackTokenActive(id: String): Boolean = utterance == id
+
+    fun speakPcm(pcm24kMono: ByteArray, token: String? = null) {
+        if (pcm24kMono.isEmpty()) {
+            playbackFailed()
+            return
+        }
+        val id = if (token != null && utterance == token) {
+            token
+        } else {
+            cancelCapture()
+            stopPlayback()
+            UUID.randomUUID().toString().also { utterance = it }
+        }
+        pcmStopped = false
+        val worker = Thread({
+            var track: AudioTrack? = null
+            try {
+                val minBuf = AudioTrack.getMinBufferSize(
+                    PCM_SAMPLE_RATE,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                ).coerceAtLeast(1920)
+                val built = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(PCM_SAMPLE_RATE)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .setBufferSizeInBytes(minBuf * 3)
+                    .build()
+                track = built
+                activeTrack = built
+                built.play()
+                main.post {
+                    if (utterance == id && !pcmStopped) {
+                        clearPlaybackTimeout()
+                        speaking = true
+                    }
+                }
+                // 20 ms chunks at 24 kHz 16-bit mono = 960 bytes
+                val chunkSize = 960
+                var offset = 0
+                var smoothed = 0f
+                while (offset < pcm24kMono.size && !pcmStopped) {
+                    val len = minOf(chunkSize, pcm24kMono.size - offset)
+                    val written = built.write(pcm24kMono, offset, len)
+                    if (written <= 0) break
+                    val rms = computePcm16Rms(pcm24kMono, offset, written)
+                    smoothed = if (rms > smoothed) smoothed * 0.35f + rms * 0.65f
+                    else smoothed * 0.72f + rms * 0.28f
+                    val level = smoothed
+                    main.post { if (utterance == id && speaking) amplitude = level }
+                    offset += written
+                }
+                if (!pcmStopped) {
+                    runCatching { built.stop() }
+                }
+                update(id, ::finishPlayback)
+            } catch (_: Exception) {
+                if (!pcmStopped) update(id, ::playbackFailed)
+            } finally {
+                if (activeTrack === track) activeTrack = null
+                runCatching { track?.release() }
+            }
+        }, "jarvis-pcm-tts").apply { isDaemon = true }
+        pcmThread = worker
+        worker.start()
+    }
+
+    fun speak(text: String, preferredLocaleTag: String? = null, token: String? = null) {
+        val tts = engine
+        if (!canSpeak || tts == null) {
+            if (token != null && utterance == token) finishPlayback()
+            onError("Install an offline Android speech voice for this language to play replies.")
+            return
+        }
+        val id = if (token != null && utterance == token) {
+            token
+        } else {
+            cancelCapture()
+            stopPlayback()
+            UUID.randomUUID().toString().also { utterance = it }
+        }
+        selectOfflineVoice(preferredLocaleTag)?.let { tts.setVoice(it) }
         if (tts.speak(text.take(TextToSpeech.getMaxSpeechInputLength()), TextToSpeech.QUEUE_FLUSH, null, id)
             != TextToSpeech.SUCCESS) {
             playbackFailed()
@@ -113,9 +233,17 @@ internal class VoiceSession(context: Context, private val onError: (String) -> U
         clearPlaybackTimeout()
         utterance = null
         speaking = false
+        if (capture != Capture.LISTENING) amplitude = 0f
     }
 
     fun stopPlayback() {
+        pcmStopped = true
+        runCatching {
+            activeTrack?.pause()
+            activeTrack?.flush()
+        }
+        pcmThread?.interrupt()
+        pcmThread = null
         finishPlayback()
         engine?.stop()
     }

@@ -31,6 +31,9 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     private val backgroundKey = stringPreferencesKey("f2_background")
     private val motionKey = stringPreferencesKey("f2_voice_motion")
     private val approvalKey = stringPreferencesKey("f2_approval_placement")
+    private val voiceEngineKey = stringPreferencesKey("voice_engine")
+    private val voicePresetKey = stringPreferencesKey("voice_preset")
+    private val geminiVoiceKey = stringPreferencesKey("gemini_voice")
 
     val chats = dao.chats()
     val reminders = dao.reminders()
@@ -63,6 +66,12 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         private set
     var approvalPlacement by mutableStateOf(ApprovalPlacement.Center)
         private set
+    var voiceEngine by mutableStateOf(VoiceEngineMode.Auto)
+        private set
+    var voicePreset by mutableStateOf(VoicePreset.ClassicJarvis)
+        private set
+    var geminiVoice by mutableStateOf(DEFAULT_GEMINI_VOICE)
+        private set
     var review by mutableStateOf<Review?>(null)
         private set
     var spoken by mutableStateOf<Pair<String, String>?>(null)
@@ -82,6 +91,9 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     background = HudBackground.fromId(it[backgroundKey])
                     voiceMotion = VoiceMotion.fromId(it[motionKey])
                     approvalPlacement = ApprovalPlacement.fromId(it[approvalKey])
+                    voiceEngine = VoiceEngineMode.fromId(it[voiceEngineKey])
+                    voicePreset = VoicePreset.fromId(it[voicePresetKey])
+                    geminiVoice = it[geminiVoiceKey]?.takeIf(GEMINI_VOICES::contains) ?: DEFAULT_GEMINI_VOICE
                 }
         }
         viewModelScope.launch {
@@ -123,6 +135,45 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 it[motionKey] = motion.id
                 it[approvalKey] = approval.id
             }
+        }
+    }
+
+    fun saveVoiceSettings(
+        engine: VoiceEngineMode = voiceEngine,
+        preset: VoicePreset = voicePreset,
+        voice: String = geminiVoice
+    ) {
+        val resolvedVoice = voice.takeIf(GEMINI_VOICES::contains) ?: DEFAULT_GEMINI_VOICE
+        voiceEngine = engine
+        voicePreset = preset
+        geminiVoice = resolvedVoice
+        viewModelScope.launch {
+            preferences.edit {
+                it[voiceEngineKey] = engine.id
+                it[voicePresetKey] = preset.id
+                it[geminiVoiceKey] = resolvedVoice
+            }
+        }
+    }
+
+    fun previewVoice() {
+        spoken = UUID.randomUUID().toString() to "All systems online. Voice calibration is ready."
+    }
+
+    suspend fun synthesizeSpeech(text: String): ByteArray? {
+        if (voiceEngine == VoiceEngineMode.Offline || !ready) return null
+        return try {
+            val key = loadKey()
+            withContext(Dispatchers.IO) {
+                provider.synthesizeSpeech(key, text, geminiVoice)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (voiceEngine == VoiceEngineMode.Gemini) {
+                report(e.safeMessage("Gemini voice playback failed."), error = true)
+            }
+            null
         }
     }
 

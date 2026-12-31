@@ -7,6 +7,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -14,6 +15,8 @@ import kotlin.coroutines.resumeWithException
 internal interface Provider {
     suspend fun reply(key: String, model: String, instructions: String,
         history: List<JSONObject>, tools: Boolean): JSONObject
+
+    suspend fun synthesizeSpeech(key: String, text: String, voiceName: String): ByteArray
 }
 
 internal class Gemini(private val client: OkHttpClient = OkHttpClient.Builder()
@@ -53,6 +56,68 @@ internal class Gemini(private val client: OkHttpClient = OkHttpClient.Builder()
                     result.fold(continuation::resume) {
                         continuation.resumeWithException(it as? ProviderError
                             ?: ProviderError("Gemini returned a reply JARVIS could not read."))
+                    }
+                }
+            })
+        }
+    }
+
+    override suspend fun synthesizeSpeech(key: String, text: String, voiceName: String): ByteArray {
+        val cleanText = text.trim().take(1200)
+        if (cleanText.isBlank()) throw ProviderError("Nothing to speak.")
+        val resolvedVoice = voiceName.takeIf { it in GEMINI_VOICES } ?: DEFAULT_GEMINI_VOICE
+        val payload = JSONObject()
+            .put("contents", JSONArray().put(message("user", cleanText)))
+            .put(
+                "generationConfig",
+                JSONObject()
+                    .put("responseModalities", JSONArray().put("AUDIO"))
+                    .put(
+                        "speechConfig",
+                        JSONObject().put(
+                            "voiceConfig",
+                            JSONObject().put(
+                                "prebuiltVoiceConfig",
+                                JSONObject().put("voiceName", resolvedVoice)
+                            )
+                        )
+                    )
+            )
+        val request = Request.Builder()
+            .url("https://generativelanguage.googleapis.com/v1beta/models/$DEFAULT_TTS_MODEL:generateContent")
+            .header("x-goog-api-key", key)
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        return suspendCancellableCoroutine { continuation ->
+            val call = client.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWithException(ProviderError("Gemini voice is unreachable. Check your connection."))
+                }
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching {
+                        response.use {
+                            if (!it.isSuccessful) throw ProviderError(errorFor(it.code))
+                            val content = JSONObject(it.body?.string().orEmpty())
+                                .optJSONArray("candidates")?.optJSONObject(0)
+                                ?.optJSONObject("content")
+                                ?: throw ProviderError("Gemini did not return speech audio.")
+                            val encoded = parts(content)
+                                .firstNotNullOfOrNull { part ->
+                                    part.optJSONObject("inlineData")?.optString("data")
+                                        ?.takeIf(String::isNotBlank)
+                                }
+                                ?: throw ProviderError("Gemini returned no audio data.")
+                            val raw = Base64.getDecoder().decode(encoded)
+                            val pcm = extractPcm16FromAudio(raw)
+                            if (pcm.isEmpty()) throw ProviderError("Gemini returned empty speech audio.")
+                            pcm
+                        }
+                    }
+                    result.fold(continuation::resume) {
+                        continuation.resumeWithException(it as? ProviderError
+                            ?: ProviderError("Gemini returned speech audio JARVIS could not decode."))
                     }
                 }
             })
