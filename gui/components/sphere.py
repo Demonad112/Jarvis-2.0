@@ -366,12 +366,19 @@ class Centrepiece:
                 word,
             )
         if hint:
-            p.setFont(ui_font(13))
+            size = 13
+            while size > 10 and (
+                QFontMetricsF(ui_font(size)).horizontalAdvance(hint) > width - 8
+            ):
+                size -= 1
+            p.setFont(ui_font(size))
             p.setPen(QColor(palette.text_med))
             p.drawText(
-                QRectF(8, height - 28.2, width - 16, 18.2),
+                QRectF(4, height - 28.2, width - 8, 18.2),
                 Qt.AlignmentFlag.AlignCenter,
-                hint,
+                QFontMetricsF(p.font()).elidedText(
+                    hint, Qt.TextElideMode.ElideRight, width - 8
+                ),
             )
 
     # ── light, prepared once ───────────────────────────────────────────────

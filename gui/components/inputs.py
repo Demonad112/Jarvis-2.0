@@ -18,6 +18,19 @@ class ChatInput(QLineEdit):
         super().__init__(parent)
         self.setAcceptDrops(True)
 
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self._redraw_frame()
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        self._redraw_frame()
+
+    def _redraw_frame(self) -> None:
+        """The frame around the field shows whether the keyboard is here."""
+        if self.parentWidget() is not None:
+            self.parentWidget().update()
+
     def keyPressEvent(self, event):
         if event.matches(QKeySequence.StandardKey.Paste):
             clipboard = QApplication.clipboard()

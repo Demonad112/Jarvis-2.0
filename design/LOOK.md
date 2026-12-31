@@ -47,7 +47,7 @@ Read this before changing the look of the window that `jarvis` opens from source
 | | Qt window (this part) | New window (Rust) |
 |---|---|---|
 | Opens with | `jarvis` from this checkout | the 2.0.2 installer |
-| Look | wireframe orb, dark HUD panels | small drop of glass, floating windows: the rules above |
+| Look | Graphite: a sphere of light between two dark panels | small drop of glass, floating windows: the rules above |
 | Changed by | Python in `gui/` | its Settings, or Rust in `desktop/crates/app/src/` (`look.rs`, `style.rs`, `glass.rs`, `orb.rs`) |
 | Needs | Python only | Rust and a long build |
 
@@ -71,7 +71,9 @@ Settings → Appearance: any accent colour, window opacity (60–100%). An accen
 | Centrepiece | `HudCanvas` in `gui/app/main_window.py` (state, clocks, older styles), `gui/components/sphere.py` (painting) |
 | Ground and grid | `gui/components/ground.py` |
 | Gauges, load history, system details | `gui/panels/system_monitor/widgets.py`, filled by `MainWindow._update_metrics` |
-| Main layout | `MainWindow._build_header`, `_build_left_panel`, `_build_right_panel`, `_build_input_row`, `_build_footer` |
+| Main layout | `MainWindow._build_header`, `_build_left_panel`, `_build_right_panel`, `_build_control_row`, `_build_input_row`, `_build_footer`; `_update_adaptive_chrome` fits them to the width |
+| Panels, their tabs, header buttons, tags, the computer-control pill, frame of the message field, chips | `gui/components/panel.py` |
+| Conversation | `MainWindow._refresh_chat` (HTML) and `_ChatBrowser`, which draws the marks (`mark:copy.svg?TEXT_DIM`) |
 | Mini window | `MiniOrb`, `_MiniOrbPaint` |
 | Icons | `assets/icons/*.svg`, tinted in code |
 
@@ -90,6 +92,8 @@ Settings → Appearance: any accent colour, window opacity (60–100%). An accen
 
 - **Tokens do not reach everything.** `main_window.py` has over 60 literal colours and about 380 `setStyleSheet` calls. Corner radii are written as numbers (3 to 14 px), so changing `Radius` alone changes little.
 - **An accent is changed by replacing colours in finished stylesheets.** Two tokens with the same value are ambiguous there. Give each token its own value.
+- **A style sheet without a selector on a panel takes the background from every tooltip inside it.** Name the widget in the rule.
+- **`_apply_design_system()` styles the finished window** and wins over what a `_build_…` method set.
 - **Status colours carry meaning** (green, amber, orange, red) and stay the same with every accent.
 - **A test pins the orb:** `test_hud_restores_original_orbital_renderer` in `tests/test_cursor_assistant_ui.py`. A new centrepiece has to update it on purpose.
 - **Low-resource mode has to look good too.** With it on, the picture stands still unless JARVIS speaks, thinks or is touched. So a design must work as a still image.

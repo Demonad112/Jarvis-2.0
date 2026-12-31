@@ -217,6 +217,29 @@ def _chat_turns() -> list[dict]:
     return _read_json_list(_UI_CHAT_FILE, "turns")
 
 
+def _provider_label() -> str:
+    """The chosen model service by the name that Settings gives it, or ''."""
+    from memory.config_manager import (
+        get_pipeline,
+        get_provider_config,
+        get_provider_mode,
+    )
+
+    if get_provider_mode() == "gemini":
+        return "Gemini Live"
+    provider = str(get_pipeline().get("llm") or "").strip()
+    if not provider:
+        return ""
+    from providers import registry
+
+    declaration = registry.get_declaration(provider) or {}
+    chosen = str(get_provider_config(provider).get("catalog") or "").strip()
+    for entry in declaration.get("catalog") or ():
+        if entry["id"] == chosen:
+            return str(entry["label"])
+    return str(declaration.get("label") or provider)
+
+
 def _save_config_value(key: str, value) -> None:
     """Persist a UI preference without overwriting an unreadable config file."""
     try:
@@ -227,13 +250,13 @@ def _save_config_value(key: str, value) -> None:
 
 # Single source of truth for the release name — the window title, the header
 # badge and the readme must never disagree again.
-APP_VERSION = "MARK LVI"
+APP_VERSION = "MARK LVI"  # the header and the footer name the release instead
 APP_PROTOCOL = APP_VERSION.split()[-1]
 
-_DEFAULT_W, _DEFAULT_H = 1200, 820
+_DEFAULT_W, _DEFAULT_H = 1440, 860
 _MIN_W, _MIN_H = 820, 580
-_LEFT_W = 220
-_RIGHT_W = 400
+_LEFT_W = _RIGHT_W = 330
+_LEFT_MIN, _RIGHT_MIN = 260, 300
 
 _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
 
@@ -245,6 +268,7 @@ from gui.themes.typography import (
     Tracking,
     TypeScale,
     Weights,
+    figure_font,
     load_fonts,
     ui_font,
 )
@@ -261,8 +285,29 @@ from gui.themes.styles import (
 )
 
 
+from core.version import APP_RELEASE_VERSION
 from gui.components.ground import paint_ground, place_in_window
 from gui.components.inputs import ChatInput
+from gui.components.panel import (
+    FOOTER_HEIGHT,
+    FRAME_GAP,
+    FRAME_GAP_NARROW,
+    FRAME_PAD,
+    FRAME_PAD_NARROW,
+    HEADER_HEIGHT,
+    NARROW,
+    ComposerFrame,
+    IconButton,
+    ModePill,
+    PanelTabs,
+    ShortLabel,
+    SidePanel,
+    Tag,
+    chip_qss,
+    paint_spill,
+    surface_qss,
+    tinted,
+)
 from gui.components.sphere import START_TIME, START_TURN, Centrepiece, Palette
 from gui.panels.activity import ActivityPanel
 from gui.panels.system_monitor.metrics import _SysMetrics
@@ -293,9 +338,14 @@ def retheme_all_widgets(old: dict[str, str], new: dict[str, str]) -> None:
 
 def _tint_icon(icon: QIcon, color: str) -> QIcon:
     """Tint an icon while preserving its alpha mask."""
+    tinted = _tinted_pixmap(icon, color)
+    return icon if tinted.isNull() else QIcon(tinted)
+
+
+def _tinted_pixmap(icon: QIcon, color: str) -> QPixmap:
     source = icon.pixmap(QSize(24, 24))
     if source.isNull():
-        return icon
+        return source
     tinted = QPixmap(source.size())
     # On a scaled display the source has more pixels than its nominal size.
     # Without the same ratio it is drawn small, into the top left corner.
@@ -306,7 +356,22 @@ def _tint_icon(icon: QIcon, color: str) -> QIcon:
     painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
     painter.fillRect(tinted.rect(), QColor(color))
     painter.end()
-    return QIcon(tinted)
+    return tinted
+
+
+def _control_icon(icon: QIcon) -> QIcon:
+    """An icon as every control has it: grey, white while switched on."""
+    result = QIcon()
+    for color, mode, state in (
+        (C.TEXT_MED, QIcon.Mode.Normal, QIcon.State.Off),
+        (C.WHITE, QIcon.Mode.Normal, QIcon.State.On),
+        (C.TEXT_DIM, QIcon.Mode.Disabled, QIcon.State.Off),
+    ):
+        tinted = _tinted_pixmap(icon, color)
+        if tinted.isNull():
+            return icon
+        result.addPixmap(tinted, mode, state)
+    return result
 
 
 def _plain_tabs(tabs: QTabWidget) -> None:
@@ -359,7 +424,9 @@ class HudCanvas(QWidget):
         self, face_path: str, assistant_name: str = "J.A.R.V.I.S", parent=None
     ):
         super().__init__(parent)
-        self.setMinimumSize(300, 300)
+        # In the smallest window the side panels leave this much; the sphere and
+        # the name shrink to it instead of being cut.
+        self.setMinimumSize(180, 300)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setAccessibleName("JARVIS assistant status display")
         self.setAccessibleDescription(
@@ -7521,11 +7588,13 @@ class ContentReaderWindow(QWidget):
 
 
 class _GalaxyBG(QWidget):
-    """The ground of the window: one colour and a still grid."""
+    """The ground of the window: one colour, a still grid, and the light that
+    falls beside the panels, which cannot paint outside themselves."""
 
     def __init__(self):
         super().__init__()
         self.setAutoFillBackground(False)
+        self.lit_panels: tuple[SidePanel, ...] = ()
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -7538,11 +7607,25 @@ class _GalaxyBG(QWidget):
             window_width,
             origin,
         )
+        for panel in self.lit_panels:
+            if panel.isVisible():
+                corner = panel.mapTo(self, QPoint(0, 0))
+                right = panel.lit == "right"
+                top, height, colour = panel.light()
+                paint_spill(
+                    p,
+                    corner.x() + (panel.width() if right else 0),
+                    1 if right else -1,
+                    corner.y() + top,
+                    height,
+                    colour,
+                )
         p.end()
 
 
 class _WindowHeader(QWidget):
-    """JARVIS-styled title bar with native desktop window movement."""
+    """The top of the window, the header bar and the ground around it: a place
+    to take the window by."""
 
     def __init__(self, owner):
         super().__init__(owner)
@@ -7583,29 +7666,58 @@ class _WindowHeader(QWidget):
 
 
 class _ChatBrowser(QTextBrowser):
-    """Rich-text chat surface with response time shown on copy-icon hover."""
+    """The conversation. Its marks are small icons that say on hover what they
+    do; the one under an answer also says when the answer came."""
+
+    _MARKS = {
+        "copy-user": "Copy message",
+        "copy-answer": "Copy response",
+        "delete-turn": "Delete this turn",
+    }
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._response_times: dict[str, str] = {}
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.document().setDocumentMargin(0)
         self.viewport().setMouseTracking(True)
         self.viewport().setToolTip(" ")
 
     def set_response_times(self, values: dict[str, str]):
         self._response_times = values
 
+    def loadResource(self, kind, url: QUrl):
+        """``mark:copy.svg?TEXT_DIM`` is an icon in the colour of a token."""
+        if url.scheme() == "mark":
+            return tinted(
+                url.path(), getattr(C, url.query()), 14, self.devicePixelRatioF()
+            )
+        return super().loadResource(kind, url)
+
     def viewportEvent(self, event):
         if event.type() == QEvent.Type.ToolTip:
-            anchor = self.anchorAt(event.pos())
-            if anchor.startswith("copy-answer:"):
-                turn_id = anchor.split(":", 1)[1]
-                timestamp = self._response_times.get(turn_id)
-                if timestamp:
-                    QToolTip.showText(event.globalPos(), timestamp, self.viewport())
-                    return True
-            QToolTip.hideText()
+            mark, _, turn_id = self.anchorAt(event.pos()).partition(":")
+            words = self._MARKS.get(mark)
+            if words:
+                owner = self.window()
+                words = owner._tr(words) if hasattr(owner, "_tr") else words
+                stamp = self._response_times.get(turn_id)
+                if mark == "copy-answer" and stamp:
+                    words += f" · {stamp}"
+                QToolTip.showText(event.globalPos(), words, self.viewport())
+            else:
+                QToolTip.hideText()
             return True
         return super().viewportEvent(event)
+
+
+def _chat_mark(action: str, turn_id: str) -> str:
+    """A small icon in the conversation that does one thing to a turn."""
+    icon = "clear.svg" if action == "delete-turn" else "copy.svg"
+    return (
+        f'<a href="{action}:{turn_id}"><img src="mark:{icon}?TEXT_DIM" '
+        f'width="14" height="14" style="vertical-align:middle;"></a>'
+    )
 
 
 class _HoverHintButton(QPushButton):
@@ -7626,16 +7738,6 @@ class _HoverHintButton(QPushButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip(hint)
         self.setAccessibleName(hint)
-
-    def setHint(self, hint: str):
-        changed = self._hint != hint
-        self._hint = hint
-        self.setToolTip(hint)
-        self.setAccessibleName(hint)
-        if self.underMouse():
-            self.setText(hint)
-            if changed:
-                self._animate_width()
 
     def _animate_width(self, target: int | None = None):
         self._width_animation.stop()
@@ -8621,16 +8723,11 @@ class MainWindow(QMainWindow):
 
         self._main_splitter = QSplitter(Qt.Orientation.Horizontal)
         self._main_splitter.setChildrenCollapsible(False)
-        self._main_splitter.setContentsMargins(6, 6, 6, 6)
-        self._main_splitter.setStyleSheet(f"""
-            QSplitter::handle {{ background: transparent; width: 5px; }}
-            QSplitter::handle:hover {{ background: {C.PRI_GHO}; border-radius: 4px; }}
-        """)
 
         self._left_panel = self._build_left_panel()
         # Keep the side panel usable while allowing the center HUD to reclaim
         # most of the workspace on narrower windows.
-        self._left_panel.setMinimumWidth(150)
+        self._left_panel.setMinimumWidth(_LEFT_MIN)
         self._main_splitter.addWidget(self._left_panel)
 
         # Center column: HUD + resizable content panel via QSplitter
@@ -8918,6 +9015,9 @@ class MainWindow(QMainWindow):
         self._hud_cam_stack.addWidget(self.hud)
         self._hud_cam_stack.addWidget(_cam_cont)
         self._hud_cam_stack.addWidget(self._video_cont)
+        # Camera and video ask for more than a small window has between its
+        # panels, and would push the sphere under the left one.
+        self._hud_cam_stack.setMinimumWidth(self.hud.minimumWidth())
 
         self._center_split = QSplitter(Qt.Orientation.Vertical)
         self._center_split.setStyleSheet(f"""
@@ -8962,7 +9062,8 @@ class MainWindow(QMainWindow):
         )
 
         self._right_panel = self._build_right_panel()
-        self._right_panel.setMinimumWidth(250)
+        self._right_panel.setMinimumWidth(_RIGHT_MIN)
+        central.lit_panels = (self._left_panel, self._right_panel)
         self._debug_panel = QWidget()
         self._debug_panel.setObjectName("DebugPanel")
         self._debug_panel.setMinimumHeight(0)
@@ -8982,7 +9083,7 @@ class MainWindow(QMainWindow):
         self._debug_panel.hide()
         self._main_splitter.setStretchFactor(0, 0)
         self._main_splitter.setStretchFactor(1, 1)
-        self._main_splitter.setSizes([_LEFT_W, 760])
+        self._main_splitter.setSizes([_LEFT_W, 300])
         self._main_splitter.splitterMoved.connect(self._schedule_workspace_layout_save)
         QTimer.singleShot(0, self._update_advanced_telemetry_visibility)
 
@@ -9018,16 +9119,11 @@ class MainWindow(QMainWindow):
 
         self._root_splitter = QSplitter(Qt.Orientation.Horizontal)
         self._root_splitter.setChildrenCollapsible(False)
-        self._root_splitter.setHandleWidth(5)
-        self._root_splitter.setStyleSheet(
-            "QSplitter::handle { background:transparent; width:5px; }"
-            f"QSplitter::handle:hover {{ background:{C.PRI_GHO}; border-radius:3px; }}"
-        )
         self._root_splitter.addWidget(self._workspace_split)
         self._root_splitter.addWidget(self._right_panel)
         self._root_splitter.setStretchFactor(0, 1)
         self._root_splitter.setStretchFactor(1, 0)
-        self._root_splitter.setSizes([max(500, start_w - _RIGHT_W), _RIGHT_W])
+        self._root_splitter.setSizes([_LEFT_W + 100, _RIGHT_W])
         self._root_splitter.splitterMoved.connect(self._schedule_workspace_layout_save)
         self._workspace_split.addWidget(self._bottom_tabs)
         self._workspace_split.setStretchFactor(0, 3)
@@ -9038,7 +9134,9 @@ class MainWindow(QMainWindow):
         self._workspace_split.splitterMoved.connect(
             self._schedule_workspace_layout_save
         )
-        root.addWidget(self._root_splitter, stretch=1)
+        self._stage = QVBoxLayout()
+        self._stage.addWidget(self._root_splitter)
+        root.addLayout(self._stage, 1)
         self._workspace_layout_save_timer = QTimer(self)
         self._workspace_layout_save_timer.setSingleShot(True)
         self._workspace_layout_save_timer.setInterval(450)
@@ -9139,6 +9237,8 @@ class MainWindow(QMainWindow):
             self._set_cursor_shortcut()
             self._set_region_shortcut()
         self._apply_design_system()
+        # Otherwise Qt gives the keyboard to the first button, with its ring.
+        central.setFocus()
         self._init_system_tray()
         if self._custom_chrome_enabled:
             QApplication.instance().installEventFilter(self)
@@ -9299,40 +9399,20 @@ class MainWindow(QMainWindow):
             app.setPalette(palette)
             QToolTip.setPalette(palette)  # does not follow the application's
 
-        # Keep the toolbar icon-only, with tooltips and accessible names for clarity.
-        header_buttons = [
-            (self._drawer_btn, "settings.svg", "Open Settings Center"),
-            (self._left_toggle_btn, "layout-sidebar-left.svg", "Left panel"),
-            (self._content_toggle_btn, "layout-panel.svg", "Bottom panel"),
-            (self._right_toggle_btn, "layout-sidebar-right.svg", "Right panel"),
-            (self._fullscreen_toggle_btn, "fullscreen.svg", "Fullscreen"),
-            (self._debug_toggle_btn, "developer.svg", "Debug console"),
-            (self._terminal_toggle_btn, "terminal.svg", "Show or hide the terminal"),
-        ]
-        if hasattr(self, "_showcase_btn"):
-            header_buttons.append(
-                (self._showcase_btn, "play.svg", "Showcase & Demo")
-            )
-        for button, filename, hint in header_buttons:
-            icon_path = BASE_DIR / "assets" / "icons" / filename
-            button.setText("")
-            button.setIcon(QIcon(str(icon_path)))
-            button.setIconSize(QSize(16, 16))
-            button.setToolTip(self._tr(hint))
-            button.setAccessibleName(self._tr(hint))
-            button.setFixedSize(30, 30)
-
-        # All interface icons have one colour in both themes.
+        # Every control has the same grey icons, white while it is switched on.
         # Preserve each original icon once so repeated theme changes never tint
         # an already-tinted pixmap and gradually damage its alpha mask.
         for widget in QApplication.allWidgets():
+            if isinstance(widget, (IconButton, ModePill)):
+                widget.restyle()
+                continue
             if not isinstance(widget, QPushButton) or widget.icon().isNull():
                 continue
             original = getattr(widget, "_theme_original_icon", None)
             if original is None:
                 original = widget.icon()
                 widget._theme_original_icon = original
-            widget.setIcon(_tint_icon(original, C.ACCENT_TEXT))
+            widget.setIcon(_control_icon(original))
 
         def put(widget, css):
             try:
@@ -9341,14 +9421,9 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
 
-        side_panel_qss = lambda name: (
-            f"QWidget#{name} "
-            f"{{ background:{C.PANEL}; border:1px solid {C.BORDER}; border-radius:10px; }}"
-        )
-        self._left_panel.setObjectName("SidePanel")
-        put(self._left_panel, side_panel_qss("SidePanel"))
-        self._right_panel.setObjectName("ChatPanel")
-        put(self._right_panel, side_panel_qss("ChatPanel"))
+        self._left_panel.restyle()
+        self._right_panel.restyle()
+        put(self._header_bar, surface_qss("QFrame#HeaderBar"))
         put(self._content_panel, _card_qss("ContentPanel"))
         put(self._quiz_panel, _card_qss("QuizPanel"))
         put(self._debug_panel, _card_qss("DebugPanel"))
@@ -9371,40 +9446,10 @@ class MainWindow(QMainWindow):
         """,
         )
 
-        layout = self.centralWidget().layout()
-        for index, side in ((0, "bottom"), (layout.count() - 1, "top")):
-            bar = layout.itemAt(index).widget()
-            if bar is not None:
-                bar.setObjectName("GlassBar")
-                put(
-                    bar,
-                    f"QWidget#GlassBar {{ background: {C.DARK};"
-                    f" border-{side}: 1px solid {C.BORDER}; }}",
-                )
-        for button in (
-            self._drawer_btn,
-            self._left_toggle_btn,
-            self._right_toggle_btn,
-            self._content_toggle_btn,
-            self._fullscreen_toggle_btn,
-            self._debug_toggle_btn,
-        ):
-            # Header controls share one square hit target and icon-only style.
-            put(button, _ghost_qss() + "QPushButton { padding: 0px; }")
-
-        for splitter in (
-            self._main_splitter,
-            self._root_splitter,
-            self._center_split,
-            self._workspace_split,
-        ):
+        for splitter in (self._center_split, self._workspace_split):
             splitter.setHandleWidth(8 if splitter is self._workspace_split else 5)
             put(splitter, "QSplitter::handle { background: transparent; }")
-        put(
-            self._root_splitter,
-            "QSplitter::handle { background: transparent; width:5px; }"
-            f"QSplitter::handle:hover {{ background:{C.PRI_GHO}; border-radius:3px; }}",
-        )
+        self._style_panel_gaps()
         put(
             self._workspace_split,
             f"QSplitter::handle {{ background: transparent; }}"
@@ -9414,13 +9459,13 @@ class MainWindow(QMainWindow):
         put(
             self._work_tabs,
             _tabs_qss() + f"""
-            QTabWidget::pane {{ border:0; background:transparent; }}
             QTabBar::tab {{ color:{C.TEXT_DIM}; background:transparent; padding:7px 11px;
                 border:1px solid transparent; border-radius:8px; margin-right:3px; }}
             QTabBar::tab:hover {{ color:{C.TEXT}; background:{C.PANEL2}; }}
             QTabBar::tab:selected {{ color:{C.WHITE}; background:{C.PANEL3}; border:1px solid {C.BORDER_B}; }}
-        """,
+        """ + self._work_tabs.qss(),
         )
+        self._style_tab_scrollers(self._left_tabs)
         self._style_tab_scrollers(self._work_tabs)
         put(
             self._bottom_tabs,
@@ -9439,12 +9484,7 @@ class MainWindow(QMainWindow):
         self._style_tab_scrollers(self._editor_tabs)
         for editor in self._project_editors.values():
             editor.apply_theme()
-        put(
-            self._chat_view,
-            f"QTextBrowser {{ background:{C.PANEL2}; color:{C.TEXT}; border:1px solid {C.BORDER}; "
-            f"border-radius:10px; padding:7px; selection-background-color:{C.PRI_GHO}; }}"
-            + _scroll_qss(),
-        )
+        put(self._chat_view, self._chat_view_qss())
         put(
             self._log,
             _inset_qss("QTextEdit"),
@@ -9461,51 +9501,30 @@ class MainWindow(QMainWindow):
             )
         put(
             self._input,
-            f"QLineEdit {{ background:transparent; color:{C.TEXT}; border:0; padding:5px 7px; "
-            f"selection-background-color:{C.PRI_GHO}; }}"
-            f"QLineEdit:focus {{ border:0; }}",
+            f"QLineEdit {{ background:transparent; color:{C.WHITE}; border:0; padding:0 6px; "
+            f"placeholder-text-color:{C.TEXT_DIM}; "
+            f"selection-background-color:{C.PRI_GHO}; selection-color:{C.WHITE}; }}",
         )
+        put(self._composer_context, chip_qss("QFrame#ChatGoalChip"))
+        put(self._file_hint, chip_qss("QLabel#ChatFileChip"))
         put(
-            self._chat_composer,
-            f"QFrame#ChatComposer {{ background:{C.PANEL2}; border:1px solid {C.BORDER}; border-radius:14px; }}",
-        )
-        self._chat_add_button.setStyleSheet(
-            f"QToolButton {{ background:transparent; color:{C.TEXT_MED}; "
-            f"border:1px solid transparent; border-radius:10px; font-size:18px; padding-right:7px; }}"
-            f"QToolButton:hover {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; border-color:{C.BORDER}; }}"
-            f'QToolButton::menu-indicator {{ image:url("{self._chat_menu_chevron}"); '
-            f"subcontrol-origin:padding; subcontrol-position:right center; width:9px; height:9px; right:4px; }}"
-        )
-        put(
-            self._chat_send_btn,
-            f"QPushButton {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; border:1px solid {C.PRI_DIM}; "
-            f"border-radius:10px; padding:0; }}"
-            f"QPushButton:hover {{ background:{C.PRI_DIM}; border-color:{C.PRI}; }}"
-            f"QPushButton:pressed {{ background:{C.PRI}; }}",
+            self._pending_image_button,
+            chip_qss("QPushButton#ChatScreenshotChip")
+            + f"QPushButton#ChatScreenshotChip:hover {{ border-color: {C.PRI}; }}",
         )
         for button in self._right_panel.findChildren(QPushButton):
-            if button not in (
-                self._interrupt_btn,
-                self._stop_all_btn,
-                self._mute_btn,
-                self._chat_send_btn,
+            if isinstance(button, (IconButton, ModePill)) or button in (
+                self._pending_image_button,
                 self._chat_latest_btn,
-                self._lecture_btn,
             ):
-                put(
-                    button,
-                    f"QPushButton {{ background:transparent; color:{C.TEXT_MED}; border:1px solid transparent; "
-                    f"border-radius:9px; padding:5px 10px; }}"
-                    f"QPushButton:hover {{ background:{C.PANEL2}; color:{C.TEXT}; border-color:{C.BORDER}; }}"
-                    f"QPushButton:pressed {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; }}",
-                )
-        put(
-            self._interrupt_btn,
-            f"QPushButton {{ background: {C.PANEL2}; color: {C.MUTED_C_TEXT};"
-            f" border: 1px solid {C.MUTED_C}; border-radius: 5px; }}"
-            f"QPushButton:hover {{ background: {C.DARK}; border-color: {C.MUTED_C}; }}",
-        )
-        self._style_mute_btn()
+                continue
+            put(
+                button,
+                f"QPushButton {{ background:transparent; color:{C.TEXT_MED}; border:1px solid transparent; "
+                f"border-radius:9px; padding:5px 10px; }}"
+                f"QPushButton:hover {{ background:{C.PANEL2}; color:{C.TEXT}; border-color:{C.BORDER}; }}"
+                f"QPushButton:pressed {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; }}",
+            )
 
         put(self._content_tabs, _tabs_qss())
         self._content_tabs.setStyleSheet(_tabs_qss() + f"""
@@ -9549,17 +9568,21 @@ class MainWindow(QMainWindow):
     def _show_camera_frame(self, img_bytes: bytes):
         """Slot — display camera preview overlay (main thread)."""
         self._cam_preview.show_frame(img_bytes)
-        cw = self.centralWidget()
         pw = _CameraPreview._W
         ph = self._cam_preview.height()
+        self._place_camera_preview(pw, ph)
+
+    def _place_camera_preview(self, width: int, height: int) -> None:
+        """The lower right corner of the centre, beside the conversation."""
+        cw = self.centralWidget()
+        narrow = self.width() < NARROW
+        gap = FRAME_GAP_NARROW if narrow else FRAME_GAP
+        pad = FRAME_PAD_NARROW if narrow else FRAME_PAD
         self._cam_preview.setGeometry(
-            cw.width()
-            - (self._right_panel.width() if hasattr(self, "_right_panel") else _RIGHT_W)
-            - pw
-            - 12,
-            cw.height() - ph - 28,
-            pw,
-            ph,
+            cw.width() - pad - self._right_panel.width() - gap - width,
+            cw.height() - FOOTER_HEIGHT - gap - height,
+            width,
+            height,
         )
 
     # --- Live camera stream in HUD area ------------------------------------
@@ -10373,13 +10396,7 @@ class MainWindow(QMainWindow):
             self.showNormal()
         else:
             self.showFullScreen()
-        button = getattr(self, "_fullscreen_toggle_btn", None)
-        if button is not None:
-            button.setChecked(self.isFullScreen())
-            icon_name = (
-                "exit-fullscreen.svg" if self.isFullScreen() else "fullscreen.svg"
-            )
-            button.setIcon(QIcon(str(BASE_DIR / "assets" / "icons" / icon_name)))
+        self._update_window_controls()
 
     def _toggle_window_maximized(self):
         if self.isMaximized():
@@ -10391,25 +10408,18 @@ class MainWindow(QMainWindow):
     def _update_window_controls(self):
         button = getattr(self, "_maximize_window_btn", None)
         if button is not None:
-            icon_name = (
-                "window-restore.svg" if self.isMaximized() else "window-maximize.svg"
+            maximized = self.isMaximized()
+            button.show_icon(
+                "window-restore.svg" if maximized else "window-maximize.svg"
             )
-            button.setText("")
-            button.setIcon(QIcon(str(BASE_DIR / "assets" / "icons" / icon_name)))
-            button.setIconSize(QSize(15, 15))
-            button.setToolTip(
+            button.set_name(
                 self._tr("Restore window")
-                if self.isMaximized()
+                if maximized
                 else self._tr("Maximize window")
             )
-            button.setAccessibleName(button.toolTip())
         fullscreen = getattr(self, "_fullscreen_toggle_btn", None)
         if fullscreen is not None:
             fullscreen.setChecked(self.isFullScreen())
-            icon_name = (
-                "exit-fullscreen.svg" if self.isFullScreen() else "fullscreen.svg"
-            )
-            fullscreen.setIcon(QIcon(str(BASE_DIR / "assets" / "icons" / icon_name)))
 
     def _on_background_setting_changed(self, enabled, toggle, hide_button) -> None:
         if not self._set_background_mode(enabled):
@@ -10588,15 +10598,7 @@ class MainWindow(QMainWindow):
         # Camera preview — bottom-right corner of the center/HUD area
         pw = _CameraPreview._W
         ph = self._cam_preview.height() or _CameraPreview._H
-        self._cam_preview.setGeometry(
-            cw.width()
-            - (self._right_panel.width() if hasattr(self, "_right_panel") else _RIGHT_W)
-            - pw
-            - 12,
-            cw.height() - ph - 28,
-            pw,
-            ph,
-        )
+        self._place_camera_preview(pw, ph)
         # Clipboard panel — bottom-center
         if hasattr(self, "_clipboard_panel") and self._clipboard_panel.isVisible():
             self._position_clipboard_panel()
@@ -10630,7 +10632,7 @@ class MainWindow(QMainWindow):
             )
 
     def _update_metrics(self):
-        self._refresh_connection()
+        self._refresh_header()
         snap = _metrics.snapshot()
 
         cpu = snap["cpu"]
@@ -10825,330 +10827,187 @@ class MainWindow(QMainWindow):
             )
 
     def _build_header(self) -> QWidget:
-        w = _WindowHeader(self)
-        w.setFixedHeight(52)
-        w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        w.setStyleSheet(f"background: {C.DARK}; border-bottom: 1px solid {C.BORDER};")
-        lay = QHBoxLayout(w)
-        lay.setContentsMargins(14, 0, 14, 0)
-        lay.setSpacing(8)
-        nav = QHBoxLayout()
-        nav.setContentsMargins(0, 0, 0, 0)
-        nav.setSpacing(5)
+        """Name, connection and goal; clock, microphone and the window's buttons."""
+        area = _WindowHeader(self)
+        self._header_area = area
+        around = QVBoxLayout(area)
+        around.setSpacing(0)
+        bar = QFrame()
+        bar.setObjectName("HeaderBar")
+        bar.setFixedHeight(HEADER_HEIGHT)
+        bar.setStyleSheet(surface_qss("QFrame#HeaderBar"))
+        self._header_bar = bar
+        around.addWidget(bar)
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(17, 0, 11, 0)
+        row.setSpacing(16)
 
-        self._drawer_btn = QPushButton()
+        display = self._assistant_name.upper()
+        self._title_lbl = ShortLabel(
+            display, ui_font(TypeScale.HEADER_NAME, Weights.DEMIBOLD)
+        )
+        self._title_lbl.setMaximumWidth(170)
+        self._sub_lbl = ShortLabel(
+            self._tr("Core v{version}", version=APP_RELEASE_VERSION),
+            ui_font(TypeScale.DATA),
+            "TEXT_DIM",
+        )
+        brand = QVBoxLayout()
+        brand.setSpacing(1)
+        brand.addStretch(1)
+        brand.addWidget(self._title_lbl)
+        brand.addWidget(self._sub_lbl)
+        brand.addStretch(1)
+        self._connection_lbl = Tag()
+        left = QHBoxLayout()
+        left.setSpacing(14)
+        left.addLayout(brand)
+        left.addWidget(self._connection_lbl)
+        left.addStretch(1)
+
+        # The goal of the chat, or nothing: there is no other true line to show.
+        self._header_goal = ShortLabel(
+            "", ui_font(TypeScale.SECONDARY, tracking=Tracking.PANEL_TITLE), "TEXT_MED"
+        )
+        self._header_goal.setMaximumWidth(380)
+        self._header_goal.hide()
+
+        self._clock_lbl = ShortLabel(
+            "00:00:00", figure_font(TypeScale.CLOCK, Weights.MEDIUM), "WHITE"
+        )
+        # In a narrow window the microphone's name gives way, not the time.
+        self._clock_lbl.setMinimumWidth(self._clock_lbl.sizeHint().width())
+        self._date_lbl = ShortLabel("", ui_font(TypeScale.DATA), "TEXT_DIM")
+        time_column = QVBoxLayout()
+        time_column.setSpacing(1)
+        time_column.addStretch(1)
+        for label in (self._clock_lbl, self._date_lbl):
+            label.setAlignment(Qt.AlignmentFlag.AlignRight)
+            time_column.addWidget(label, 0, Qt.AlignmentFlag.AlignRight)
+        time_column.addStretch(1)
+        self._microphone_lbl = Tag(icon="microphone.svg")
+        self._microphone_lbl.setMaximumWidth(200)
+        right = QHBoxLayout()
+        right.setSpacing(12)
+        right.addStretch(1)
+        right.addLayout(time_column)
+        right.addWidget(self._microphone_lbl)
+
+        self._view_btn = IconButton("view.svg", self._tr("View"))
+        self._view_menu = QMenu(self._view_btn)
+        self._view_menu.aboutToShow.connect(self._rebuild_view_menu)
+        self._view_btn.setMenu(self._view_menu)
+        self._drawer_btn = IconButton(
+            "settings.svg", self._tr("Open Settings Center")
+        )
         self._drawer_btn.setObjectName("HeaderSettingsButton")
         self._drawer_btn.setCheckable(True)
-        self._drawer_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "settings.svg"))
-        )
-        self._drawer_btn.setIconSize(QSize(16, 16))
-        self._drawer_btn.setFixedSize(30, 30)
-        self._drawer_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._drawer_btn.setToolTip(self._tr("Open Settings Center"))
-        self._drawer_btn.setAccessibleName(self._tr("Open Settings Center"))
-        self._drawer_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: transparent; color: {C.TEXT_DIM};
-                border: 1px solid {C.BORDER}; border-radius: 8px;
-            }}
-            QPushButton:hover {{ color: {C.ACCENT_TEXT}; border-color: {C.PRI_DIM}; }}
-            QPushButton:checked {{ color: {C.ACCENT_TEXT}; border-color: {C.PRI}; background: {C.PRI_GHO}; }}
-        """)
         self._drawer_btn.clicked.connect(self._toggle_settings_center)
-        nav.addWidget(self._drawer_btn)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(2)
+        buttons.addWidget(self._view_btn)
+        buttons.addWidget(self._drawer_btn)
+        if self._custom_chrome_enabled:
+            buttons.addSpacing(8)
+            self._maximize_window_btn = IconButton(
+                "window-maximize.svg", self._tr("Maximize window")
+            )
+            for button, callback in (
+                (
+                    IconButton("window-minimize.svg", self._tr("Minimize window")),
+                    self.showMinimized,
+                ),
+                (self._maximize_window_btn, self._toggle_window_maximized),
+                (
+                    IconButton("close.svg", self._tr("Close JARVIS"), danger=True),
+                    self.close,
+                ),
+            ):
+                button.clicked.connect(callback)
+                buttons.addWidget(button)
+        right.addLayout(buttons)
 
-        # Workspace layout controls sit beside the single Settings entry point.
-        self._left_toggle_btn = QPushButton()
-        self._left_toggle_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "layout-sidebar-left.svg"))
+        row.addLayout(left, 1)
+        row.addWidget(self._header_goal)
+        row.addLayout(right, 1)
+        self._build_view_switches(bar)
+        self._header_facts_read = None
+        self._refresh_header()
+        return area
+
+    def _build_view_switches(self, parent: QWidget) -> None:
+        """The switches of panels and tools. The View menu shows and presses
+        them; they stay out of sight themselves and hold the state."""
+
+        def switch(icon: str, name: str, callback) -> QPushButton:
+            button = QPushButton(parent)
+            button.setIcon(QIcon(str(BASE_DIR / "assets" / "icons" / icon)))
+            button.setCheckable(True)
+            button.setAccessibleName(self._tr(name))
+            button.clicked.connect(callback)
+            button.hide()
+            return button
+
+        self._left_toggle_btn = switch(
+            "layout-sidebar-left.svg", "Left panel", lambda: self._toggle_side_panel(0)
         )
-        self._left_toggle_btn.setIconSize(QSize(16, 16))
-        self._left_toggle_btn.setFixedSize(28, 28)
-        self._left_toggle_btn.setFont(QFont(FONT_UI, 8, QFont.Weight.Bold))
-        self._left_toggle_btn.setCheckable(True)
         self._left_toggle_btn.setChecked(True)
-        self._left_toggle_btn.setToolTip("Show or hide the left panel")
-        self._left_toggle_btn.setStyleSheet(self._drawer_btn.styleSheet())
-        self._left_toggle_btn.clicked.connect(lambda: self._toggle_side_panel(0))
-        nav.addSpacing(4)
-        nav.addWidget(self._left_toggle_btn)
-
-        self._right_toggle_btn = QPushButton()
-        self._right_toggle_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "layout-sidebar-right.svg"))
+        self._content_toggle_btn = switch(
+            "layout-panel.svg", "Bottom panel", self._toggle_content_panel
         )
-        self._right_toggle_btn.setIconSize(QSize(16, 16))
-        self._right_toggle_btn.setFixedSize(28, 28)
-        self._right_toggle_btn.setFont(QFont(FONT_UI, 8, QFont.Weight.Bold))
-        self._right_toggle_btn.setCheckable(True)
+        self._right_toggle_btn = switch(
+            "layout-sidebar-right.svg",
+            "Right panel",
+            lambda: self._toggle_side_panel(2),
+        )
         self._right_toggle_btn.setChecked(True)
-        self._right_toggle_btn.setToolTip("Show or hide the right panel")
-        self._right_toggle_btn.setStyleSheet(self._drawer_btn.styleSheet())
-        self._right_toggle_btn.clicked.connect(lambda: self._toggle_side_panel(2))
-        self._content_toggle_btn = QPushButton()
-        self._content_toggle_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "layout-panel.svg"))
+        self._fullscreen_toggle_btn = switch(
+            "fullscreen.svg", "Fullscreen", self._toggle_fullscreen
         )
-        self._content_toggle_btn.setIconSize(QSize(16, 16))
-        self._content_toggle_btn.setFixedSize(28, 28)
-        self._content_toggle_btn.setCheckable(True)
-        self._content_toggle_btn.setToolTip("Show or hide the lower results panel")
-        self._content_toggle_btn.setStyleSheet(self._drawer_btn.styleSheet())
-        self._content_toggle_btn.clicked.connect(self._toggle_content_panel)
-        nav.addWidget(self._content_toggle_btn)
-
-        nav.addWidget(self._right_toggle_btn)
-
-        self._fullscreen_toggle_btn = QPushButton()
-        self._fullscreen_toggle_btn.setCheckable(True)
-        self._fullscreen_toggle_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "fullscreen.svg"))
+        self._debug_toggle_btn = switch(
+            "developer.svg", "Console", self._toggle_debug_panel
         )
-        self._fullscreen_toggle_btn.setIconSize(QSize(16, 16))
-        self._fullscreen_toggle_btn.setFixedSize(30, 30)
-        self._fullscreen_toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._fullscreen_toggle_btn.setToolTip(self._tr("Fullscreen (F11)"))
-        self._fullscreen_toggle_btn.setAccessibleName(self._tr("Fullscreen"))
-        self._fullscreen_toggle_btn.setStyleSheet(self._drawer_btn.styleSheet())
-        self._fullscreen_toggle_btn.clicked.connect(self._toggle_fullscreen)
-        nav.addWidget(self._fullscreen_toggle_btn)
-
-        self._debug_toggle_btn = QPushButton()
-        self._debug_toggle_btn.setObjectName("HeaderDebugButton")
-        self._debug_toggle_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "developer.svg"))
+        self._terminal_toggle_btn = switch(
+            "terminal.svg", "Terminal", self._toggle_terminal_panel
         )
-        self._debug_toggle_btn.setIconSize(QSize(16, 16))
-        self._debug_toggle_btn.setFixedSize(28, 28)
-        self._debug_toggle_btn.setCheckable(True)
-        self._debug_toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._debug_toggle_btn.setToolTip(self._tr("Show or hide the debug console"))
-        self._debug_toggle_btn.setAccessibleName(self._tr("Console"))
-        self._debug_toggle_btn.setStyleSheet(self._drawer_btn.styleSheet())
-        self._debug_toggle_btn.clicked.connect(self._toggle_debug_panel)
-        nav.addWidget(self._debug_toggle_btn)
-
-        self._terminal_toggle_btn = QPushButton()
-        self._terminal_toggle_btn.setObjectName("HeaderTerminalButton")
-        self._terminal_toggle_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "terminal.svg"))
+        self._showcase_btn = switch(
+            "play.svg", "Showcase & Demo", self._toggle_showcase_popover
         )
-        self._terminal_toggle_btn.setIconSize(QSize(16, 16))
-        self._terminal_toggle_btn.setFixedSize(28, 28)
-        self._terminal_toggle_btn.setCheckable(True)
-        self._terminal_toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._terminal_toggle_btn.setToolTip(self._tr("Show or hide the terminal"))
-        self._terminal_toggle_btn.setAccessibleName(self._tr("Terminal"))
-        self._terminal_toggle_btn.setStyleSheet(self._drawer_btn.styleSheet())
-        self._terminal_toggle_btn.clicked.connect(self._toggle_terminal_panel)
-        nav.addWidget(self._terminal_toggle_btn)
-
-        self._showcase_btn = QPushButton()
-        self._showcase_btn.setObjectName("HeaderShowcaseButton")
-        self._showcase_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "play.svg"))
-        )
-        self._showcase_btn.setIconSize(QSize(15, 15))
-        self._showcase_btn.setFixedSize(28, 28)
-        self._showcase_btn.setCheckable(True)
-        self._showcase_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._showcase_btn.setToolTip(self._tr("Showcase & Demo"))
-        self._showcase_btn.setAccessibleName(self._tr("Showcase & Demo"))
-        self._showcase_btn.setStyleSheet(self._drawer_btn.styleSheet())
-        self._showcase_btn.clicked.connect(self._toggle_showcase_popover)
-        nav.addWidget(self._showcase_btn)
-
-        self._header_overflow_btn = QToolButton()
-        self._header_overflow_btn.setObjectName("HeaderOverflowButton")
-        self._header_overflow_btn.setText("⋯")
-        self._header_overflow_btn.setFixedSize(28, 28)
-        self._header_overflow_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._header_overflow_btn.setPopupMode(
-            QToolButton.ToolButtonPopupMode.InstantPopup
-        )
-        self._header_overflow_btn.setToolTip(self._tr("More panels & tools"))
-        self._header_overflow_btn.setAccessibleName(self._tr("More panels & tools"))
-        self._header_overflow_btn.setStyleSheet(f"""
-            QToolButton {{
-                background: transparent; color: {C.TEXT_DIM};
-                border: 1px solid {C.BORDER}; border-radius: 8px;
-                font-size: 13px; font-weight: 700; padding: 0;
-            }}
-            QToolButton::menu-indicator {{ image: none; width: 0px; }}
-            QToolButton:hover {{ color: {C.ACCENT_TEXT}; border-color: {C.PRI_DIM}; }}
-            QToolButton:pressed {{ color: {C.ACCENT_TEXT}; border-color: {C.PRI}; background: {C.PRI_GHO}; }}
-        """)
-        self._header_overflow_menu = QMenu(self._header_overflow_btn)
-        self._header_overflow_menu.aboutToShow.connect(
-            self._rebuild_header_overflow_menu
-        )
-        self._header_overflow_btn.setMenu(self._header_overflow_menu)
-        self._header_overflow_btn.hide()
-        nav.addWidget(self._header_overflow_btn)
-
         self._showcase_popover = None
         self._showcase_active = False
         self._showcase_saved_state = None
-        self._hidden_header_nav_keys: list[str] = []
-
-        # Keep references so the header can progressively compact on narrow windows.
-        self._header_nav_buttons = {
-            "settings": self._drawer_btn,
-            "left": self._left_toggle_btn,
-            "content": self._content_toggle_btn,
-            "right": self._right_toggle_btn,
-            "fullscreen": self._fullscreen_toggle_btn,
-            "debug": self._debug_toggle_btn,
-            "terminal": self._terminal_toggle_btn,
-            "showcase": self._showcase_btn,
-        }
-
-        brand = QVBoxLayout()
-        # Keep the wordmark inside the 50 px header.  QBoxLayout's default
-        # margins were letting this nested layout outgrow the header and
-        # visually collide with the panel directly below it.
-        brand.setContentsMargins(0, 0, 0, 0)
-        brand.setSpacing(0)
-        _disp = self._assistant_name.upper()
-        header_name = "J.A.R.V.I.S" if _disp in ("JARVIS", "J.A.R.V.I.S") else _disp
-        self._title_lbl = QLabel(header_name)
-        self._title_lbl.setObjectName("HeaderBrand")
-        self._title_lbl.setAttribute(
-            Qt.WidgetAttribute.WA_TransparentForMouseEvents, True
-        )
-        self._title_lbl.setAlignment(
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-        )
-        self._title_lbl.setMinimumSize(0, 50)
-        self._title_lbl.setMaximumWidth(170)
-        self._title_lbl.setSizePolicy(
-            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed
-        )
-        self._title_lbl.setMargin(0)
-        self._title_lbl.setFont(QFont(FONT_MONO, 17, QFont.Weight.Bold))
-        self._title_lbl.setStyleSheet(
-            f"color: {C.ACCENT_TEXT}; background: {C.DARK}; border: none; padding: 0;"
-        )
-        self._title_lbl.setToolTip(header_name)
-        self._title_lbl.raise_()
-        brand.addWidget(self._title_lbl)
-        # The header intentionally contains a single text wordmark only.
-        self._sub_lbl = QLabel()
-        self._sub_lbl.hide()
-
-        clock_frame = QFrame()
-        clock_frame.setObjectName("HeaderClock")
-        clock_frame.setFixedSize(112, 38)
-        clock_frame.setStyleSheet(
-            f"QFrame#HeaderClock {{ background:{C.PANEL}; border:1px solid {C.BORDER}; border-radius:8px; }}"
-        )
-        right_col = QVBoxLayout(clock_frame)
-        right_col.setContentsMargins(7, 3, 7, 3)
-        right_col.setSpacing(2)
-        self._clock_lbl = QLabel("00:00:00")
-        self._clock_lbl.setFont(QFont(FONT_MONO, 12, QFont.Weight.Bold))
-        self._clock_lbl.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
-        self._clock_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        right_col.addWidget(self._clock_lbl)
-        self._date_lbl = QLabel("")
-        self._clock_lbl.setAttribute(
-            Qt.WidgetAttribute.WA_TransparentForMouseEvents, True
-        )
-        self._date_lbl.setAttribute(
-            Qt.WidgetAttribute.WA_TransparentForMouseEvents, True
-        )
-        self._date_lbl.setFont(QFont(FONT_MONO, 8))
-        self._date_lbl.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
-        self._date_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        right_col.addWidget(self._date_lbl)
-        self._header_clock_frame = clock_frame
-        # Keep the identity on the open left side and the controls grouped right.
-        lay.addLayout(brand)
-        lay.addStretch(1)
-        lay.addLayout(nav)
-        lay.addSpacing(10)
-        lay.addWidget(clock_frame)
-        if self._custom_chrome_enabled:
-            window_controls = QHBoxLayout()
-            window_controls.setContentsMargins(8, 0, 0, 0)
-            window_controls.setSpacing(4)
-            button_style = f"""
-                QPushButton {{
-                    color:{C.TEXT_MED}; background:transparent;
-                    border:1px solid transparent; border-radius:8px;
-                    padding:0;
-                }}
-                QPushButton:hover {{
-                    color:{C.ACCENT_TEXT}; background:{C.PRI_GHO};
-                    border-color:{C.BORDER_B};
-                }}
-            """
-            close_style = button_style + f"""
-                QPushButton:hover {{
-                    color:{C.ON_STATUS}; background:{C.RED};
-                    border-color:{C.RED};
-                }}
-            """
-            for label, icon_name, tooltip, callback in (
-                (
-                    "Minimize",
-                    "window-minimize.svg",
-                    "Minimize window",
-                    self.showMinimized,
-                ),
-                (
-                    "Maximize",
-                    "window-maximize.svg",
-                    "Maximize window",
-                    self._toggle_window_maximized,
-                ),
-                ("Close", "close.svg", "Close JARVIS", self.close),
-            ):
-                button = QPushButton()
-                button.setIcon(QIcon(str(BASE_DIR / "assets" / "icons" / icon_name)))
-                button.setIconSize(QSize(15, 15))
-                button.setFixedSize(30, 30)
-                button.setCursor(Qt.CursorShape.PointingHandCursor)
-                button.setStyleSheet(close_style if label == "Close" else button_style)
-                button.setToolTip(self._tr(tooltip))
-                button.setAccessibleName(self._tr(tooltip))
-                button.clicked.connect(callback)
-                window_controls.addWidget(button)
-                if label == "Maximize":
-                    self._maximize_window_btn = button
-            lay.addLayout(window_controls)
-            self._update_window_controls()
-        return w
 
     def _tick_clock(self):
         self._clock_lbl.setText(time.strftime("%H:%M:%S"))
         self._date_lbl.setText(time.strftime("%a %d %b %Y"))
 
-    def _rebuild_header_overflow_menu(self) -> None:
-        """Populate the compact overflow menu with any panel controls hidden at narrow widths."""
-        menu = getattr(self, "_header_overflow_menu", None)
-        if menu is None:
-            return
+    def _rebuild_view_menu(self) -> None:
+        """List every panel and tool, with a mark at what is open now."""
+        menu = self._view_menu
         menu.clear()
         menu.setStyleSheet(menu_qss())
-        labels = {
-            "left": self._tr("Left panel"),
-            "content": self._tr("Bottom panel"),
-            "right": self._tr("Right panel"),
-            "debug": self._tr("Console"),
-            "terminal": self._tr("Terminal"),
-            "showcase": self._tr("Showcase & Demo"),
-        }
-        hidden_keys = list(getattr(self, "_hidden_header_nav_keys", ()))
-        for key in hidden_keys:
-            button = self._header_nav_buttons.get(key)
-            if button is None:
+        for entry in (
+            ("Left panel", self._left_toggle_btn),
+            ("Bottom panel", self._content_toggle_btn),
+            ("Right panel", self._right_toggle_btn),
+            None,
+            ("Fullscreen", self._fullscreen_toggle_btn),
+            None,
+            ("Console", self._debug_toggle_btn),
+            ("Terminal", self._terminal_toggle_btn),
+            ("Showcase & Demo", self._showcase_btn),
+        ):
+            if entry is None:
+                menu.addSeparator()
                 continue
-            action = menu.addAction(labels.get(key, key.title()))
-            action.setCheckable(button.isCheckable())
-            if button.isCheckable():
-                action.setChecked(button.isChecked())
+            name, button = entry
+            text = self._tr(name).replace("&", "&&")
+            if button is self._fullscreen_toggle_btn:
+                text += "\tF11"
+            action = menu.addAction(text)
+            action.setCheckable(True)
+            action.setChecked(button.isChecked())
+            action.setEnabled(button.isEnabled())
             action.triggered.connect(lambda _checked=False, btn=button: btn.click())
 
     def _toggle_showcase_popover(self) -> None:
@@ -11164,10 +11023,7 @@ class MainWindow(QMainWindow):
             self._showcase_popover = popover
         self._sync_showcase_popover_state()
         anchor = (
-            self._showcase_btn
-            if hasattr(self, "_showcase_btn") and self._showcase_btn.isVisible()
-            else getattr(self, "_header_overflow_btn", None)
-            or getattr(self, "_drawer_btn", None)
+            getattr(self, "_view_btn", None) or getattr(self, "_drawer_btn", None)
         )
         popover.adjustSize()
         if anchor is not None:
@@ -11397,81 +11253,116 @@ class MainWindow(QMainWindow):
         self._sync_showcase_popover_state()
 
     def _update_adaptive_chrome(self) -> None:
-        """Compact header/footer content before controls begin to collide."""
-        if not hasattr(self, "_header_nav_buttons") or not hasattr(
-            self, "_header_clock_frame"
-        ):
+        """Fit the frame, the header and the footer to the width of the window."""
+        if not hasattr(self, "_header_area"):
             return
         width = max(0, self.width())
-        dev_mode = bool(getattr(self, "_development_mode", False))
+        narrow = width < NARROW
+        pad = FRAME_PAD_NARROW if narrow else FRAME_PAD
+        gap = FRAME_GAP_NARROW if narrow else FRAME_GAP
+        self._header_area.layout().setContentsMargins(pad, pad, pad, 0)
+        self._date_lbl.setVisible(width >= 1120)
+        self._show_header_goal()
+        self._refresh_connection()
 
-        # The settings and fullscreen controls stay available longest.
-        # Any panel/tool button hidden at narrower laptop widths moves into the
-        # compact overflow menu so every panel stays reachable.
-        nav_visibility = {
-            "settings": True,
-            "left": width >= 980,
-            "content": width >= 1120,
-            "right": width >= 900,
-            "fullscreen": True,
-            "showcase": width >= 1060,
-            "debug": dev_mode and width >= 1240,
-            "terminal": width >= 1320,
-        }
-        overflow_order = ("left", "content", "right", "showcase", "debug", "terminal")
-        hidden_keys: list[str] = []
-        for name, visible in nav_visibility.items():
-            button = self._header_nav_buttons.get(name)
-            if button is not None:
-                button.setVisible(visible)
-        for name in overflow_order:
-            if name not in self._header_nav_buttons:
-                continue
-            if not nav_visibility.get(name, True):
-                hidden_keys.append(name)
-        self._hidden_header_nav_keys = hidden_keys
-        overflow_btn = getattr(self, "_header_overflow_btn", None)
-        if overflow_btn is not None:
-            overflow_btn.setVisible(bool(hidden_keys))
-
-        # Preserve the clock on compact layouts, but remove the date first.
-        compact = width < 1120
-        self._date_lbl.setVisible(not compact)
-        self._header_clock_frame.setVisible(width >= 680)
-        self._header_clock_frame.setFixedSize(112 if not compact else 88, 38)
-
-        # A resize can arrive during widget construction, before the footer exists.
+        # A resize can arrive during widget construction, before the rest exists.
         if not hasattr(self, "_footer_hint_lbl"):
             return
+        self._stage.setContentsMargins(pad, gap, pad, gap)
+        if self._main_splitter.handleWidth() != gap:
+            for splitter in (self._main_splitter, self._root_splitter):
+                splitter.setHandleWidth(gap)
+            self._style_panel_gaps()
+            self._sync_adaptive_side_panel_constraints()
 
-        if width < 620:
-            self._footer_hint_lbl.setText(
-                f"[F4] {self._tr('Mute')}  ·  [F11] {self._tr('Fullscreen')}"
+        self._footer_hint_lbl.parentWidget().layout().setContentsMargins(pad, 0, pad, 0)
+        self._version_lbl.setVisible(width >= 980)
+        keys = [
+            ("F4", "Mute"),
+            ("F11", "Fullscreen"),
+            ("ESC", "Interrupt"),
+            ("Ctrl+K", "Commands"),
+        ][: 2 if width < 620 else 3 if width < 980 else 4]
+        self._footer_hint_lbl.setText(
+            "  ·  ".join(f"[{key}] {self._tr(word)}" for key, word in keys)
+        )
+
+    def _style_panel_gaps(self) -> None:
+        """Between the panels only a line shows that they can be moved."""
+        for splitter in (self._main_splitter, self._root_splitter):
+            splitter.setStyleSheet(
+                "QSplitter::handle { background: transparent; }"
+                f"QSplitter::handle:horizontal:hover {{ background: {C.BORDER_B}; "
+                f"margin: 60px {splitter.handleWidth() // 2 - 1}px; }}"
             )
-        elif width < 980:
-            self._footer_hint_lbl.setText(
-                f"[F4] {self._tr('Mute')}  ·  [F11] {self._tr('Fullscreen')}  ·  "
-                f"[ESC] {self._tr('Interrupt')}"
-            )
-        else:
-            self._footer_hint_lbl.setText(
-                f"[F4] {self._tr('Mute')}  ·  [F11] {self._tr('Fullscreen')}  ·  "
-                f"[ESC] {self._tr('Interrupt')}  ·  [Ctrl+K] {self._tr('Commands')}"
-            )
+
+    def _refresh_header(self) -> None:
+        """Bring what the header and the footer say about JARVIS up to date."""
+        self._read_header_facts()
+        self._refresh_connection()
+        self._refresh_microphone()
+        self._refresh_voice_activation()
+
+    def _read_header_facts(self) -> None:
+        """Provider, microphone and voice activation, as they are chosen in the
+        settings. The file is read again only after it has changed."""
+        try:
+            stamp = API_FILE.stat().st_mtime_ns
+        except OSError:
+            stamp = 0
+        if stamp == self._header_facts_read:
+            return
+        from memory.config_manager import get_input_device, get_wake_word_enabled
+
+        self._header_facts_read = stamp
+        self._provider = _provider_label()
+        self._microphone = get_input_device()
+        self._voice_activation = bool(get_wake_word_enabled())
 
     def _refresh_connection(self) -> None:
         """Say whether a session with the model is open, as the core reports it."""
         connected = bool(self.is_connected and self.is_connected())
-        if connected == self._connection_shown:
-            return
-        self._connection_shown = connected
-        text = self._tr("Online") if connected else self._tr("Offline")
-        self._connection_lbl.setText(f"● {text}")
-        self._connection_lbl.setToolTip("" if connected else self._tr("Connecting…"))
-        self._connection_lbl.setStyleSheet(
-            f"color:{C.GREEN_TEXT if connected else C.ACC2_TEXT}; background:{C.PRI_GHO}; "
-            f"border:1px solid {C.BORDER}; border-radius:8px; padding:3px 5px;"
+        words = [self._tr("CONNECTED") if connected else self._tr("OFFLINE")]
+        if self._provider and self.width() >= 1000:
+            words.append(self._provider.upper())
+        self._connection_lbl.show_state(
+            " · ".join(words),
+            "GREEN" if connected else "ACC2",
+            "GREEN_TEXT" if connected else "ACC2_TEXT",
+            "GREEN_GHO" if connected else "PANEL2",
         )
+        self._connection_lbl.set_note("" if connected else self._tr("Connecting…"))
+
+    def _refresh_microphone(self) -> None:
+        """Name the microphone that is chosen. Which one the core really opened
+        is not known here, so the tooltip does not claim it."""
+        device = self._microphone or self._tr("System default")
+        self._microphone_lbl.show_state(
+            self._tr("MIC: {device}", device=device.upper()), "TEXT_MED", "TEXT_MED"
+        )
+        self._microphone_lbl.set_note(self._tr("The microphone chosen in Settings"))
+
+    def _refresh_voice_activation(self) -> None:
+        label = getattr(self, "_voice_lbl", None)
+        if label is None:
+            return
+        on = self._voice_activation
+        paused = on and self._muted
+        label.show_state(
+            self._tr(
+                "VOICE ACTIVATION PAUSED"
+                if paused
+                else "VOICE ACTIVATION ON" if on else "VOICE ACTIVATION OFF"
+            ),
+            "GREEN" if on and not paused else "TEXT_DIM",
+            "TEXT_MED",
+        )
+
+    def _show_header_goal(self) -> None:
+        goal = " ".join(str(getattr(self, "_active_chat_goal", "") or "").split())
+        self._header_goal.setText(goal)
+        self._header_goal.set_note(self._tr("Goal of this chat") if goal else "")
+        self._header_goal.setVisible(bool(goal) and self.width() >= 1180)
 
     @staticmethod
     def _style_panel_title(label: QLabel) -> None:
@@ -11481,33 +11372,13 @@ class MainWindow(QMainWindow):
         label.setStyleSheet(f"color:{C.TEXT_MED};")
 
     def _build_left_panel(self) -> QWidget:
-        w = QWidget()
-        w.setMinimumWidth(200)
-        w.setObjectName("SidePanel")
-        w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        w.setStyleSheet(
-            f"QWidget#SidePanel {{ background: {C.PANEL}; border: 1px solid {C.BORDER}; border-radius: 10px; }}"
-        )
+        w = SidePanel("SidePanel", lit="right")
         panel_layout = QVBoxLayout(w)
-        panel_layout.setContentsMargins(1, 1, 1, 1)  # leaves the border visible
+        # The pages run to the outline and leave their own room at the end.
+        panel_layout.setContentsMargins(*SidePanel.MARGINS[:3], 1)
         panel_layout.setSpacing(0)
-        self._left_tabs = QTabWidget()
-        _plain_tabs(self._left_tabs)
-        self._left_tabs.setUsesScrollButtons(True)
-        self._left_tabs.tabBar().setExpanding(False)
-        self._left_tabs.tabBar().setElideMode(Qt.TextElideMode.ElideNone)
-        self._left_tabs.tabBar().setMinimumWidth(0)
-        self._left_tabs.setStyleSheet(f"""
-            QTabWidget::pane {{ border:0; background:transparent; }}
-            QTabBar {{ background:transparent; }}
-            QTabBar::tab {{ color:{C.TEXT_DIM}; background:{C.PANEL2};
-                padding:5px 8px; min-width:48px; max-width:120px;
-                font-size:8pt; border:1px solid {C.BORDER}; border-bottom:0;
-                margin-right:1px; }}
-            QTabBar::tab:selected {{ color:{C.ACCENT_TEXT}; background:{C.PANEL};
-                border-color:{C.BORDER_B}; }}
-            QTabBar::tab:hover {{ color:{C.TEXT}; background:{C.PRI_GHO}; }}
-        """)
+        self._left_tabs = PanelTabs(("chip.svg", "cube.svg", "bolt.svg"))
+        self._left_tabs.setStyleSheet(self._left_tabs.qss())
         panel_layout.addWidget(self._left_tabs)
         system_page = QWidget()
         self._system_page = system_page
@@ -11543,35 +11414,16 @@ class MainWindow(QMainWindow):
         body.setAutoFillBackground(False)
         body.setStyleSheet("QWidget#SystemBody { background: transparent; }")
         lay = QVBoxLayout(body)
-        lay.setContentsMargins(9, 10, 9, 10)
-        lay.setSpacing(8)
+        lay.setContentsMargins(2, 15, 2, 14)
+        lay.setSpacing(12)
         scroll.setWidget(body)
         system_layout.addWidget(scroll)
-
-        head_row = QHBoxLayout()
-        head_row.setSpacing(5)
-        hdr = QLabel(self._tr("SYSTEM MONITOR"))
-        hdr.setToolTip(
-            self._tr("Live resource indicators; hover over a metric for details.")
-        )
-        self._style_panel_title(hdr)
-        hdr.setMinimumWidth(1)  # a long translation must not widen the panel
-        head_row.addWidget(hdr, 1)
-        self._connection_lbl = QLabel()
-        self._connection_lbl.setFont(ui_font(TypeScale.DATA))
-        self._connection_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._connection_shown = None
-        self._refresh_connection()
-        head_row.addWidget(self._connection_lbl)
-        lay.addLayout(head_row)
 
         def _rule() -> QFrame:
             line = QFrame()
             line.setFixedHeight(1)
             line.setStyleSheet(f"background:{C.BORDER}; border:none;")
             return line
-
-        lay.addWidget(_rule())
 
         no_reading = self._tr("NO READING")
         self._gauge_cpu = MetricGauge(
@@ -11754,14 +11606,13 @@ class MainWindow(QMainWindow):
         self._workspace_path = get_workspace_path()
         page = QWidget()
         page_layout = QVBoxLayout(page)
-        page_layout.setContentsMargins(8, 8, 8, 8)
+        page_layout.setContentsMargins(2, 15, 2, 14)
         page_layout.setSpacing(7)
 
         project_row = QHBoxLayout()
         project_row.setSpacing(4)
         project_title = QLabel(self._tr("PROJECT FILES"))
-        project_title.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
-        project_title.setStyleSheet(f"color:{C.ACCENT_TEXT}; background:transparent;")
+        self._style_panel_title(project_title)
         project_row.addWidget(project_title, 1)
 
         def small_tool(text, tooltip, callback, target_row=None):
@@ -11979,76 +11830,47 @@ class MainWindow(QMainWindow):
             self._open_file_in_editor(target)
 
     def _build_right_panel(self) -> QWidget:
-        w = QWidget()
-        w.setMinimumWidth(280)
+        w = SidePanel("ChatPanel", lit="left")
         w.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
-        w.setObjectName("ChatPanel")
-        w.setStyleSheet(
-            f"QWidget#ChatPanel {{ background:{C.PANEL}; border:1px solid {C.BORDER}; border-radius:10px; }}"
-        )
         lay = QVBoxLayout(w)
-        lay.setContentsMargins(9, 9, 9, 9)
+        lay.setContentsMargins(*SidePanel.MARGINS)
         lay.setSpacing(8)
 
-        def _sec(txt):
-            l = QLabel(f"▸ {txt}")
-            l.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-            l.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
-            return l
-
-        self._work_tabs = QTabWidget()
-        _plain_tabs(self._work_tabs)
-        self._work_tabs.setUsesScrollButtons(True)
-        self._work_tabs.tabBar().setExpanding(False)
-        # Keep full tab names. If the panel gets narrow, Qt exposes the
-        # scroll buttons instead of replacing the label text with an ellipsis.
-        self._work_tabs.tabBar().setElideMode(Qt.TextElideMode.ElideNone)
-        self._work_tabs.setStyleSheet(f"""
-            QTabWidget::pane {{ border:0; background:transparent; }}
-            QTabBar::tab {{ color:{C.TEXT_DIM}; background:transparent; padding:7px 11px;
-                border:1px solid transparent; border-radius:8px; margin-right:3px; }}
-            QTabBar::tab:hover {{ color:{C.TEXT}; background:{C.PANEL2}; }}
-            QTabBar::tab:selected {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO}; border:1px solid {C.BORDER}; }}
-        """)
+        self._work_tabs = PanelTabs(("chat.svg", "clock.svg", "list.svg"))
         chat_page = QWidget()
         chat_lay = QVBoxLayout(chat_page)
-        chat_lay.setContentsMargins(2, 4, 2, 2)
-        chat_lay.setSpacing(8)
+        chat_lay.setContentsMargins(2, 8, 2, 0)
+        chat_lay.setSpacing(12)
         chat_tools = QHBoxLayout()
         chat_tools.setSpacing(5)
-        chat_title = QLabel(self._tr("Recent conversation"))
-        chat_title.setStyleSheet(f"color:{C.TEXT_DIM}; background:transparent;")
-        chat_title.setFont(QFont(FONT_UI, 10))
+        chat_title = QLabel(self._tr("RECENT CONVERSATION"))
+        self._style_panel_title(chat_title)
         chat_tools.addWidget(chat_title)
         chat_tools.addStretch(1)
-        self._chat_switcher_btn = QPushButton("☷")
-        self._chat_switcher_btn.setFixedSize(28, 28)
+        chat_tools.setSpacing(2)
+        small = {"size": (28, 28), "glyph": 15}
+        self._chat_switcher_btn = IconButton(
+            "list.svg", self._tr("Show saved chats"), **small
+        )
         self._chat_switcher_btn.setCheckable(True)
-        self._chat_switcher_btn.setToolTip(self._tr("Show saved chats"))
-        self._chat_switcher_btn.setAccessibleName(self._tr("Show saved chats"))
         self._chat_switcher_btn.clicked.connect(self._toggle_chat_switcher)
-        chat_tools.addWidget(self._chat_switcher_btn)
-
-        self._new_chat_btn = QPushButton("+")
-        self._new_chat_btn.setFixedSize(28, 28)
-        self._new_chat_btn.setToolTip(self._tr("Start a new chat"))
-        self._new_chat_btn.setAccessibleName(self._tr("Start a new chat"))
+        self._new_chat_btn = IconButton(
+            "plus.svg", self._tr("Start a new chat"), **small
+        )
         self._new_chat_btn.clicked.connect(self._start_new_chat)
-        chat_tools.addWidget(self._new_chat_btn)
-
-        self._clear_chat_btn = QPushButton("×")
-        self._clear_chat_btn.setFixedSize(28, 28)
+        self._clear_chat_btn = IconButton(
+            "clear.svg", self._tr("Clear current chat"), **small
+        )
         self._clear_chat_btn.setToolTip(
             self._tr("Clear this chat. Other saved chats remain unchanged.")
         )
-        self._clear_chat_btn.setAccessibleName(self._tr("Clear current chat"))
-        self._clear_chat_btn.setStyleSheet(
-            f"QPushButton {{ background:transparent; color:{C.TEXT_MED}; "
-            f"border:1px solid {C.BORDER}; border-radius:5px; }}"
-            f"QPushButton:hover {{ color:{C.RED_TEXT}; border-color:{C.RED}; }}"
-        )
         self._clear_chat_btn.clicked.connect(self._clear_chat)
-        chat_tools.addWidget(self._clear_chat_btn)
+        for button in (
+            self._chat_switcher_btn,
+            self._new_chat_btn,
+            self._clear_chat_btn,
+        ):
+            chat_tools.addWidget(button)
         chat_lay.addLayout(chat_tools)
 
         self._chat_switcher_panel = QFrame()
@@ -12065,6 +11887,9 @@ class MainWindow(QMainWindow):
         self._chat_switcher_list = QListWidget()
         self._chat_switcher_list.setObjectName("chat_switcher_list")
         self._chat_switcher_list.setMaximumHeight(150)
+        self._chat_switcher_list.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
         self._chat_switcher_list.setStyleSheet(
             f"QListWidget {{ background:{C.PANEL2}; color:{C.TEXT}; "
             f"border:0; border-radius:5px; }}"
@@ -12089,12 +11914,7 @@ class MainWindow(QMainWindow):
         self._chat_view.setOpenLinks(False)
         self._chat_view.setOpenExternalLinks(False)
         self._chat_view.anchorClicked.connect(self._chat_link_clicked)
-        self._chat_view.setFont(QFont(FONT_UI, 11))
-        self._chat_view.setStyleSheet(
-            f"QTextBrowser {{ background: {C.PANEL2}; color: {C.TEXT}; "
-            f"border: 1px solid {C.BORDER}; border-radius: 10px; padding: 7px; "
-            f"selection-background-color: {C.PRI_GHO}; }}" + _scroll_qss()
-        )
+        self._chat_view.setStyleSheet(self._chat_view_qss())
         chat_history_layout.addWidget(self._chat_view, 0, 0)
         self._chat_latest_btn = _HoverHintButton(
             self._tr("Latest"), chat_history_surface
@@ -12409,7 +12229,7 @@ class MainWindow(QMainWindow):
 
         task_page = QWidget()
         task_page_layout = QVBoxLayout(task_page)
-        task_page_layout.setContentsMargins(4, 4, 4, 4)
+        task_page_layout.setContentsMargins(2, 8, 2, 2)
         task_page_layout.setSpacing(0)
         self._task_subtabs = QTabWidget()
         _plain_tabs(self._task_subtabs)
@@ -12439,28 +12259,28 @@ class MainWindow(QMainWindow):
         self._development_mode = bool(
             _read_full_config().get("development_mode", False)
         )
-        self._debug_toggle_btn.setVisible(self._development_mode)
-        self._terminal_toggle_btn.setVisible(self._development_mode)
         self._work_tabs.setCurrentIndex(0)
         lay.addWidget(self._work_tabs, stretch=1)
         self._refresh_chat()
         self._refresh_history()
 
-        sep = QFrame()
-        sep.setFrameShape(QFrame.Shape.HLine)
-        sep.setStyleSheet(f"color: {C.BORDER}; margin: 2px 0;")
-        lay.addWidget(sep)
-
         self._drop_zone = FileDropZone()
         self._drop_zone.file_selected.connect(self._on_file_selected)
         self._drop_zone.hide()
 
-        self._file_hint = QLabel(
-            self._tr("Attach with + or drop a file into the message field")
+        # The file that was attached last; without one there is no line.
+        self._file_hint = ShortLabel(
+            "", ui_font(TypeScale.SECONDARY), "ACCENT_TEXT"
         )
-        self._file_hint.setFont(QFont(FONT_MONO, 8))
-        self._file_hint.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
-        self._file_hint.setWordWrap(True)
+        self._file_hint.setObjectName("ChatFileChip")
+        self._file_hint.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
+        self._file_hint.setContentsMargins(10, 0, 10, 0)
+        self._file_hint.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._file_hint.setFixedHeight(28)
+        self._file_hint.setStyleSheet(chip_qss("QLabel#ChatFileChip"))
+        self._file_hint.hide()
         self._active_chat_goal = ""
         self._chat_plan_mode = False
         try:
@@ -12473,10 +12293,7 @@ class MainWindow(QMainWindow):
         # state remain in the access control inside the composer row.
         self._composer_context = QFrame()
         self._composer_context.setObjectName("ChatGoalChip")
-        self._composer_context.setStyleSheet(
-            f"QFrame#ChatGoalChip {{ background:{C.PRI_GHO}; "
-            f"border:1px solid {C.PRI_DIM}; border-radius:8px; }}"
-        )
+        self._composer_context.setStyleSheet(chip_qss("QFrame#ChatGoalChip"))
         goal_row = QHBoxLayout(self._composer_context)
         goal_row.setContentsMargins(9, 4, 5, 4)
         goal_row.setSpacing(6)
@@ -12511,97 +12328,57 @@ class MainWindow(QMainWindow):
         )
         self._composer_goal_clear.clicked.connect(self._clear_chat_goal)
         goal_row.addWidget(self._composer_goal_clear)
+        self._composer_goal_label.setFont(ui_font(TypeScale.SECONDARY))
         self._composer_context.hide()
-        lay.addWidget(self._composer_context)
-        lay.addWidget(self._build_input_row())
+        composer = self._build_input_row()
+        foot = QVBoxLayout()
+        foot.setContentsMargins(2, 0, 2, 2)
+        foot.setSpacing(8)
+        foot.addWidget(self._build_control_row(w))
+        foot.addSpacing(2)
+        for chip in (
+            self._composer_context,
+            self._pending_image_button,
+            self._file_hint,
+        ):
+            foot.addWidget(chip)
+        foot.addWidget(composer)
+        lay.addLayout(foot)
         self._refresh_composer_context()
-        lay.addWidget(self._file_hint)
-
-        self._file_hint.setMaximumHeight(20)
-        action_row = QHBoxLayout()
-        action_row.setSpacing(6)
-        self._interrupt_btn = _HoverHintButton(self._tr("Interrupt"))
-        self._interrupt_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "stop.svg"))
-        )
-        self._interrupt_btn.setIconSize(QSize(14, 14))
-        self._interrupt_btn.setToolTip(self._tr("Interrupt · Esc"))
-        self._interrupt_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._interrupt_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: {C.PRI_GHO}; color: {C.MUTED_C_TEXT};
-                border: 1px solid {C.MUTED_C}; border-radius: 9px;
-                padding: 0 7px; text-align: left;
-            }}
-            QPushButton:hover {{
-                background: {C.PRI_GHO}; border: 1px solid {C.MUTED_C};
-            }}
-            QPushButton:pressed {{
-                background: {C.DARK};
-            }}
-        """)
-        self._interrupt_btn.clicked.connect(self._do_interrupt)
-        action_row.addWidget(self._interrupt_btn)
-        self._stop_all_btn = _HoverHintButton(self._tr("Stop everything"))
-        self._stop_all_btn.setObjectName("StopEverything")
-        self._stop_all_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "stop-all.svg"))
-        )
-        self._stop_all_btn.setStyleSheet(
-            f"QPushButton {{ background:{C.PANEL2}; color:{C.TEXT_MED}; "
-            f"border:1px solid {C.BORDER}; border-radius:9px; "
-            f"padding:0 7px; text-align:left; }}"
-            f"QPushButton:hover {{ color:{C.MUTED_C_TEXT}; border-color:{C.MUTED_C}; }}"
-        )
-        self._stop_all_btn.setIconSize(QSize(14, 14))
-        self._stop_all_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._stop_all_btn.setToolTip(self._tr("Stop everything") + " · Ctrl+Alt+F9")
-        self._stop_all_btn.setAccessibleName(self._tr("Stop everything"))
-        self._stop_all_btn.clicked.connect(self._do_stop_everything)
-        action_row.addWidget(self._stop_all_btn)
-
-        self._mute_btn = _HoverHintButton(self._tr("Mute"))
-        self._mute_btn.setToolTip(self._tr("Mute · F4"))
-        self._mute_btn.setIconSize(QSize(15, 15))
-        self._mute_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._mute_btn.clicked.connect(self._toggle_mute)
-        self._style_mute_btn()
-        action_row.addWidget(self._mute_btn)
-        self._lecture_btn = _HoverHintButton(self._tr("Lecture"))
-        self._lecture_btn.setFixedHeight(30)
-        self._lecture_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "record.svg"))
-        )
-        self._lecture_btn.setIconSize(QSize(14, 14))
-        self._lecture_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._lecture_btn.setToolTip("Start an unlimited lecture recording")
-        self._lecture_btn.setStyleSheet(
-            f"QPushButton {{ background:{C.PANEL2}; color:{C.TEXT_MED}; border:1px solid {C.BORDER}; "
-            f"border-radius:9px; padding:0 7px; text-align:left; }} "
-            f"QPushButton:hover {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO}; border-color:{C.PRI_DIM}; }}"
-        )
-        self._lecture_btn.clicked.connect(self._toggle_lecture_recording)
-        action_row.addWidget(self._lecture_btn)
-        self._lecture_library_btn = QPushButton()
-        self._lecture_library_btn.setFixedSize(28, 28)
-        self._lecture_library_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "files.svg"))
-        )
-        self._lecture_library_btn.setIconSize(QSize(14, 14))
-        self._lecture_library_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._lecture_library_btn.setToolTip("Browse saved lecture recordings")
-        self._lecture_library_btn.setStyleSheet(
-            f"QPushButton {{ background:{C.PANEL2}; border:1px solid {C.BORDER}; "
-            f"border-radius:8px; }} QPushButton:hover {{ border-color:{C.PRI}; }}"
-        )
-        self._lecture_library_btn.clicked.connect(self._show_lecture_library)
-        action_row.addWidget(self._lecture_library_btn)
-        action_row.addStretch(1)
-        # Here rather than beside the message, which it left no room for.
-        action_row.addWidget(self._access_status_button)
-        lay.addLayout(action_row)
-
         return w
+
+    @staticmethod
+    def _chat_view_qss() -> str:
+        return (
+            f"QTextBrowser {{ background: transparent; color: {C.TEXT}; border: 0; "
+            f"padding: 0; selection-background-color: {C.PRI_GHO}; "
+            f"selection-color: {C.WHITE}; }}" + _scroll_qss()
+        )
+
+    def _build_control_row(self, panel: SidePanel) -> QWidget:
+        """On the line between conversation and message field, below every tab:
+        what JARVIS may do, and the two ways to stop him."""
+        row = QWidget()
+        lay = QHBoxLayout(row)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        shape = {"size": (30, 28), "glyph": 15, "pill": True}
+        self._interrupt_btn = IconButton("stop.svg", self._tr("Interrupt"), **shape)
+        self._interrupt_btn.setToolTip(self._tr("Interrupt · Esc"))
+        self._interrupt_btn.clicked.connect(self._do_interrupt)
+        self._stop_all_btn = IconButton(
+            "stop-all.svg", self._tr("Stop everything"), tone="RED_TEXT", **shape
+        )
+        self._stop_all_btn.setObjectName("StopEverything")
+        self._stop_all_btn.setToolTip(self._tr("Stop everything") + " · Ctrl+Alt+F9")
+        self._stop_all_btn.clicked.connect(self._do_stop_everything)
+        lay.addStretch(1)
+        lay.addWidget(self._access_status_button)
+        lay.addStretch(1)
+        lay.addWidget(self._interrupt_btn)
+        lay.addWidget(self._stop_all_btn)
+        panel.line_through = row
+        return row
 
     def _build_quick_drawer(self) -> QWidget:
         """Floating overlay panel shown when the ⚙ header button is toggled."""
@@ -14942,7 +14719,12 @@ class MainWindow(QMainWindow):
         available_width = max(260, self.centralWidget().width() - 24)
         _W = min(460 if is_controls else 260, available_width)
         drawer.setFixedWidth(_W)
-        max_height = max(200, self.centralWidget().height() - 66)
+        bar = getattr(self, "_header_bar", None)
+        top = 54
+        if bar is not None:  # below the header
+            corner = bar.mapTo(self.centralWidget(), QPoint(0, 0))
+            top = corner.y() + bar.height() + 6
+        max_height = max(200, self.centralWidget().height() - top - 12)
         if is_controls:
             scroll = drawer.findChild(QScrollArea)
             if scroll is not None:
@@ -14951,7 +14733,7 @@ class MainWindow(QMainWindow):
         drawer.adjustSize()
         _H = min(max(drawer.sizeHint().height(), 460 if is_controls else 0), max_height)
         left = max(12, min(left, self.centralWidget().width() - _W - 12))
-        drawer.setGeometry(left, 54, _W, _H)
+        drawer.setGeometry(left, top, _W, _H)
 
     def _position_quick_drawer(self):
         if hasattr(self, "_quick_drawer"):
@@ -16202,121 +15984,75 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 session.output_buffer = (session.output_buffer + text)[-100_000:]
 
     def _build_input_row(self) -> QFrame:
-        composer = QFrame()
+        composer = ComposerFrame()
         self._chat_composer = composer
-        composer.setObjectName("ChatComposer")
-        composer.setStyleSheet(
-            f"QFrame#ChatComposer {{ background:{C.PANEL2}; border:1px solid {C.BORDER}; border-radius:14px; }}"
-        )
         row = QHBoxLayout(composer)
-        row.setContentsMargins(8, 5, 7, 5)
-        row.setSpacing(6)
+        row.setContentsMargins(6, 0, 6, 0)
+        row.setSpacing(2)
+        inside = {"size": (30, 32), "glyph": 17}
+        self._mute_btn = IconButton("microphone.svg", self._tr("Mute"), **inside)
+        self._mute_btn.clicked.connect(self._toggle_mute)
+        self._style_mute_btn()
+        row.addWidget(self._mute_btn)
+
         self._input = ChatInput()
-        self._input.setPlaceholderText(self._tr("Message or paste a screenshot..."))
-        self._input.setFont(QFont(FONT_UI, 10))
+        self._input.setPlaceholderText(self._tr("Message JARVIS..."))
+        self._input.setAccessibleName(self._tr("Message"))
+        self._input.setFont(ui_font(TypeScale.SECTION))
         self._input.setMinimumWidth(0)
         self._input.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
         )
-        self._input.setMinimumHeight(38)
-        self._input.setMaximumHeight(52)
-        self._input.setStyleSheet(f"""
-            QLineEdit {{
-                background: {C.PANEL2}; color: {C.WHITE};
-                border: 1px solid {C.BORDER}; border-radius: 10px; padding: 3px 7px;
-            }}
-            QLineEdit:focus {{ border: 1px solid {C.PRI}; }}
-        """)
+        self._input.setFixedHeight(34)
         self._input.returnPressed.connect(self._send)
         self._input.image_pasted.connect(self._on_chat_image_pasted)
         self._input.image_paste_failed.connect(
             lambda message: self._append_activity(f"ERR: {message}")
         )
-        row.addWidget(self._input)
+        row.addWidget(self._input, 1)
 
+        # Stands above the field, as the goal does.
         self._pending_image_button = QPushButton(self._tr("Screenshot  ×"))
-        self._pending_image_button.setFixedHeight(26)
+        self._pending_image_button.setObjectName("ChatScreenshotChip")
+        self._pending_image_button.setFont(ui_font(TypeScale.SECONDARY))
+        self._pending_image_button.setFixedHeight(28)
         self._pending_image_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self._pending_image_button.setToolTip("Remove the pasted screenshot")
-        self._pending_image_button.setStyleSheet(f"""
-            QPushButton {{
-                background: {C.PRI_GHO}; color: {C.ACCENT_TEXT};
-                border: 1px solid {C.PRI_DIM}; border-radius: 8px; padding: 0 7px;
-            }}
-            QPushButton:hover {{ border-color: {C.PRI}; }}
-        """)
         self._pending_image_button.clicked.connect(self._clear_pending_chat_image)
         self._pending_image_button.hide()
-        row.addWidget(self._pending_image_button)
 
-        self._access_status_button = QToolButton()
+        self._access_status_button = ModePill()
         self._access_status_button.setObjectName("ChatAccessStatus")
-        self._access_status_button.setFixedHeight(30)
-        self._access_status_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._access_status_button.setToolButtonStyle(
-            Qt.ToolButtonStyle.ToolButtonTextOnly
-        )
-        self._access_status_button.setPopupMode(
-            QToolButton.ToolButtonPopupMode.InstantPopup
-        )
-        self._access_status_button.setStyleSheet(f"""
-            QToolButton {{ background:{C.PANEL}; color:{C.TEXT_MED};
-                border:1px solid {C.BORDER}; border-radius:8px;
-                padding:0 7px; font-size:8pt; }}
-            QToolButton:hover {{ color:{C.ACCENT_TEXT}; border-color:{C.PRI_DIM};
-                background:{C.PRI_GHO}; }}
-            QToolButton::menu-indicator {{ image:none; }}
-        """)
-        self._access_status_button.setToolTip(
-            self._tr("Current assistant mode and computer permissions")
-        )
 
-        self._chat_add_button = QToolButton()
-        self._chat_add_button.setText("+")
-        self._chat_add_button.setFixedSize(38, 34)
-        self._chat_add_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._chat_add_button.setToolTip(
-            self._tr("Add a file, set a goal, or choose the current mode")
+        self._chat_add_button = IconButton(
+            "plus.svg", self._tr("Add a file or a goal"), **inside
         )
-        # QSS treats file: URLs as relative paths on some Windows Qt builds,
-        # producing <app-root>/file:/<app-root>/... and a missing-icon warning.
-        # Give the stylesheet the native absolute path instead.
-        menu_chevron = (BASE_DIR / "assets" / "icons" / "chevron-down.svg").as_posix()
-        self._chat_menu_chevron = menu_chevron
-        self._chat_add_button.setStyleSheet(
-            f"QToolButton {{ background:transparent; color:{C.TEXT_MED}; "
-            f"border:1px solid transparent; border-radius:10px; font-size:18px; padding-right:7px; }}"
-            f"QToolButton:hover {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; border-color:{C.BORDER}; }}"
-            f'QToolButton::menu-indicator {{ image:url("{menu_chevron}"); '
-            f"subcontrol-origin:padding; subcontrol-position:right center; width:9px; height:9px; right:4px; }}"
+        self._chat_add_button.setToolTip(
+            self._tr(
+                "Add a file or a goal. A file can also be dropped here, and a "
+                "screenshot pasted."
+            )
         )
         add_menu = QMenu(self._chat_add_button)
-        add_menu.setStyleSheet(
-            f"QMenu {{ background:{C.PANEL}; color:{C.TEXT}; "
-            f"border:1px solid {C.BORDER_B}; padding:5px; }}"
-            f"QMenu::item {{ padding:7px 22px 7px 25px; border-radius:5px; }}"
-            f"QMenu::item:selected {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO}; }}"
-            f"QMenu::separator {{ height:1px; background:{C.BORDER}; margin:4px 7px; }}"
-        )
-        file_action = add_menu.addAction(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "files.svg")), self._tr("File")
-        )
-        file_action.triggered.connect(self._drop_zone._browse)
-        goal_action = add_menu.addAction(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "goal.svg")),
-            self._tr("Set a goal..."),
-        )
-        goal_action.triggered.connect(self._set_chat_goal)
-        add_menu.addSeparator()
-        mode_menu = add_menu.addMenu(self._tr("Computer control"))
-        self._chat_mode_menu = mode_menu
-        mode_group = QActionGroup(mode_menu)
+        add_menu.aboutToShow.connect(lambda: add_menu.setStyleSheet(menu_qss()))
+        for words, callback in (
+            ("File", self._drop_zone._browse),
+            ("Set a goal...", self._set_chat_goal),
+            ("Lecture recordings", self._show_lecture_library),
+        ):
+            add_menu.addAction(self._tr(words)).triggered.connect(
+                lambda _checked=False, run=callback: run()
+            )
+        self._chat_add_button.setMenu(add_menu)
+        row.addWidget(self._chat_add_button)
+
+        mode_group = QActionGroup(self)
         mode_group.setExclusive(True)
         mode_specs = (
-            ("off", "Off", "chat.svg"),
-            ("ask", "Ask first", "agent.svg"),
-            ("on", "On", "controls.svg"),
-            ("plan", "Plan only", "plan.svg"),
+            ("off", "Off"),
+            ("ask", "Ask first"),
+            ("on", "On"),
+            ("plan", "Plan only"),
         )
         mode_hints = {
             "off": "JARVIS answers and reads, and changes nothing.",
@@ -16325,10 +16061,8 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             "plan": "Prepare steps without running tools.",
         }
         self._chat_mode_actions = {}
-        for mode, title, icon_name in mode_specs:
-            action = mode_menu.addAction(
-                QIcon(str(BASE_DIR / "assets" / "icons" / icon_name)), self._tr(title)
-            )
+        for mode, title in mode_specs:
+            action = QAction(self._tr(title), self)
             action.setCheckable(True)
             action.setChecked(mode == self._chat_interaction_mode)
             action.setData(mode)
@@ -16341,27 +16075,23 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             )
             self._chat_mode_actions[mode] = action
         self._show_chat_mode(self._chat_interaction_mode)
-        self._chat_add_button.setMenu(add_menu)
-        self._chat_add_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        row.addWidget(self._chat_add_button)
         self._input.file_dropped.connect(self._drop_zone._set_file)
         self._refresh_access_status()
 
-        self._chat_send_btn = QPushButton()
-        self._chat_send_btn.setFixedSize(34, 34)
-        self._chat_send_btn.setIcon(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "send.svg"))
+        self._lecture_time_lbl = ShortLabel(
+            "", figure_font(TypeScale.DATA), "RED_TEXT"
         )
-        self._chat_send_btn.setIconSize(QSize(15, 15))
-        self._chat_send_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._lecture_time_lbl.hide()
+        self._lecture_btn = IconButton("waveform.svg", self._tr("Lecture"), **inside)
+        self._lecture_btn.clicked.connect(self._toggle_lecture_recording)
+        self._update_lecture_button()
+        self._chat_send_btn = IconButton(
+            "send-solid.svg", self._tr("Send message"), **inside
+        )
         self._chat_send_btn.setToolTip(self._tr("Send message · Enter"))
-        self._chat_send_btn.setStyleSheet(f"""
-            QPushButton {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT};
-                border:1px solid {C.PRI_DIM}; border-radius:10px; padding:0; }}
-            QPushButton:hover {{ background:{C.PRI_DIM}; border-color:{C.PRI}; }}
-        """)
         self._chat_send_btn.clicked.connect(self._send)
-        row.addWidget(self._chat_send_btn)
+        for widget in (self._lecture_time_lbl, self._lecture_btn, self._chat_send_btn):
+            row.addWidget(widget)
 
         return composer
 
@@ -16418,13 +16148,6 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
     def _show_chat_mode(self, mode: str) -> None:
         self._chat_interaction_mode = mode
-        name = self._tr(_COMPUTER_CHOICES[mode])
-        title = f"{self._tr('Computer control')}: {name}"
-        mode_menu = getattr(self, "_chat_mode_menu", None)
-        if mode_menu is not None:
-            mode_menu.setTitle(title)
-        if hasattr(self, "_chat_add_button"):
-            self._chat_add_button.setToolTip(title)
         for key, action in getattr(self, "_chat_mode_actions", {}).items():
             action.setChecked(key == mode)
 
@@ -16461,6 +16184,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             goal = goal[:177].rstrip() + "…"
         self._composer_goal_label.setText(f"GOAL  ·  {goal}" if goal else "")
         self._composer_context.setVisible(bool(goal))
+        self._show_header_goal()
 
     def _clear_chat_goal(self, *_):
         """Detach the goal from this chat without changing its mode or permissions."""
@@ -16476,14 +16200,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         if button is None:
             return
 
-        from memory.config_manager import (
-            get_computer_control,
-            get_provider_environment,
-            get_ui_opacity,
-        )
+        from memory.config_manager import get_computer_control
 
         control = get_computer_control()
-        ai_environment = get_provider_environment().title()
         choice = "plan" if self._chat_plan_mode else control["choice"]
         hint = {
             "off": "JARVIS answers and reads, and changes nothing.",
@@ -16500,7 +16219,12 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         button.setAccessibleName(title)
         button.setToolTip(self._tr(hint))
 
-        menu = QMenu(button)
+        # One menu for good: a choice in it leads back here while it closes.
+        menu = button.menu()
+        if menu is None:
+            menu = QMenu(button)
+            button.setMenu(menu)
+            menu.aboutToShow.connect(lambda: self._fill_access_menu(button.menu()))
         # Force Qt to paint the popup with the application palette instead of
         # the native Windows menu surface (which can remain white regardless
         # of the parent widget's stylesheet).
@@ -16513,12 +16237,23 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         menu_palette.setColor(QPalette.ColorRole.Text, QColor(C.TEXT))
         menu.setPalette(menu_palette)
         menu.setStyleSheet(menu_qss())
-        for line in (title, self._tr(hint), f"AI environment  ·  {ai_environment}"):
+
+    def _fill_access_menu(self, menu: QMenu) -> None:
+        """The four choices, then what they mean, then their settings."""
+        from memory.config_manager import get_provider_environment
+
+        menu.clear()
+        menu.addActions(self._chat_mode_actions.values())
+        menu.addSeparator()
+        environment = get_provider_environment().title()
+        for line in (
+            self._access_status_button.toolTip(),
+            f"AI environment  ·  {environment}",
+        ):
             menu.addAction(line).setEnabled(False)
         menu.addSeparator()
         settings_action = menu.addAction(self._tr("Computer control settings…"))
         settings_action.triggered.connect(self._open_permissions_settings)
-        button.setMenu(menu)
 
     def _computer_control_over(self) -> None:
         self._show_computer_control()
@@ -17676,41 +17411,45 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             ).start()
 
     def _build_footer(self) -> QWidget:
+        """Voice activation, the keys that always work, and the version."""
         w = QWidget()
-        w.setFixedHeight(30)
-        w.setStyleSheet(f"background: {C.BG}; border-top: 1px solid {C.BORDER};")
+        w.setObjectName("FooterBar")
+        w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        w.setFixedHeight(FOOTER_HEIGHT)
+        w.setStyleSheet(
+            f"QWidget#FooterBar {{ background: {C.DARK}; "
+            f"border-top: 1px solid {C.BORDER}; }}"
+        )
         lay = QHBoxLayout(w)
-        lay.setContentsMargins(14, 0, 14, 0)
-
-        def _fl(txt):
-            l = QLabel(txt)
-            l.setFont(QFont(FONT_UI, 10))
-            l.setStyleSheet(
-                f"color: {C.TEXT_MED}; background: transparent;"
-            )
-            return l
-
-        self._footer_hint_lbl = _fl(
-            f"[F4] {self._tr('Mute')}  ·  [F11] {self._tr('Fullscreen')}  ·  "
-            f"[ESC] {self._tr('Interrupt')}  ·  [Ctrl+K] {self._tr('Commands')}"
+        lay.setSpacing(16)
+        words = ui_font(TypeScale.SECONDARY)
+        self._voice_lbl = Tag(pill=False)
+        self._footer_hint_lbl = ShortLabel("", words, "TEXT_MED")
+        self._version_lbl = ShortLabel(
+            f"JARVIS {APP_RELEASE_VERSION}", words, "TEXT_DIM"
         )
-        self._footer_hint_lbl.setMinimumWidth(0)
-        self._footer_hint_lbl.setSizePolicy(
-            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
-        )
-        lay.addWidget(self._footer_hint_lbl, 1)
-        lay.addStretch(1)
+        # Equal sides, so that the keys stand in the middle of the window.
+        for label, side in (
+            (self._voice_lbl, Qt.AlignmentFlag.AlignLeft),
+            (self._footer_hint_lbl, None),
+            (self._version_lbl, Qt.AlignmentFlag.AlignRight),
+        ):
+            cell = QHBoxLayout()
+            if side == Qt.AlignmentFlag.AlignRight:
+                cell.addStretch(1)
+            cell.addWidget(label)
+            if side == Qt.AlignmentFlag.AlignLeft:
+                cell.addStretch(1)
+            lay.addLayout(cell, 0 if side is None else 1)
         return w
 
     def _on_file_selected(self, path: str):
         self._current_file = path
         p = Path(path)
-        cat = _file_category(p)
-        icon, _ = _FILE_ICONS.get(cat, _FILE_ICONS["unknown"])
         size = _fmt_size(p.stat().st_size)
-        self._file_hint.setText(
-            f"{icon}  {p.name}  ·  {size}  ·  Tell {self._assistant_name} what to do with it"
-        )
+        self._file_hint.setText(f"FILE  ·  {p.name}  ·  {size}")
+        self._file_hint.set_note(f"Tell {self._assistant_name} what to do with it")
+        self._file_hint.show()
         self._log.append_log(f"FILE: {p.name} ({size}) loaded")
         if self.on_text_command:
             msg = (
@@ -18191,9 +17930,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self._assistant_name = assistant_name
         display = assistant_name.upper()
         self.setWindowTitle(f"{display} — {APP_VERSION}")
-        header_name = "J.A.R.V.I.S" if display in ("JARVIS", "J.A.R.V.I.S") else display
-        self._title_lbl.setText(header_name)
-        self._title_lbl.setToolTip(header_name)
+        self._title_lbl.setText(display)
         self._log._ai_name_lc = assistant_name.lower()
         self.hud._assistant_name = display
         self._preview_ui_opacity(ui_opacity)
@@ -18676,30 +18413,17 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             hours, remainder = divmod(seconds, 3600)
             minutes, secs = divmod(remainder, 60)
             elapsed = f"{hours:02d}:{minutes:02d}:{secs:02d}"
-            self._lecture_btn.setHint(self._tr("Stop recording"))
-            self._lecture_btn.setIcon(
-                QIcon(str(BASE_DIR / "assets" / "icons" / "stop.svg"))
+            self._lecture_btn.show_icon("waveform.svg", "RED_TEXT")
+            self._lecture_btn.set_name(
+                self._tr("Stop recording"), f"Stop lecture recording - {elapsed}"
             )
-            self._lecture_btn.setToolTip(f"Stop lecture recording - {elapsed}")
-            self._lecture_btn.setStyleSheet(f"""
-                QPushButton {{ background:{C.PRI_GHO}; color:{C.MUTED_C_TEXT};
-                    border:1px solid {C.MUTED_C}; border-radius:9px;
-                    padding:0 7px; text-align:left; }}
-                QPushButton:hover {{ background:{C.PRI_GHO}; border-color:{C.MUTED_C}; }}
-            """)
+            self._lecture_time_lbl.setText(elapsed)
         else:
-            self._lecture_btn.setHint(self._tr("Lecture"))
-            self._lecture_btn.setIcon(
-                QIcon(str(BASE_DIR / "assets" / "icons" / "record.svg"))
+            self._lecture_btn.show_icon("waveform.svg")
+            self._lecture_btn.set_name(
+                self._tr("Lecture"), "Start an unlimited lecture recording"
             )
-            self._lecture_btn.setToolTip("Start an unlimited lecture recording")
-            self._lecture_btn.setStyleSheet(f"""
-                QPushButton {{ background:{C.PANEL2}; color:{C.TEXT_MED};
-                    border:1px solid {C.BORDER}; border-radius:9px;
-                    padding:0 7px; text-align:left; }}
-                QPushButton:hover {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO};
-                    border-color:{C.PRI_DIM}; }}
-            """)
+        self._lecture_time_lbl.setVisible(active)
 
     def _set_muted(self, muted: bool, note: str = ""):
         muted = bool(muted)
@@ -18707,6 +18431,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             return
         self._muted = muted
         self.hud.muted = muted
+        self._refresh_voice_activation()
         self._style_mute_btn()
         if muted:
             self._apply_state("MUTED")
@@ -18721,39 +18446,15 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
     def _style_mute_btn(self):
         if self._muted:
-            self._mute_btn.setHint(self._tr("Unmute"))
-            self._mute_btn.setIcon(
-                QIcon(str(BASE_DIR / "assets" / "icons" / "microphone-muted.svg"))
+            self._mute_btn.show_icon("microphone-muted.svg", "MUTED_C_TEXT")
+            self._mute_btn.set_name(
+                self._tr("Unmute"), "Microphone muted · click to unmute · F4"
             )
-            self._mute_btn.setText(
-                self._tr("Unmute") if self._mute_btn.underMouse() else ""
-            )
-            self._mute_btn.setToolTip("Microphone muted · click to unmute · F4")
-            self._mute_btn.setStyleSheet(f"""
-                QPushButton {{
-                    background: {C.PANEL2}; color: {C.MUTED_C_TEXT};
-                    border: 1px solid {C.MUTED_C}; border-radius: 9px;
-                    padding: 0 7px; text-align: left;
-                }}
-                QPushButton:hover {{ background:{C.PRI_GHO}; }}
-            """)
         else:
-            self._mute_btn.setHint(self._tr("Mute"))
-            self._mute_btn.setIcon(
-                QIcon(str(BASE_DIR / "assets" / "icons" / "microphone.svg"))
+            self._mute_btn.show_icon("microphone.svg")
+            self._mute_btn.set_name(
+                self._tr("Mute"), "Microphone active · click to mute · F4"
             )
-            self._mute_btn.setText(
-                self._tr("Mute") if self._mute_btn.underMouse() else ""
-            )
-            self._mute_btn.setToolTip("Microphone active · click to mute · F4")
-            self._mute_btn.setStyleSheet(f"""
-                QPushButton {{
-                    background: {C.PANEL2}; color: {C.GREEN_TEXT};
-                    border: 1px solid {C.GREEN}; border-radius: 9px;
-                    padding: 0 7px; text-align: left;
-                }}
-                QPushButton:hover {{ background: {C.PRI_GHO}; }}
-            """)
 
     def _send(self):
         if self._pending_chat_image is not None:
@@ -18801,12 +18502,6 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             check.blockSignals(True)
             check.setChecked(bool(self._development_mode))
             check.blockSignals(False)
-        debug_button = getattr(self, "_debug_toggle_btn", None)
-        if debug_button is not None:
-            debug_button.setVisible(bool(self._development_mode))
-        terminal_button = getattr(self, "_terminal_toggle_btn", None)
-        if terminal_button is not None:
-            terminal_button.setVisible(bool(self._development_mode))
         if (
             not self._development_mode
             and getattr(self, "_bottom_tabs", None) is not None
@@ -18965,8 +18660,8 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             if len(raw_request) > 320:
                 if raw_id in self._expanded_chat_turns:
                     request_more = (
-                        f'<div style="margin-top:4px;"><a href="collapse-turn:{turn_id}" '
-                        f'style="color:{C.TEXT_DIM};text-decoration:none;font-size:9pt;">Show less</a></div>'
+                        f'<p style="margin:3px 0 0 0;font-size:12px;"><a href="collapse-turn:{turn_id}" '
+                        f'style="color:{C.ACCENT_TEXT};text-decoration:none;">Show less</a></p>'
                     )
                 else:
                     short_request = raw_request[:320].rsplit(" ", 1)[0].rstrip()
@@ -18974,47 +18669,45 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                         _html.escape(short_request).replace("\n", "<br>") + "…"
                     )
                     request_more = (
-                        f'<div style="margin-top:4px;"><a href="expand-turn:{turn_id}" '
-                        f'style="color:{C.ACCENT_TEXT};text-decoration:none;font-size:9pt;">Show more</a></div>'
+                        f'<p style="margin:3px 0 0 0;font-size:12px;"><a href="expand-turn:{turn_id}" '
+                        f'style="color:{C.ACCENT_TEXT};text-decoration:none;">Show more</a></p>'
                     )
-            status = _html.escape(str(row.get("status", "pending")).upper())
-            status_label = (
-                "WAITING"
-                if status == "PENDING"
-                else "ERROR" if status == "ERROR" else ""
-            )
+            status = str(row.get("status", "pending")).upper()
             if result:
-                answer, answer_color = result, C.TEXT
+                answer = result
+                answer_color = C.MUTED_C_TEXT if status == "ERROR" else C.TEXT
             elif status == "PENDING":
                 answer, answer_color = "Waiting for JARVIS...", C.TEXT_DIM
             else:
-                answer, answer_color = "No response recorded.", C.MUTED_C
-            response_stamp = str(row.get("response_time") or row.get("time") or "")
-            stamp_title = _html.escape(response_stamp, quote=True)
+                answer, answer_color = "No response recorded.", C.MUTED_C_TEXT
+            failed = (
+                f'<p style="margin:0 0 4px 0;color:{C.MUTED_C_TEXT};font-size:12px;'
+                f'font-weight:600;">{self._tr("Error")}</p>'
+                if status == "ERROR"
+                else ""
+            )
+            asked = re.search(r"\b\d\d:\d\d", str(row.get("time") or ""))
+            copy_answer = (
+                f'<p style="margin:6px 0 0 0;">{_chat_mark("copy-answer", turn_id)}</p>'
+                if result
+                else ""
+            )
+            # What was asked stands on the right, the answer on the left. Empty
+            # cells keep both from running over the whole width.
             cards.append(
-                f'<table width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:4px;">'
-                f'<tr><td align="right"><table width="84%" cellspacing="0" cellpadding="0">'
-                f'<tr><td style="padding:7px 9px;background:{C.PANEL3};border:1px solid {C.BORDER};'
-                f'border-right:2px solid {C.ACC};border-radius:11px;">'
                 f'<table width="100%" cellspacing="0" cellpadding="0"><tr>'
-                f'<td style="color:{C.TEXT_MED};font-size:8pt;font-weight:600;padding-bottom:2px;">You</td>'
-                f'<td align="right"><a href="copy-user:{turn_id}" title="Copy message" '
-                f'style="color:{C.TEXT_DIM};text-decoration:none;font-size:10pt;">⧉</a>'
-                f'&nbsp;&nbsp;<a href="delete-turn:{turn_id}" title="Delete this turn" '
-                f'style="color:{C.TEXT_DIM};text-decoration:none;font-size:10pt;">×</a></td>'
-                f'</tr></table><div style="color:{C.TEXT};font-size:9pt;line-height:1.35;">{request_display}</div>{request_more}'
-                f'</td></tr></table></td></tr><tr><td height="5"></td></tr>'
-                f'<tr><td align="left"><table width="96%" cellspacing="0" cellpadding="0">'
-                f'<tr><td style="padding:3px 8px 1px 8px;background:transparent;">'
-                f'<div style="color:{C.ACCENT_TEXT};font-size:8pt;font-weight:bold;margin-bottom:3px;">JARVIS'
-                f'{(" · " + status_label) if status_label else ""}</div>'
-                f'<div style="color:{answer_color};font-size:10pt;line-height:1.4;">{answer}</div>'
-                f'<div style="margin-top:3px;"><a href="copy-answer:{turn_id}" title="Copy response · {stamp_title}" '
-                f'style="color:{C.TEXT_DIM};text-decoration:none;font-size:10pt;">⧉</a>'
-                f"</div>"
-                f"</td></tr></table></td></tr>"
-                f'<tr><td style="padding:7px 3% 3px 3%;"><div style="border-top:1px solid {C.BORDER};opacity:0.55;"></div></td></tr>'
-                f"</table>"
+                f'<td width="12%"></td><td align="right">'
+                f'<p style="margin:0;color:{C.TEXT_MED};line-height:120%;">{request_display}</p>'
+                f"{request_more}"
+                f'<p style="margin:3px 0 0 0;color:{C.TEXT_DIM};font-size:11px;">'
+                f'{_chat_mark("copy-user", turn_id)}&nbsp;&nbsp;'
+                f'{_chat_mark("delete-turn", turn_id)}'
+                f'{"&nbsp;&nbsp;" + asked.group(0) if asked else ""}</p></td></tr></table>'
+                f'<table width="100%" cellspacing="0" cellpadding="0" '
+                f'style="margin-top:20px;margin-bottom:30px;"><tr><td>'
+                f"{failed}"
+                f'<p style="margin:0;color:{answer_color};line-height:120%;">{answer}</p>'
+                f'{copy_answer}</td><td width="6%"></td></tr></table>'
             )
         if not cards:
             empty_title = _html.escape(self._tr("No messages yet"))
@@ -19025,17 +18718,17 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 self._tr("Previous conversations and saved memories are unchanged.")
             )
             cards.append(
-                f'<div style="padding:30px 12px 20px;text-align:center;">'
-                f'<div style="color:{C.TEXT};font-size:12pt;font-weight:600;'
-                f'margin-bottom:7px;">{empty_title}</div>'
-                f'<div style="color:{C.TEXT_MED};font-size:10pt;line-height:1.45;'
-                f'margin-bottom:7px;">{empty_hint}</div>'
-                f'<div style="color:{C.TEXT_DIM};font-size:9pt;line-height:1.4;">'
-                f"{empty_note}</div></div>"
+                f'<div style="text-align:center;">'
+                f'<p style="margin:44px 12px 10px 12px;color:{C.WHITE};font-size:20px;'
+                f'font-weight:600;">{empty_title}</p>'
+                f'<p style="margin:0 12px 10px 12px;color:{C.TEXT_MED};font-size:14px;'
+                f'line-height:120%;">{empty_hint}</p>'
+                f'<p style="margin:0 12px;color:{C.TEXT_DIM};font-size:12px;'
+                f'line-height:120%;">{empty_note}</p></div>'
             )
         self._chat_view.setHtml(
-            f'<html><body style="font-family:Inter,Segoe UI,sans-serif;font-size:10pt;color:{C.TEXT};'
-            f'background-color:{C.PANEL2};margin:0;">'
+            f'<html><body style="font-family:Inter,Segoe UI,sans-serif;font-size:'
+            f'{TypeScale.ANSWER}px;color:{C.TEXT};margin:0;">'
             + "".join(cards)
             + "</body></html>"
         )
@@ -19255,8 +18948,8 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                     preview = preview[:69].rstrip() + "…"
                 updated = str(chat.get("updated_at") or chat.get("created_at") or "")
                 label = (
-                    f"{title}\n{preview or 'No messages yet'}"
-                    f" · {len(turns)} messages · {updated}"
+                    f"{title}\n{len(turns)} messages · {updated}"
+                    f" · {preview or 'No messages yet'}"
                 )
                 item = QListWidgetItem(label)
                 item.setData(Qt.ItemDataRole.UserRole, chat_id)
@@ -19436,6 +19129,8 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
     def _apply_state(self, state: str):
         self.hud.set_activity_state(state)
+        busy = str(state).upper() in {"THINKING", "PROCESSING", "SPEAKING"}
+        self._interrupt_btn.show_icon("stop.svg", "RED_TEXT" if busy else "")
 
     def _check_config(self) -> bool:
         from memory.config_manager import ready_to_start

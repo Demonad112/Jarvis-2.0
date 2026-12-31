@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -18,9 +19,9 @@ from PyQt6.QtCore import QCoreApplication, QPoint, QRectF, Qt
 
 QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
 
-from PyQt6.QtGui import QImage, QPalette
+from PyQt6.QtGui import QFont, QImage, QPalette
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QLabel, QToolTip, QWidget
+from PyQt6.QtWidgets import QApplication, QScrollArea, QToolTip, QWidget
 
 import ui
 from gui.app import main_window as implementation
@@ -103,23 +104,260 @@ def test_the_message_box_shares_its_row_with_nothing_wide(window):
     assert window._access_status_button.parent() is not window._chat_composer
 
 
-def test_connection_label_follows_the_core():
-    label = QLabel()
-    window = SimpleNamespace(
-        is_connected=None,
-        _connection_shown=None,
-        _connection_lbl=label,
-        _tr=lambda text: text,
+def test_connection_label_follows_the_core(window):
+    label = window._connection_lbl
+    window._provider = "Gemini Live"
+    window.resize(1200, 800)
+    for connected, words, colour, token in (
+        (None, "OFFLINE", C.ACC2, "ACC2_TEXT"),
+        (True, "CONNECTED", C.GREEN, "GREEN_TEXT"),
+        (False, "OFFLINE", C.ACC2, "ACC2_TEXT"),
+    ):
+        window.is_connected = None if connected is None else lambda: connected
+        window._refresh_connection()
+        assert label.text() == f"{words} · GEMINI LIVE"
+        assert label._token == token and colour in _colours(label)
+    window.resize(900, 700)
+    window._refresh_connection()
+    assert label.text() == "OFFLINE"
+
+
+def test_the_header_names_the_chosen_provider_as_settings_does():
+    from memory import config_manager
+
+    label = implementation._provider_label
+    with patch.object(config_manager, "get_provider_mode", return_value="gemini"):
+        assert label() == "Gemini Live"
+    with (
+        patch.object(config_manager, "get_provider_mode", return_value="pipeline"),
+        patch.object(config_manager, "get_pipeline") as pipeline,
+        patch.object(config_manager, "get_provider_config") as config,
+    ):
+        pipeline.return_value, config.return_value = {}, {}
+        assert label() == ""
+        pipeline.return_value = {"llm": "openai_compat"}
+        assert label() == "OpenAI-compatible"
+        config.return_value = {"catalog": "ollama"}
+        assert label() == "Ollama"
+        pipeline.return_value = {"llm": "gone"}
+        assert label() == "gone"
+
+
+def test_every_switch_of_the_view_menu_reaches_its_panel(window, app):
+    window.show()
+    app.processEvents()
+    pressed = []
+    actions = {
+        "Left panel": window._left_panel.isVisible,
+        "Right panel": window._right_panel.isVisible,
+        "Bottom panel": window._content_panel.isVisible,
+        "Console": lambda: window._bottom_tabs.isVisible()
+        and window._bottom_tabs.currentWidget() is window._debug_panel,
+        "Fullscreen": window.isFullScreen,
+    }
+    for name, shown in actions.items():
+        before = shown()
+        window._rebuild_view_menu()
+        action = next(
+            a for a in window._view_menu.actions() if a.text().split("\t")[0] == name
+        )
+        assert action.isChecked() == before, name
+        action.trigger()
+        QTest.qWait(300 if name == "Console" else 0)
+        assert shown() != before, name
+        pressed.append(name)
+        window._rebuild_view_menu()
+        action = next(
+            a for a in window._view_menu.actions() if a.text().split("\t")[0] == name
+        )
+        assert action.isChecked() != before, name
+        action.trigger()
+    assert len(pressed) == 5
+    window._reading_mode = True  # its own button leads out of it
+    window._left_toggle_btn.setEnabled(False)
+    window._rebuild_view_menu()
+    assert not window._view_menu.actions()[0].isEnabled()
+    window._reading_mode = False
+
+
+def test_the_footer_says_whether_voice_activation_is_on(window):
+    label = window._voice_lbl
+    window._voice_activation = False
+    window._refresh_voice_activation()
+    assert label.text() == "VOICE ACTIVATION OFF" and C.GREEN not in _colours(label)
+    window._voice_activation = True
+    window._refresh_voice_activation()
+    assert label.text() == "VOICE ACTIVATION ON" and C.GREEN in _colours(label)
+    window._set_muted(True)
+    assert label.text() == "VOICE ACTIVATION PAUSED"
+    assert C.GREEN not in _colours(label)
+    window._set_muted(False)
+    assert label.text() == "VOICE ACTIVATION ON"
+
+
+def test_the_goal_stands_in_the_header_and_leaves_with_the_chat_goal(window):
+    window.resize(1440, 860)
+    assert window._header_goal.isHidden()
+    window._active_chat_goal = "Finish\nthe look"
+    window._refresh_composer_context()
+    assert window._header_goal.text() == "Finish the look"
+    assert not window._header_goal.isHidden()
+    window._clear_chat_goal()
+    assert window._header_goal.isHidden()
+
+
+def test_tags_in_a_shortened_goal_are_read_as_text(app):
+    from gui.components.panel import ShortLabel
+
+    label = ShortLabel("Make the <h1>heading</h1> bigger", QFont(), "TEXT")
+    label.set_note("Goal of this chat")
+    label.resize(40, 20)
+    label.grab()
+    assert "&lt;h1&gt;heading" in label.toolTip()
+
+
+def test_the_tabs_fill_their_tray_and_drop_the_icons_first(app):
+    from gui.components.panel import PanelTabs
+
+    tabs = PanelTabs(("chat.svg", "clock.svg", "list.svg"))
+    for name in ("CHAT", "CONTEXT", "TASKS"):
+        tabs.addTab(QWidget(), name)
+    tabs.setStyleSheet(tabs.qss())
+    bar = tabs.tabBar()
+    icons = {}
+    for width in (296, 268, 210):
+        tabs.resize(width, 300)
+        tabs.show()
+        app.processEvents()
+        assert bar.width() == width
+        assert bar.tabRect(2).right() == width - 1
+        icons[width] = bar.shows_icons()
+    assert icons == {296: True, 268: True, 210: False}
+    tabs.close()
+
+
+@pytest.mark.parametrize("size", ((820, 580), (1000, 700), (1440, 860)))
+def test_header_panels_and_sphere_stand_side_by_side(window, app, size):
+    window.resize(*size)
+    window.show()
+    QTest.qWait(50)
+
+    def place(widget):
+        corner = widget.mapTo(window, QPoint(0, 0))
+        return corner.x(), corner.y(), widget.width(), widget.height()
+
+    pad, gap = (28, 20) if size[0] >= 1200 else (12, 12)
+    header, left, hud, right = map(
+        place,
+        (window._header_bar, window._left_panel, window.hud, window._right_panel),
     )
-    refresh = implementation.MainWindow._refresh_connection
-    refresh(window)
-    assert "Offline" in label.text() and C.ACC2_TEXT in label.styleSheet()
-    window.is_connected = lambda: True
-    refresh(window)
-    assert "Online" in label.text() and C.GREEN_TEXT in label.styleSheet()
-    window.is_connected = lambda: False
-    refresh(window)
-    assert "Offline" in label.text()
+    assert header == (pad, pad, size[0] - 2 * pad, 54)
+    assert left[:2] == (pad, pad + 54 + gap)
+    assert hud[0] == left[0] + left[2] + gap
+    assert right[0] == hud[0] + hud[2] + gap
+    assert right[0] + right[2] == size[0] - pad
+    assert left[1] + left[3] == right[1] + right[3] == size[1] - 34 - gap
+    assert left[2] >= 260 and right[2] >= 300
+
+
+def test_both_ways_to_stop_are_in_view_on_every_tab(window, app):
+    window.resize(820, 580)
+    window.show()
+    whole = window._right_panel.rect()
+    for state in ("LISTENING", "THINKING"):
+        window._apply_state(state)
+        for tab in range(window._work_tabs.count()):
+            window._work_tabs.setCurrentIndex(tab)
+            app.processEvents()
+            for button in (window._interrupt_btn, window._stop_all_btn):
+                assert button.isVisible() and button.isEnabled()
+                corner = button.mapTo(window._right_panel, QPoint(0, 0))
+                assert whole.contains(button.rect().translated(corner))
+        red = "RED_TEXT" if state == "THINKING" else ""
+        assert window._interrupt_btn.tone == red
+        assert C.RED_TEXT in _colours(window._stop_all_btn)
+
+
+def test_the_computer_control_pill_holds_the_choices_and_their_settings(window):
+    pill = window._access_status_button
+    menu = pill.menu()
+    menu.aboutToShow.emit()
+    words = [action.text() for action in menu.actions() if not action.isSeparator()]
+    assert words[:4] == ["Off", "Ask first", "On", "Plan only"]
+    assert words[-1] == "Computer control settings…"
+    window._refresh_access_status()
+    assert pill.menu() is menu, "it may still be open"
+
+    pill.setText("Computer control: Ask first")
+    pill.resize(pill.sizeHint())
+    assert pill.shown_text() == "Computer control: Ask first"
+    pill.resize(pill.minimumSizeHint())
+    assert pill.shown_text() == "Ask first"
+
+
+def test_the_plus_of_the_message_field_holds_file_goal_and_recordings(window):
+    menu = window._chat_add_button.menu()
+    names = [action.text() for action in menu.actions()]
+    assert names == ["File", "Set a goal...", "Lecture recordings"]
+    assert "screenshot" in window._chat_add_button.toolTip()
+
+
+def test_a_lecture_recording_shows_its_time_in_red(window, app):
+    window.show()
+    assert not window._lecture_time_lbl.isVisible()
+    window._lecture_recorder = SimpleNamespace(recording=True)
+    window._lecture_started_monotonic = time.monotonic() - 754
+    try:
+        window._update_lecture_button()
+        app.processEvents()
+        assert window._lecture_time_lbl.text() == "00:12:34"
+        assert window._lecture_time_lbl.isVisible()
+        assert C.RED_TEXT in _colours(window._lecture_btn)
+    finally:
+        window._lecture_recorder = None
+    window._update_lecture_button()
+    assert not window._lecture_time_lbl.isVisible()
+
+
+def test_an_attached_file_is_named_above_the_message_field(window, tmp_path):
+    assert window._file_hint.isHidden()
+    report = tmp_path / "report.pdf"
+    report.write_bytes(b"0" * 2048)
+    window._on_file_selected(str(report))
+    assert not window._file_hint.isHidden()
+    assert "report.pdf" in window._file_hint.text()
+
+
+def test_failed_and_waiting_answers_have_a_colour_of_their_own(window):
+    turns = [
+        {"id": "a", "request": "One", "result": "It broke", "status": "error"},
+        {"id": "b", "request": "Two", "result": "", "status": "pending"},
+    ]
+    with patch.object(window, "_active_chat_turns", return_value=turns):
+        window._refresh_chat()
+    document = window._chat_view.document()
+
+    def colour(words):
+        return document.find(words).charFormat().foreground().color().name()
+
+    assert colour("It broke") == C.MUTED_C_TEXT.lower()
+    assert "Error" in document.toPlainText(), "not by colour alone"
+    assert colour("Waiting") == C.TEXT_DIM.lower()
+    assert colour("One") == C.TEXT_MED.lower()
+
+
+def test_every_system_detail_is_in_view_on_a_laptop(window, app):
+    window.resize(1440, 810)
+    window.show()
+    QTest.qWait(50)
+    rows = window._left_panel.findChild(DetailRows)
+    area = rows.parentWidget()
+    while not isinstance(area, QScrollArea):
+        area = area.parentWidget()
+    assert area.verticalScrollBar().maximum() == 0
+    window.resize(1440, 1000)
+    QTest.qWait(50)
+    assert {label.height() for label in rows.findChildren(QWidget)} == {21}
 
 
 def _colours(widget) -> set[str]:

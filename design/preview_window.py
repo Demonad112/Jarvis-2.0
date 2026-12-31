@@ -119,10 +119,22 @@ def main() -> int:
     readings = {**implementation._metrics.snapshot(), **READINGS}
     random.seed(7)  # the same picture every time
     window_type = implementation.MainWindow
+    build_header = window_type._build_header
+
+    def windows_header(window):
+        """The header as on Windows, where it holds the window's buttons."""
+        real = window._custom_chrome_enabled
+        window._custom_chrome_enabled = True
+        try:
+            return build_header(window)
+        finally:
+            window._custom_chrome_enabled = real
+
     with (
         patch.object(implementation._metrics, "snapshot", return_value=readings),
         patch.object(implementation, "_apply_windows_system_cursor"),
         patch.object(implementation, "_restore_windows_system_cursors"),
+        patch.object(window_type, "_build_header", windows_header),
         patch.object(window_type, "_check_config", return_value=True),
         patch.object(window_type, "_show_setup"),
         patch.object(window_type, "_show_country_picker"),
