@@ -101,6 +101,13 @@ def retranslate_widget_tree(
                     translate_from(item.toolTip(), source_language, target_language)
                 )
 
+        # Gauges and charts paint their words, so no Qt property holds them.
+        repaint_words = getattr(widget, "retranslate_painted", None)
+        if callable(repaint_words):
+            repaint_words(
+                lambda text: translate_from(text, source_language, target_language)
+            )
+
         if widget.__class__.__name__ == "ProvidersOverlay":
             widget._ui_language = target_language
 

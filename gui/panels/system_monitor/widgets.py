@@ -5,6 +5,7 @@ design/graphite/components/bundle.js and bundle.css.
 """
 
 import math
+from collections.abc import Callable
 
 from PyQt6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QVariantAnimation
 from PyQt6.QtGui import (
@@ -114,6 +115,14 @@ class MetricGauge(QWidget):
         """Refresh cached semantic colour after a global theme transition."""
         if self._theme_color_key:
             self._color = getattr(C, self._theme_color_key)
+        self.update()
+
+    def retranslate_painted(self, translate: Callable[[str], str]) -> None:
+        """Change the painted words after a live switch of the language."""
+        self._label = translate(self._label)
+        self._missing = translate(self._missing)
+        self._detail = translate(self._detail)
+        self._describe()
         self.update()
 
     def set_value(self, pct: float, text: str, detail: str | None = None):
@@ -287,6 +296,16 @@ class MetricTrendChart(QWidget):
         self.setAccessibleName(title)
         self.setMinimumHeight(128)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+
+    def retranslate_painted(self, translate: Callable[[str], str]) -> None:
+        """Change the painted words after a live switch of the language."""
+        self._title = translate(self._title)
+        self._empty_text = translate(self._empty_text)
+        self._primary_label = translate(self._primary_label)
+        self._memory_label = translate(self._memory_label)
+        self._times = tuple(translate(text) for text in self._times)
+        self.setAccessibleName(self._title)
+        self.update()
 
     def set_values(self, cpu: float, memory: float):
         sample = (
@@ -476,11 +495,13 @@ class _Value(QLabel):
 
 
 class DetailRows(QWidget):
-    """Facts to read off: the name on the left, the value on the right."""
+    """Facts to read off: the name on the left, the value on the right.
+
+    No style here sets a background: a tooltip would inherit it and have none.
+    """
 
     def __init__(self, rows: list[tuple[str, str]], parent=None):
         super().__init__(parent)
-        self.setStyleSheet("background:transparent;")
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
@@ -489,7 +510,7 @@ class DetailRows(QWidget):
         for key, name in rows:
             label = QLabel(name)
             label.setFont(ui_font(TypeScale.SECONDARY))
-            label.setStyleSheet(f"color:{C.TEXT_DIM}; background:transparent;")
+            label.setStyleSheet(f"color:{C.TEXT_DIM};")
             value = _Value()
             for widget in (label, value):
                 widget.setFixedHeight(21)
@@ -509,6 +530,6 @@ class DetailRows(QWidget):
     def set_value(self, key: str, text: str, colour: str | None = None) -> None:
         value = self._values[key]
         value.setText(text)
-        style = f"color:{colour or C.TEXT}; background:transparent;"
+        style = f"color:{colour or C.TEXT};"
         if value.styleSheet() != style:
             value.setStyleSheet(style)

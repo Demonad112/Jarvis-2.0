@@ -25,6 +25,7 @@ from PyQt6.QtWidgets import QApplication, QLabel, QToolTip, QWidget
 import ui
 from gui.app import main_window as implementation
 from gui.components.sphere import Centrepiece
+from gui.i18n import retranslate_widget_tree
 from gui.panels.system_monitor.widgets import (
     DetailRows,
     MetricGauge,
@@ -206,6 +207,41 @@ def test_a_ring_says_what_is_missing_and_reads_out_what_is_there(app):
     gauge.set_value(12, "12%", "3.1 / 8 GB")
     assert gauge.accessibleName() == "GPU"
     assert gauge.accessibleDescription() == "12% 3.1 / 8 GB"
+
+
+def test_painted_words_follow_a_live_switch_of_the_language(window):
+    gauge, chart = window._gauge_gpu, window._trend_chart
+    gauge.set_unavailable()
+    retranslate_widget_tree(window._left_panel, "en", "ru")
+    assert gauge._line_below() == "НЕТ ДАННЫХ"
+    assert gauge.accessibleDescription() == "N/A НЕТ ДАННЫХ"
+    assert window._gauge_mem._label == window._gauge_mem.accessibleName() == "ПАМ"
+    assert (chart._title, chart._memory_label) == ("ИСТОРИЯ ЗАГРУЗКИ", "ПАМ")
+    assert chart._times == ("60 с", "30 с", "Сейчас")
+    retranslate_widget_tree(window._left_panel, "ru", "en")
+    assert gauge._line_below() == "NO READING" and chart._times[2] == "Now"
+
+
+def test_tooltips_in_the_system_page_have_a_background(window):
+    window.show()
+    details = window._detail_rows
+    value = details._values["user"]
+    for widget in (
+        window._gauge_cpu,
+        window._trend_chart,
+        details.names["temperature"],
+        value,
+    ):
+        QToolTip.showText(QPoint(5, 5), "words", widget)
+        tips = [
+            shown
+            for shown in QApplication.topLevelWidgets()
+            if shown.inherits("QTipLabel") and shown.isVisible()
+        ]
+        assert tips
+        image = tips[0].grab().toImage()
+        assert image.pixelColor(image.width() // 2, 2).alpha() == 255
+        QToolTip.hideText()
 
 
 def test_a_long_fact_is_shortened_and_kept_whole_in_its_tooltip(app):

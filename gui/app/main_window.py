@@ -10958,6 +10958,7 @@ class MainWindow(QMainWindow):
         details.set_value(
             "memory", *((f"{used:.1f} / {total:.1f} GB",) if total else missing)
         )
+        details.set_value("user", f"{self._user_name} / {self._tr('Active')}")
         details.set_value("processes", *((str(processes),) if processes else missing))
         try:
             uptime = int(time.time() - psutil.boot_time())
@@ -10981,10 +10982,8 @@ class MainWindow(QMainWindow):
                 frequency_text = f"{cpu_frequency:.0f} MHz"
             else:
                 frequency_text = "N/A"
-            physical = int(snap.get("cpu_cores_physical", 0) or 0)
-            logical = int(snap.get("cpu_cores_logical", 0) or 0)
             self._advanced_labels["cpu"].setText(
-                f"{frequency_text} · {physical} cores / {logical} threads"
+                f"{frequency_text} · {cores} cores / {logical} threads"
             )
 
             def _format_size(value):
@@ -11085,7 +11084,7 @@ class MainWindow(QMainWindow):
 
             self._advanced_labels["system"].setText(
                 f"{platform.platform()}   ·   {processes} processes   ·   "
-                f"{physical} physical / {logical} logical cores"
+                f"{cores} physical / {logical} logical cores"
             )
 
     def _build_header(self) -> QWidget:
@@ -11742,7 +11741,7 @@ class MainWindow(QMainWindow):
         label.setFont(
             ui_font(TypeScale.PANEL_TITLE, Weights.MEDIUM, Tracking.PANEL_TITLE)
         )
-        label.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
+        label.setStyleSheet(f"color:{C.TEXT_MED};")
 
     def _build_left_panel(self) -> QWidget:
         w = QWidget()
@@ -11796,10 +11795,16 @@ class MainWindow(QMainWindow):
             f"QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background:transparent; }}"
         )
         scroll.viewport().setAutoFillBackground(False)
-        scroll.viewport().setStyleSheet("background: transparent; border: none;")
+        # Named, because a tooltip would inherit a rule for every widget and
+        # then have no background of its own.
+        scroll.viewport().setObjectName("SystemViewport")
+        scroll.viewport().setStyleSheet(
+            "QWidget#SystemViewport { background: transparent; border: none; }"
+        )
         body = QWidget()
+        body.setObjectName("SystemBody")
         body.setAutoFillBackground(False)
-        body.setStyleSheet("background: transparent;")
+        body.setStyleSheet("QWidget#SystemBody { background: transparent; }")
         lay = QVBoxLayout(body)
         lay.setContentsMargins(9, 10, 9, 10)
         lay.setSpacing(8)
@@ -11913,9 +11918,7 @@ class MainWindow(QMainWindow):
         import getpass
 
         self._detail_rows.set_value("os", os_name)
-        self._detail_rows.set_value(
-            "user", f"{getpass.getuser()} / {self._tr('Active')}"
-        )
+        self._user_name = getpass.getuser()
         lay.addWidget(self._detail_rows)
         lay.addStretch(1)
 
