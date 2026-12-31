@@ -58,9 +58,13 @@ py -3.14 -m venv .venv
 
 I test on Windows only. The macOS and Linux code is still here, but untested.
 
+## Android
+
+A standalone phone assistant with its own Gemini key; it works with the PC off. It is not in the releases: the APK comes from the [Android APK workflow](https://github.com/Demonad112/Jarvis-2.0/actions/workflows/android.yml), or build it yourself. See [its page](android/README.md).
+
 ## Docs
 
-[User guide](docs/user-guide.md) · [Gemini](docs/gemini.md) · [Local models](docs/local-llm.md) · [Plugins](docs/plugins.md) · [Connected apps](docs/connected_apps.md) · [CLI](docs/CLI.md) · [Architecture](docs/ARCHITECTURE.md) · [Development](docs/development.md)
+[User guide](docs/user-guide.md) · [Gemini](docs/gemini.md) · [Local models](docs/local-llm.md) · [Plugins](docs/plugins.md) · [Connected apps](docs/connected_apps.md) · [CLI](docs/CLI.md) · [Architecture](docs/ARCHITECTURE.md) · [Development](docs/development.md) · [Android](android/README.md) · [Claude Code plugin](docs/claude-plugin/jarvis-expert/README.md)
 
 ## Licence
 

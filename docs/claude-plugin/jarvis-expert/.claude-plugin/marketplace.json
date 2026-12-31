@@ -1,0 +1,12 @@
+{
+  "name": "jarvis-local",
+  "description": "Local plugins for working on JARVIS",
+  "owner": { "name": "Demonad112" },
+  "plugins": [
+    {
+      "name": "jarvis-expert",
+      "source": "./",
+      "description": "Maintainer-level knowledge of the JARVIS desktop assistant"
+    }
+  ]
+}

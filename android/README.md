@@ -13,7 +13,16 @@ The app stores the key using Android Keystore and sends it to Google only in the
 
 ## Phone actions
 
-- Ask for battery status, open Maps or Settings, or prepare text for Android's share sheet. Review the confirmation before JARVIS opens another app or schedules a reminder.
+| Runs at once | Asks first |
+|---|---|
+| Battery and device status, web search, weather | Reminders, alarms and timers |
+| Reading lists and countdowns | Changing lists and countdowns |
+| | Flashlight, volume, do not disturb, brightness |
+| | Opening apps, Maps and Settings; media search and keys |
+| | Drafts for SMS, WhatsApp, email, a call or the share sheet |
+
+- A question expires after 90 seconds. Drafts open in the other app and you send them yourself.
+- Weather comes from Open-Meteo, which receives the place you name. Web search uses Google Search through your Gemini key.
 - Open **System → Reminders → Notification access** before testing delivery. Exact timing is optional and uses Android's special **Alarms & reminders** access. Approximate delivery can be delayed by the OS.
 - On-device speech recognition and offline playback depend on the device's language packs and installed services. System speech recognition is opt-in and may use the installed provider's network service. The mic is used in the foreground. The HUD waveform uses microphone levels when the recognition service supplies them. The orb follows Android’s animation setting.
 - **Stop** cancels capture, the current model request or pending approval, and playback. A reminder already scheduled can be cancelled on the Reminders screen.

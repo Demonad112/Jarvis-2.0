@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-JARVIS is two programs: a window that draws, and a Python core that listens, talks to the model and runs tools.
+JARVIS is two programs: a window that draws, and a Python core that listens, talks to the model and runs tools. `android/` is a separate, standalone phone app (Kotlin, Compose) that shares no code with them.
 
 ## Commands
 
@@ -25,6 +25,7 @@ $env:QT_QPA_PLATFORM = "offscreen"
 cd desktop; cargo fmt --check; cargo clippy --locked --all-targets -- -D warnings; cargo test --locked
 ```
 
+- Android app, from `android/` (JDK 17, SDK 36): `./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug`. See `android/README.md`.
 - Full suite: `python -m pytest -q tests`. Run targeted files locally and leave the full suite to GitHub Actions. One test: `tests/test_x.py::test_name`.
 - Qt window to PNG: `design\preview_window.py` (main window), `design\preview_screens.py <name>` (dialogs and panels).
 - Tests are meant for Windows; a result from a Linux container does not verify a change.
@@ -69,11 +70,14 @@ cd desktop; cargo fmt --check; cargo clippy --locked --all-targets -- -D warning
 ## CI and releases
 
 - `tests.yml` runs on pull requests, not on branch pushes; a job runs only when its code changed, and a release runs all of them.
-- Tests are Windows only: add no macOS or Linux test jobs, and a failure that only happens there needs no work.
+- Tests of the desktop program are Windows only: add no macOS or Linux test jobs, and a failure that only happens there needs no work.
+- `android.yml` builds the APK on Ubuntu and starts it in an emulator, only for pull requests that touch `android/`. The APK is an artifact of that run, not part of a release.
 - `origin` is `Demonad112/Jarvis-2.0`; `upstream` is read-only. Pass `--repo Demonad112/Jarvis-2.0` to `gh`.
-- **Every change merged to `main` publishes a release**, except `*.md`, `docs/` and `LICENSE`. The version comes from `pyproject.toml` if it was raised, otherwise the patch number goes up. Publishing needs the `RELEASE_TOKEN` repository secret.
+- **Every change merged to `main` publishes a release**, except `*.md`, `docs/` and `LICENSE`. That includes a change to `android/` alone. The version comes from `pyproject.toml` if it was raised, otherwise the patch number goes up. Publishing needs the `RELEASE_TOKEN` repository secret.
 - `requirements.txt` (used by `setup.py` and CI) and `pyproject.toml` must name the same packages for the same systems; only version limits may differ.
 
 ## Further reading
 
 `docs/ARCHITECTURE.md`, `docs/development.md`, `docs/modernization/DECISIONS.md` (why the design is as it is). Handoff notes go at the top of `HANDOFF.md`.
+
+`docs/claude-plugin/jarvis-expert/` is the source of the `jarvis-expert` Claude Code plugin: notes on this repository and `scripts/scan.py` (`impact` tells whether a branch publishes a release, `drift` what the notes miss). It is not a JARVIS plugin.

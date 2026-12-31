@@ -1,3 +1,12 @@
+# Handoff: jarvis-expert plugin in the repository (2026-12-31)
+
+- `docs/claude-plugin/jarvis-expert/` (0.3.0) is now the source of the Claude Code plugin; under `docs/` so that a merge of it publishes no release. The copy on claude.ai is separate and must be uploaded again after a change.
+- Notes compared with 730cf35: new `android.md`, Graphite marked finished, new hearing filters, instant commands, Voice ID, usage log, 30 voices.
+- New in it: `scan.py android`, `scan.py impact`, optional defaults in `.claude/jarvis-expert.local.md`, and one note at a time by default.
+- Found, not changed: a merge of `android/` alone publishes a Windows release (`release.yml` ignores only documents); `core/barge_in.py` is used by nothing; semantic memory is on but has no model files, so it does nothing.
+
+---
+
 # Handoff: untrusted markers, test and CI review (2026-12-31)
 
 - PR 40 also fixes outside tool results that could pass as already marked (`core/tool_gateway.py`, tests in `tests/test_tool_gateway.py`).
