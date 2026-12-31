@@ -10,6 +10,8 @@ import okio.Buffer
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.Base64
 
 class GeminiTest {
     @Test fun firstTurnSendsKeyOnlyInHeaderAndRetainsToolMetadata() = runBlocking {
@@ -33,5 +35,59 @@ class GeminiTest {
         val part = parts(reply).single()
         assertEquals("fixture-signature", part.getString("thoughtSignature"))
         assertEquals(Action.Battery, PhoneTools.parse(part.getJSONObject("functionCall")))
+    }
+
+    @Test fun synthesizeSpeechSendsPrebuiltVoiceAndStripsWavHeaderAndTrailingMetadata() = runBlocking {
+        val expectedPcm = byteArrayOf(0x00, 0x10, 0x00, 0x20, 0x00, 0x30, 0x00, 0x40)
+        val wavWithTrailingJunk = ByteArrayOutputStream().apply {
+            write("RIFF".toByteArray())
+            write(byteArrayOf(40, 0, 0, 0))
+            write("WAVE".toByteArray())
+            write("fmt ".toByteArray())
+            write(byteArrayOf(16, 0, 0, 0))
+            write(ByteArray(16))
+            write("data".toByteArray())
+            write(byteArrayOf(expectedPcm.size.toByte(), 0, 0, 0))
+            write(expectedPcm)
+            // Trailing metadata chunk that can cause a static burst if played raw
+            write("LIST".toByteArray())
+            write(byteArrayOf(4, 0, 0, 0))
+            write(byteArrayOf(0x7F, 0x7F, 0x7F, 0x7F))
+        }.toByteArray()
+        val encoded = Base64.getEncoder().encodeToString(wavWithTrailingJunk)
+
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("generativelanguage.googleapis.com", request.url.host)
+            assertTrue(request.url.encodedPath.contains(DEFAULT_TTS_MODEL))
+            assertEquals("test-key-for-fixture", request.header("x-goog-api-key"))
+            val buffer = Buffer()
+            requireNotNull(request.body).writeTo(buffer)
+            val body = JSONObject(buffer.readUtf8())
+            val voiceName = body.getJSONObject("generationConfig")
+                .getJSONObject("speechConfig")
+                .getJSONObject("voiceConfig")
+                .getJSONObject("prebuiltVoiceConfig")
+                .getString("voiceName")
+            assertEquals("Charon", voiceName)
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"candidates":[{"content":{"role":"model","parts":[{"inlineData":{"mimeType":"audio/wav","data":"$encoded"}}]}}]}"""
+                    .toResponseBody("application/json".toMediaType())).build()
+        }.build()
+
+        val pcm = Gemini(client).synthesizeSpeech("test-key-for-fixture", "All systems online.", "Charon")
+        assertArrayEquals(expectedPcm, pcm)
+    }
+
+    @Test fun voiceCatalogAndRmsHelpersMatchContract() {
+        assertEquals(30, GEMINI_VOICES.size)
+        assertEquals(30, GEMINI_VOICES.toSet().size)
+        assertEquals("Charon", DEFAULT_GEMINI_VOICE)
+        assertTrue(VoicePreset.entries.all { it.geminiVoice in GEMINI_VOICES })
+        assertEquals(0f, computePcm16Rms(ByteArray(16)), 0.0001f)
+        val loud = byteArrayOf(0x00, 0x40, 0x00, 0x40, 0x00, 0x40, 0x00, 0x40)
+        assertTrue(computePcm16Rms(loud) > 0.5f)
+        val raw = byteArrayOf(1, 2, 3, 4)
+        assertArrayEquals(raw, extractPcm16FromAudio(raw))
     }
 }
