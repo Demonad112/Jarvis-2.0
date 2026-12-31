@@ -10,26 +10,13 @@ on:
     branches: [main]
     # Words alone are no reason to update anybody.
     paths-ignore: ["**.md", "docs/**", "LICENSE"]
-  # A pull request tries the installer only when it changes how that is made.
-  pull_request:
-    branches: [main]
-    paths:
-      - .github/workflows/release.yml
-      - JARVIS.spec
-      - pyproject.toml
-      - requirements.txt
-      - tools/build_release.py
-      - tools/release_version.py
-      - desktop/Cargo.lock
-      - "desktop/**/Cargo.toml"
-      - "desktop/**/build.rs"
   workflow_dispatch:
 
 # One release after another, so that two never take the same number. A build that
 # is running is finished; of those that wait only the newest is made.
 concurrency:
-  group: release-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -37,7 +24,6 @@ permissions:
 jobs:
   tests:
     name: Test suite
-    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/tests.yml
 
   package:
