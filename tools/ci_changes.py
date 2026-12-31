@@ -15,8 +15,9 @@ import sys
 _THIS = r"^\.github/workflows/tests\.yml$|^tools/ci_changes\.py$"
 
 RULES = {
-    "python": r"\.(py|pyw|json|txt|toml|spec|yml|svg)$"
-    r"|^(locales|assets|skills|config)/|^docs/plugins\.md$",
+    "python": r"^(?!android/)(?!\.github/workflows/android\.yml$)"
+    r".*\.(py|pyw|json|txt|toml|spec|yml|svg)$"
+    r"|^(?!android/)(locales|assets|skills|config)/|^docs/plugins\.md$",
     "qt": r"^(gui|core/qt)/|^ui\.py$|^tests/test_qt|^requirements\.txt$|" + _THIS,
     # The window's program carries the icon.
     "rust": r"^(desktop|core/ipc)/|^config/jarvis\.ico$|" + _THIS,
