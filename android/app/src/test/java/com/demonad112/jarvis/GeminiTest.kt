@@ -37,6 +37,29 @@ class GeminiTest {
         assertEquals(Action.Battery, PhoneTools.parse(part.getJSONObject("functionCall")))
     }
 
+    @Test fun webSearchUsesGoogleSearchGroundingAndExtractsSources() = runBlocking {
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("generativelanguage.googleapis.com", request.url.host)
+            assertEquals("test-key-for-fixture", request.header("x-goog-api-key"))
+            val buffer = Buffer()
+            requireNotNull(request.body).writeTo(buffer)
+            val body = JSONObject(buffer.readUtf8())
+            val tools = body.getJSONArray("tools")
+            assertEquals(1, tools.length())
+            assertTrue(tools.getJSONObject(0).has("google_search"))
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(
+                    """{"candidates":[{"content":{"role":"model","parts":[{"text":"Calgary Stampede starts July 3."}]},"groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://example.com/stampede","title":"Calgary Stampede"}}]}}]}"""
+                        .toResponseBody("application/json".toMediaType())
+                ).build()
+        }.build()
+
+        val result = Gemini(client).webSearch("test-key-for-fixture", DEFAULT_MODEL, "Calgary Stampede dates")
+        assertTrue(result.contains("Calgary Stampede starts July 3."))
+        assertTrue(result.contains("Calgary Stampede (https://example.com/stampede)"))
+    }
+
     @Test fun synthesizeSpeechSendsPrebuiltVoiceAndStripsWavHeaderAndTrailingMetadata() = runBlocking {
         val expectedPcm = byteArrayOf(0x00, 0x10, 0x00, 0x20, 0x00, 0x30, 0x00, 0x40)
         val wavWithTrailingJunk = ByteArrayOutputStream().apply {

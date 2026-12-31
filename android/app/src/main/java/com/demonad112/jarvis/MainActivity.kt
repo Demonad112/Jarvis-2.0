@@ -226,17 +226,7 @@ class MainActivity : ComponentActivity() {
 
         val pending = vm.review
         val reviewCopy = pending?.let {
-            val reminder = it.reminder
-            val title = if (reminder != null) "Schedule reminder?" else "Open on this phone?"
-            val detail = when (val action = it.action) {
-                is Action.Remind -> action.title + "\n" + formatDue(requireNotNull(reminder).due) +
-                    if (reminder.exact) "\nExact notification" else "\nApproximate notification"
-                is Action.Maps -> "Open Maps for " + action.query
-                Action.SettingsScreen -> "Open Android settings"
-                is Action.Draft -> action.text
-                Action.Battery -> "Read battery status"
-            }
-            title to detail
+            PhoneTools.reviewCopy(it.action, it.reminder, it.reminder?.let { r -> formatDue(r.due) })
         }
         val showInlineReview = pending != null && screen == Screen.CHAT && vm.approvalPlacement == ApprovalPlacement.Inline
 
