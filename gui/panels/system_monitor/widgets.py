@@ -99,7 +99,7 @@ class MetricGauge(QWidget):
         self._display_value = 0.0
         self._text = "--"
         self._available = False  # no reading yet, or none on this computer
-        self.setMinimumWidth(88)
+        self.setMinimumWidth(64)  # in a small window the ring shrinks
         self.setFixedHeight(self.sizeHint().height())
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self._describe()

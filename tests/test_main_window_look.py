@@ -244,6 +244,14 @@ def test_tooltips_in_the_system_page_have_a_background(window):
         QToolTip.hideText()
 
 
+def test_the_system_page_is_not_cut_in_the_smallest_window(window):
+    window.resize(window.minimumSize())
+    window.show()
+    QTest.qWait(50)
+    room = window._system_scroll.viewport().width()
+    assert window._system_scroll.widget().width() <= room
+
+
 def test_a_long_fact_is_shortened_and_kept_whole_in_its_tooltip(app):
     rows = DetailRows([("user", "User")])
     rows.resize(180, 21)
