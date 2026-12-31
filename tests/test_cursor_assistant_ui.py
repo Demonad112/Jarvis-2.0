@@ -19,25 +19,25 @@ from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QMainWindow,
+    QPushButton,
     QScrollArea,
     QSplitter,
     QWidget,
 )
 
 from memory import config_manager
-from gui.themes.tokens import C, DEFAULT_UI_COLOR, apply_ui_accent, apply_ui_theme
+from gui.themes.tokens import C, DEFAULT_UI_COLOR, apply_ui_accent
 from ui import (
     ChatInput,
     ClipboardPanel,
     CursorRadialMenu,
+    CountryPickerOverlay,
     CustomizeOverlay,
     HudCanvas,
     MetricGauge,
     MetricTrendChart,
     _SysMetrics,
-    LanguagePickerOverlay,
     MainWindow,
-    SetupOverlay,
     _ProjectEditorPage,
     _WindowHeader,
     _cursor_style_pixmap,
@@ -187,7 +187,6 @@ class CursorAssistantUiTests(unittest.TestCase):
             canvas.close()
 
     def test_hud_orbit_uses_red_for_mute_and_ice_for_thinking(self):
-        apply_ui_theme("dark")
         apply_ui_accent(DEFAULT_UI_COLOR)
         canvas = HudCanvas("", "JARVIS")
         try:
@@ -208,7 +207,6 @@ class CursorAssistantUiTests(unittest.TestCase):
         finally:
             canvas._tmr.stop()
             canvas.close()
-            apply_ui_theme("dark")
             apply_ui_accent(DEFAULT_UI_COLOR)
 
     def test_hud_accessibility_description_tracks_live_status_and_mute(self):
@@ -503,14 +501,12 @@ class CursorAssistantUiTests(unittest.TestCase):
             _toggle_ptt = _noop
             _enable_custom_cursor = _noop
             _save_cursor_controls = _noop
-            _change_interface_language = _noop
             _refresh_talk_btns = MainWindow._refresh_talk_btns
 
         window = PreviewWindow()
         central = QWidget()
         central.resize(820, 580)
         window.setCentralWidget(central)
-        window._ui_language = "en"
         window._quick_drawer = QWidget()
         window._BTN_DIM = "QPushButton { color: white; }"
         try:
@@ -520,29 +516,28 @@ class CursorAssistantUiTests(unittest.TestCase):
             self.assertEqual(drawer.width(), 460)
             self.assertGreaterEqual(drawer.height(), 490)
             self.assertIsNotNone(drawer.findChild(QScrollArea))
-            self.assertEqual(len(drawer.findChildren(QComboBox)), 5)
+            self.assertEqual(len(drawer.findChildren(QComboBox)), 4)
             self.assertEqual(len(drawer.findChildren(QCheckBox)), 12)
         finally:
             window.deleteLater()
             self.app.processEvents()
 
-    def test_setup_and_legacy_language_picker_offer_three_languages(self):
-        setup = SetupOverlay(language="uz")
-        picker = LanguagePickerOverlay(language="ru")
+    def test_an_installation_without_a_country_is_asked_for_it_alone(self):
+        picker = CountryPickerOverlay()
+        chosen = []
+        picker.done.connect(chosen.append)
         try:
-            self.assertEqual(setup._language_combo.currentData(), "uz")
-            self.assertEqual(setup._language_combo.count(), 3)
-            self.assertEqual(picker._language_combo.currentData(), "ru")
-            self.assertEqual(picker._language_combo.count(), 3)
+            self.assertEqual(picker.findChildren(QComboBox), [picker.country_combo])
+            picker.country_combo.setCurrentIndex(picker.country_combo.findData("UZ"))
+            picker.findChild(QPushButton).click()
+            self.assertEqual(chosen, ["UZ"])
         finally:
-            setup.close()
             picker.close()
 
     def test_terminal_panel_does_not_create_web_terminal_until_opened(self):
         class TerminalPreview(MainWindow):
             def __init__(self):
                 QMainWindow.__init__(self)
-                self._ui_language = "en"
                 self._terminal_sessions = {}
                 self._terminal_sequence = 0
                 self._terminal_active_id = ""
@@ -716,7 +711,7 @@ class CursorAssistantUiTests(unittest.TestCase):
         owner._remove_terminal_session.assert_called_once_with("terminal-1")
 
 
-    def test_header_controls_overflow_menu_and_checkable_drawer_btn(self):
+    def test_every_header_control_is_in_the_view_menu(self):
         class HeaderHost(QMainWindow):
             def __init__(self):
                 super().__init__()
@@ -738,14 +733,15 @@ class CursorAssistantUiTests(unittest.TestCase):
             _open_settings_center = lambda self: None
             _toggle_settings_center = MainWindow._toggle_settings_center
             _on_settings_center_closed = MainWindow._on_settings_center_closed
-            _rebuild_header_overflow_menu = MainWindow._rebuild_header_overflow_menu
+            _rebuild_view_menu = MainWindow._rebuild_view_menu
+            _build_view_switches = MainWindow._build_view_switches
+            _refresh_header = lambda self: None
             _toggle_showcase_popover = MainWindow._toggle_showcase_popover
             _build_showcase_popover = MainWindow._build_showcase_popover
             _sync_showcase_popover_state = MainWindow._sync_showcase_popover_state
             _apply_showcase_state = MainWindow._apply_showcase_state
             _reset_showcase_state = MainWindow._reset_showcase_state
             _set_hud_style = MainWindow._set_hud_style
-            _update_adaptive_chrome = MainWindow._update_adaptive_chrome
 
         host = HeaderHost()
         try:
@@ -757,25 +753,21 @@ class CursorAssistantUiTests(unittest.TestCase):
             self.assertEqual(host._debug_toggle_btn.text(), "")
             self.assertFalse(host._debug_toggle_btn.icon().isNull())
 
-            # At laptop width (<1240px), hidden buttons move into the overflow menu
-            host.resize(1024, 600)
-            host._update_adaptive_chrome()
-            self.assertFalse(host._header_overflow_btn.isHidden())
-            host._rebuild_header_overflow_menu()
-            action_texts = [a.text() for a in host._header_overflow_menu.actions()]
-            self.assertIn("Bottom panel", action_texts)
-            self.assertIn("Console", action_texts)
-            self.assertIn("Terminal", action_texts)
-            self.assertIn("Showcase & Demo", action_texts)
-
-            # At wide width (>=1320px) with dev mode on, all nav buttons fit cleanly
-            host._development_mode = True
-            host.resize(1400, 600)
-            host._update_adaptive_chrome()
-            self.assertTrue(host._header_overflow_btn.isHidden())
-            self.assertFalse(host._terminal_toggle_btn.isHidden())
-            self.assertFalse(host._debug_toggle_btn.isHidden())
-            self.assertFalse(host._showcase_btn.isHidden())
+            # Every switch is in the menu at every width, developer mode or not
+            for host._development_mode in (False, True):
+                host._rebuild_view_menu()
+                self.assertEqual(
+                    [a.text() for a in host._view_menu.actions() if a.text()],
+                    [
+                        "Left panel",
+                        "Bottom panel",
+                        "Right panel",
+                        "Fullscreen\tF11",
+                        "Console",
+                        "Terminal",
+                        "Showcase && Demo",
+                    ],
+                )
 
             # Showcase previews states without muting live _muted flag
             host._muted = False

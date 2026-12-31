@@ -39,17 +39,16 @@ def test_external_ui_locales_are_complete_and_valid():
         )
 
 
-def test_gui_coverage_scanner_finds_literal_call_sites():
+def test_coverage_scanner_finds_the_texts_of_the_stage():
     from pathlib import Path
 
-    from tools.i18n_coverage import scan_gui
+    from tools.i18n_coverage import scan_stage
 
     root = Path(__file__).resolve().parents[1]
-    found, callsites = scan_gui(root)
+    found, callsites = scan_stage(root)
     assert found
     assert callsites >= len(found)
-    assert "Close project" in found
-    assert "Choose your country or region." in found
+    assert "Play" in found
 
 
 def test_strict_coverage_fails_for_catalog_diagnostics():
@@ -74,13 +73,19 @@ def test_strict_coverage_fails_for_catalog_diagnostics():
         assert has_locale_errors(broken), key
 
 
-def test_external_translation_preserves_runtime_switching():
+def test_a_known_text_differs_in_each_language():
     source = "Settings"
     russian = translations.translate(source, "ru")
     uzbek = translations.translate(source, "uz")
     assert russian != source
     assert uzbek != source
-    assert translations.translate_from(russian, "ru", "en") == source
+    assert translations.translate(source, "en") == source
+
+
+def test_low_resource_mode_has_its_name_in_each_language():
+    text = "Low-resource mode"
+    assert translations.translate(text, "ru") == "Режим низкой нагрузки"
+    assert translations.translate(text, "uz") == "Kam resursli rejim"
 
 
 def test_catalog_loader_rejects_duplicate_json_keys(tmp_path, monkeypatch):

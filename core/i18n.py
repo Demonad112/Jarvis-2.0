@@ -18,7 +18,25 @@ class _SafeFormat(dict):
         return "{" + key + "}"
 
 
+_window_language = ""
+
+
+def keep_to(language: str) -> None:
+    """Write the texts of this process in one language, whatever is saved.
+
+    For the Qt window, which is in English only. The saved language stays, since
+    the other window shows it; ``saved`` returns it.
+    """
+    global _window_language
+    _window_language = language if language in LANGUAGES else ""
+
+
 def current() -> str:
+    """The language of the texts: the one of ``keep_to``, or the saved one."""
+    return _window_language or saved()
+
+
+def saved() -> str:
     """Return the persisted UI language, falling back to English."""
     try:
         from memory.config_manager import get_ui_language

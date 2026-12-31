@@ -73,10 +73,6 @@ class Palette(NamedTuple):
         """The colours the window uses now."""
         return cls(*(getattr(C, name.upper()) for name in cls._fields))
 
-    @property
-    def light(self) -> bool:
-        return QColor(self.bg).red() > 128
-
 
 def _geodesic(n: int) -> tuple[list, list]:
     """Split each face of an icosahedron n by n and push the points outwards."""
@@ -260,9 +256,7 @@ class Centrepiece:
         if sphere:
             self._arcs(p, cx, cy, r, palette, width / 2 - 6)
         if sphere and state != "muted":
-            strength = 0.14 if palette.light else 0.34
-            if state == "resting":
-                strength *= 0.5
+            strength = 0.17 if state == "resting" else 0.34
             self._spot(p, cx, cy, r * 1.5, palette.pri, strength)
         self._foot(p, width, height, palette, state, name, word, hint)
         p.end()
@@ -372,12 +366,19 @@ class Centrepiece:
                 word,
             )
         if hint:
-            p.setFont(ui_font(13))
+            size = 13
+            while size > 10 and (
+                QFontMetricsF(ui_font(size)).horizontalAdvance(hint) > width - 8
+            ):
+                size -= 1
+            p.setFont(ui_font(size))
             p.setPen(QColor(palette.text_med))
             p.drawText(
-                QRectF(8, height - 28.2, width - 16, 18.2),
+                QRectF(4, height - 28.2, width - 8, 18.2),
                 Qt.AlignmentFlag.AlignCenter,
-                hint,
+                QFontMetricsF(p.font()).elidedText(
+                    hint, Qt.TextElideMode.ElideRight, width - 8
+                ),
             )
 
     # ── light, prepared once ───────────────────────────────────────────────
@@ -404,13 +405,12 @@ class Centrepiece:
         if picture is None:
             picture = self._picture(2 * size, 2 * size, scale)
             picture.fill(Qt.GlobalColor.transparent)
-            paper = "#ffffff" if palette.light else "#fffdf8"
             colour = palette.pri if state in ("thinking", "resting") else palette.warm
             faint = 0.42 if state == "resting" else 1.0
             hot = 0.16 if speaking else 0.06
             light = QRadialGradient(size, size, size)
-            light.setColorAt(0, _colour(paper, faint))
-            light.setColorAt(hot, _colour(paper, 0.96 * faint))
+            light.setColorAt(0, _colour("#fffdf8", faint))
+            light.setColorAt(hot, _colour("#fffdf8", 0.96 * faint))
             light.setColorAt(hot + 0.13, _colour(colour, 0.82 * faint))
             light.setColorAt(0.5, _colour(colour, 0.27 * faint))
             light.setColorAt(1, _colour(colour, 0))
@@ -484,7 +484,7 @@ class Centrepiece:
                 step = round((min(1.0, z) + 0.05) / 1.05 * (_GLOW_SIZES - 1))
                 groups[step].append(QPointF(x, y))
         ink = _colour(
-            wire if muted or palette.light else palette.white,
+            wire if muted else palette.white,
             0.95 * (0.75 if muted or resting else 1),
         )
         for step, group in enumerate(groups):
@@ -519,8 +519,7 @@ class Centrepiece:
                 p.setPen(pen)
                 p.drawPolyline(QPolygonF(path[2 * i : 2 * i + 3]))
             self._light(p, path[0].x(), path[0].y(), r * 0.075, colour, 0.75, scale)
-            ink = colour if palette.light else palette.white
-            dots([path[0]], max(1.6, r * 0.013), QColor(ink))
+            dots([path[0]], max(1.6, r * 0.013), QColor(palette.white))
         for angle, away, size, kind in _DUST:
             angle += time * 0.02 * (kind - 0.5)
             colour = palette.warm if kind > 0.72 else palette.wire

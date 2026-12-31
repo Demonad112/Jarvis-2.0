@@ -622,9 +622,9 @@ _WORDS = {
 
 
 def _words() -> dict:
-    from memory.config_manager import get_ui_language
+    from core.i18n import current
 
-    return _WORDS.get(get_ui_language(), _WORDS["en"])
+    return _WORDS.get(current(), _WORDS["en"])
 
 
 def _span(seconds: float, words: dict, form: str = "hm") -> str:

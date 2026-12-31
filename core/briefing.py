@@ -36,7 +36,7 @@ def language(options: dict | None, remembered: str = "") -> tuple[str, str]:
         try:
             from core import i18n
 
-            return i18n.current()
+            return i18n.saved()  # what he speaks, not what the window shows
         except Exception:
             return ""
 

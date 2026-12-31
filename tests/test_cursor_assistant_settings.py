@@ -158,16 +158,14 @@ class CursorAssistantSettingsTests(unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 config_manager.save_active_project_file(path)
 
-    def test_primary_panel_labels_are_available_in_supported_languages(self):
-        self.assertEqual(set(LANGUAGES), {"en", "ru", "uz"})
-        for language in LANGUAGES:
+    def test_a_text_with_a_value_is_filled_in_each_supported_language(self):
+        expected = {"en": "Version 1.2", "ru": "Версия 1.2", "uz": "Versiya 1.2"}
+        self.assertEqual(set(LANGUAGES), set(expected))
+        for language, text in expected.items():
             with self.subTest(language=language):
-                self.assertTrue(translate("CONTROLS", language))
-                self.assertTrue(translate("PROJECT", language))
-                self.assertTrue(translate("COMPUTER PERMISSIONS", language))
-        self.assertEqual(
-            translate("Push-to-talk  ·  {key}", "ru", key="F8"), "Нажми и говори · F8"
-        )
+                self.assertEqual(
+                    translate("Version {version}", language, version="1.2"), text
+                )
 
     def test_saves_custom_settings_and_preserves_other_config(self):
         config_manager.save_cursor_assistant_settings(

@@ -12,14 +12,10 @@ DARK = (
     "#000000 #010101 #141414 #1f1f1f #262626 #303030 #4a4a4a #6b6b6b "
     "#f5f5f5 #9c9c9c #2b2b2b #e6e6e6 #b0b0b0 #8f8f8f #ffffff"
 )
-LIGHT = (
-    "#ffffff #fefefe #f4f4f4 #eaeaea #e0e0e0 #d2d2d2 #b0b0b0 #8d8d8d "
-    "#121212 #5a5a5a #dedede #1e1e1e #4c4c4c #636363 #000000"
-)
 
 
 def tokens(C):
-    kit.set_tokens(C, DARK, LIGHT)
+    kit.set_tokens(C, DARK)
 
 
 def setup(HudCanvas, styles):

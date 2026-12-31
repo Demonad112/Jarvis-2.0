@@ -84,19 +84,6 @@ def _button_qss(variant: str) -> str:
     )
 
 
-class _StyledButton(QPushButton):
-    """Builds its style again after a theme change: the fill of a primary
-    button is another token in the light theme, not only another value."""
-
-    def __init__(self, text: str, variant: str, parent: QWidget | None = None):
-        super().__init__(text, parent)
-        self._variant = str(variant).lower()
-        self.apply_jarvis_theme()
-
-    def apply_jarvis_theme(self) -> None:
-        self.setStyleSheet(_button_qss(self._variant))
-
-
 def styled_button(
     text: str,
     variant: str = "secondary",
@@ -112,7 +99,8 @@ def styled_button(
     Supported variants: primary, secondary, ghost, danger and success.
     Unknown variants safely fall back to secondary.
     """
-    button = _StyledButton(str(text), variant, parent)
+    button = QPushButton(str(text), parent)
+    button.setStyleSheet(_button_qss(str(variant).lower()))
     if icon is not None:
         button.setIcon(icon)
         button.setIconSize(QSize(16, 16))
@@ -380,6 +368,10 @@ class Toast(QFrame):
         row = QHBoxLayout(self)
         row.setContentsMargins(Space.MD, Space.SM, Space.SM, Space.SM)
         row.setSpacing(Space.MD)
+        self.dot = QFrame(self)
+        self.dot.setObjectName("ToastDot")
+        self.dot.setFixedSize(8, 8)
+        row.addWidget(self.dot)
         self.message_label = _label(message, size=TypeScale.SECONDARY, color=C.TEXT)
         row.addWidget(self.message_label, 1)
         self.close_button = QPushButton("×", self)
@@ -405,8 +397,8 @@ class Toast(QFrame):
         self.setStyleSheet(
             f"QFrame#DesignToast {{ background:{C.PANEL3}; color:{C.TEXT};"
             f" border:1px solid {mix(C.BORDER, colour, 0.55)};"
-            f" border-left:4px solid {colour};"
             f" border-radius:{Radius.MD}px; }}"
+            f"QFrame#ToastDot {{ background:{colour}; border:0; border-radius:4px; }}"
         )
 
     def dismiss(self) -> None:

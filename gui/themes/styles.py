@@ -4,7 +4,7 @@ from PyQt6.QtGui import QColor
 
 from core.runtime_paths import PATHS
 from gui.themes.tokens import C, Radius
-from gui.themes.typography import TypeScale
+from gui.themes.typography import FONT_UI, TypeScale
 
 BASE_DIR = PATHS.resource_root
 
@@ -55,12 +55,16 @@ def menu_qss() -> str:
     """
     return (
         f"QMenu {{ background-color:{C.PANEL}; color:{C.TEXT}; "
-        f"border:1px solid {C.BORDER_B}; padding:7px; }}"
+        f"border:1px solid {C.BORDER_B}; padding:7px; "
+        f"font-family:'{FONT_UI}'; font-size:{TypeScale.SECTION}px; }}"
         f"QMenu::item {{ color:{C.TEXT}; background-color:transparent; "
-        f"padding:7px 18px; border-radius:{Radius.SM}px; }}"
+        f"padding:7px 18px 7px 10px; border-radius:{Radius.SM}px; }}"
         f"QMenu::item:disabled {{ color:{C.TEXT_MED}; "
         f"background-color:{C.PANEL}; }}"
-        f"QMenu::item:selected {{ color:{C.ACCENT_TEXT}; background-color:{C.PRI_GHO}; }}"
+        f"QMenu::item:selected, QMenu::item:checked {{ color:{C.ACCENT_TEXT}; "
+        f"background-color:{C.PRI_GHO}; }}"
+        # The filled row is the mark; the box of its own would only add noise.
+        f"QMenu::indicator {{ width:0; height:0; }}"
         f"QMenu::separator {{ height:1px; background-color:{C.BORDER}; "
         f"margin:5px 7px; }}"
     )
@@ -85,23 +89,23 @@ def _ghost_qss() -> str:
 
 
 def _combo_qss() -> str:
+    arrow = (BASE_DIR / "assets" / "icons" / "select.svg").as_posix()
     return (
-        f"QComboBox {{ background: {C.PANEL2}; color: {C.TEXT}; border: 1px solid {C.BORDER};"
-        f" border-radius: {Radius.FIELD}px; padding: 6px 30px 6px 10px; min-height: 24px; }}"
-        f"QComboBox:hover {{ border-color: {C.BORDER_B}; }}"
+        f"QComboBox {{ background: {C.PANEL2}; color: {C.TEXT}; border: 1px solid {C.BORDER_A};"
+        f" border-radius: {Radius.FIELD}px; padding: 7px 30px 7px 10px; }}"
+        f"QComboBox:hover {{ border-color: {C.BORDER_H}; }}"
         f"QComboBox:focus {{ border-color: {C.FOCUS}; }}"
         f"QComboBox:disabled {{ color: {C.TEXT_DIM}; background: {C.PANEL}; }}"
-        f"QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: top right;"
-        f" width: 26px; border-left: 1px solid {C.BORDER}; border-top-right-radius: {Radius.FIELD}px;"
-        f" border-bottom-right-radius: {Radius.FIELD}px; background: {C.PANEL}; }}"
-        f"QComboBox::drop-down:hover {{ background: {C.PRI_GHO}; }}"
-        f"QComboBox QAbstractItemView {{ background: {C.PANEL2}; color: {C.TEXT};"
+        "QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: center right;"
+        " width: 26px; border: 0; background: transparent; }"
+        f"QComboBox::down-arrow {{ image: url('{arrow}'); width: 14px; height: 14px; }}"
+        f"QComboBox QAbstractItemView {{ background: {C.PANEL}; color: {C.TEXT};"
         f" selection-background-color: {C.PRI_GHO}; selection-color: {C.ACCENT_TEXT};"
         f" border: 1px solid {C.BORDER_B}; outline: 0; padding: 4px; }}"
-        f"QComboBox QAbstractItemView::item {{ min-height: 28px; padding: 5px 8px; }}"
-        f"QComboBox QAbstractItemView::item:hover {{ background: {C.PRI_GHO}; }}"
-        f"QComboBox QAbstractItemView::item:selected {{ color: {C.ACCENT_TEXT};"
-        f" background: {C.PRI_GHO}; }}"
+        f"QComboBox QAbstractItemView::item {{ min-height: 28px; padding: 0 8px;"
+        f" border-radius: {Radius.SM}px; }}"
+        f"QComboBox QAbstractItemView::item:hover, QComboBox QAbstractItemView::item:selected {{"
+        f" color: {C.ACCENT_TEXT}; background: {C.PRI_GHO}; }}"
     )
 
 

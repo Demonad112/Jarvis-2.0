@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from gui.i18n import words
 from gui.themes.tokens import C
 
 
@@ -41,10 +42,10 @@ class ContextPanel(QWidget):
         self._labels: dict[str, QLabel] = {}
         self.setObjectName("ContextPanel")
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.setStyleSheet(f"QWidget#ContextPanel {{ background:{C.PANEL}; }}")
+        self.setStyleSheet("QWidget#ContextPanel { background:transparent; }")
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(4, 4, 4, 4)
+        root.setContentsMargins(2, 12, 2, 2)
         root.setSpacing(7)
 
         header = QHBoxLayout()
@@ -101,8 +102,8 @@ class ContextPanel(QWidget):
         self._scroll.setFrameShape(QFrame.Shape.NoFrame)
         self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._scroll.setStyleSheet(
-            f"QScrollArea, QScrollArea QWidget#ContextBody {{ background:{C.PANEL}; border:0; }}"
-            f"QScrollBar:vertical {{ background:{C.PANEL}; width:9px; margin:2px; }}"
+            "QScrollArea, QScrollArea QWidget#ContextBody { background:transparent; border:0; }"
+            "QScrollBar:vertical { background:transparent; width:9px; margin:2px; }"
             f"QScrollBar::handle:vertical {{ background:{C.BORDER_B}; border-radius:4px; min-height:24px; }}"
             f"QScrollBar::handle:vertical:hover {{ background:{C.PRI_DIM}; }}"
             f"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height:0; }}"
@@ -110,12 +111,15 @@ class ContextPanel(QWidget):
         body = QWidget()
         body.setObjectName("ContextBody")
         body.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        body.setStyleSheet(f"background:{C.PANEL};")
+        body.setStyleSheet("QWidget#ContextBody { background:transparent; }")
         self._body = QVBoxLayout(body)
         self._body.setContentsMargins(0, 0, 0, 0)
         self._body.setSpacing(8)
         self._scroll.setWidget(body)
-        self._scroll.viewport().setStyleSheet(f"background:{C.PANEL}; border:0;")
+        self._scroll.viewport().setObjectName("ContextViewport")
+        self._scroll.viewport().setStyleSheet(
+            "QWidget#ContextViewport { background:transparent; border:0; }"
+        )
         root.addWidget(self._scroll, 1)
 
         self._build_cards()
@@ -324,11 +328,7 @@ class ContextPanel(QWidget):
 
     @staticmethod
     def _tr(text: str) -> str:
-        # Use the shared localization API: it owns language fallback and keeps
-        # missing translations from breaking widget construction.
-        from core.i18n import t
-
-        return t(text)
+        return words(text)
 
     @staticmethod
     def _preview(value: str, limit: int = 150) -> str:

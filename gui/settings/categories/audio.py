@@ -6,9 +6,8 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QVBoxLayout, QWidget, QPushButton, QComboBox, QLabel
 
 from gui.components.settings import SettingRow, SettingsSection
+from gui.i18n import words
 from gui.themes.tokens import Space
-from memory.config_manager import get_ui_language
-from memory.translations import translate
 
 
 class VoiceAudioPage(QWidget):
@@ -22,7 +21,6 @@ class VoiceAudioPage(QWidget):
         parent=None,
     ):
         super().__init__(parent)
-        self._status_source: tuple[str, dict[str, str]] | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(Space.LG)
@@ -97,16 +95,7 @@ class VoiceAudioPage(QWidget):
             self.threshold_error.show()
 
     def _tr(self, text: str, **values: str) -> str:
-        return translate(text, get_ui_language(), **values)
+        return words(text, **values)
 
     def _set_status(self, source: str, **values: str) -> None:
-        self._status_source = source, values
         self.threshold_error.setText(self._tr(source, **values))
-
-    def retranslate(self) -> None:
-        """Refresh visible settings copy after a locale change."""
-        for section in self.findChildren(SettingsSection):
-            section.retranslate()
-        if self._status_source is not None:
-            source, values = self._status_source
-            self.threshold_error.setText(self._tr(source, **values))

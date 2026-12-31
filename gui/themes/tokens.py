@@ -1,18 +1,17 @@
 """Colour, space and motion of the Graphite look (design/graphite/tokens.json).
 
-Dark and Light choose the whole palette. A custom accent changes the ice
-(``PRI`` and the tokens made from it) and nothing else: surfaces, words and the
-colours of the states stay as they are.
+There is one theme, a dark one. A custom accent changes the ice (``PRI`` and the
+tokens made from it) and nothing else: surfaces, words and the colours of the
+states stay as they are.
 
-A live theme switch replaces colour values in finished stylesheets, so no two
-tokens may have the same value; ``_distinct`` sees to that.
+A live change of the accent replaces colour values in finished stylesheets, so no
+two tokens may have the same value; ``_distinct`` sees to that.
 """
 
 from __future__ import annotations
 
 import colorsys
 
-from PyQt6.QtCore import QSettings
 from PyQt6.QtGui import QColor
 
 
@@ -58,7 +57,7 @@ class C:
     TEXT: str
     TEXT_MED: str
     TEXT_DIM: str
-    WHITE: str  # strongest ink; near-black in light
+    WHITE: str  # strongest ink
     # States
     GREEN: str
     GREEN_D: str
@@ -116,11 +115,7 @@ class Focus:
     SELECTED_ALPHA = 64
 
 
-DEFAULT_UI_COLOR = "#8ccbdb"  # ice; the light theme has its own, darker one
-_THEME_SETTINGS = QSettings("JARVIS", "JARVIS")
-THEME_MODE = str(_THEME_SETTINGS.value("appearance/theme", "dark") or "dark").lower()
-if THEME_MODE not in {"dark", "light"}:
-    THEME_MODE = "dark"
+DEFAULT_UI_COLOR = "#8ccbdb"  # ice
 
 _DARK = {
     "BG": "#0d1115",
@@ -167,51 +162,6 @@ _DARK = {
     "RED_TEXT": "#fa949c",  # the design's #f7808a has only 4.05:1 on PANEL3
     "MUTED_C_TEXT": "#f590a8",
 }
-_LIGHT = {
-    "BG": "#e9edf0",
-    "GRID": "#dbe1e6",
-    "DARK": "#f3f6f8",
-    "PANEL": "#fdfefe",
-    "PANEL_HI": "#f6f8fa",
-    "PANEL2": "#eff3f5",
-    "PANEL3": "#d9e0e6",
-    "BAR_BG": "#e4e9ed",
-    "TRACK": "#cfd7de",
-    "BORDER": "#d4dbe1",
-    "BORDER_A": "#c4cdd5",
-    "BORDER_B": "#a9b5bf",
-    "BORDER_H": "#8996a2",
-    "EDGE": "#ffffff",
-    "PRI": "#3491aa",
-    "PRI_DIM": "#256f85",
-    "PRI_GHO": "#dceef4",
-    "WARM": "#c08a2e",
-    "WARM_DIM": "#dcbd80",
-    "WARM_GHO": "#faefd8",
-    "WIRE": "#3f7588",
-    "TEXT": "#1b232a",
-    "TEXT_MED": "#46515b",
-    "TEXT_DIM": "#55616c",
-    "WHITE": "#0c1217",
-    "GREEN": "#23a47d",
-    "GREEN_D": "#4cc49e",
-    "GREEN_GHO": "#dbf2ea",
-    "ACC2": "#d1b400",
-    "ACC": "#dd6f2b",
-    "RED": "#e0465c",
-    "MUTED_C": "#d9507a",
-    "AMBER": "#b98b45",
-    "ACCENT_TEXT": "#1c6175",
-    "WARM_TEXT": "#7d5414",
-    "FOCUS": "#256f86",
-    "ON_PRI": "#ffffff",
-    "ON_STATUS": "#0c1217",
-    "GREEN_TEXT": "#0d6a4e",
-    "ACC2_TEXT": "#6d5c00",
-    "ACC_TEXT": "#9c4310",
-    "RED_TEXT": "#b3263a",
-    "MUTED_C_TEXT": "#ab2850",
-}
 _ACTIVE_ACCENT = DEFAULT_UI_COLOR
 
 
@@ -245,33 +195,27 @@ def contrast(first: str, second: str) -> float:
 
 
 def _readable(colour: str, grounds: tuple[str, ...], ratio: float) -> str:
-    """The colour, moved towards white or black until it can be read."""
-    goal = "#ffffff" if THEME_MODE == "dark" else "#000000"
+    """The colour, moved towards white until it can be read."""
     for step in range(51):
-        moved = mix(colour, goal, step / 50)
+        moved = mix(colour, "#ffffff", step / 50)
         if min(contrast(moved, ground) for ground in grounds) >= ratio:
             return moved
-    return goal
+    return "#ffffff"
 
 
 def _accent_palette(accent: str, base: dict[str, str]) -> dict[str, str]:
     """What a custom accent changes. The shares are those of the default ice."""
-    dark = THEME_MODE == "dark"
     hue, saturation, value = colorsys.rgb_to_hsv(
         *(part / 255 for part in _channels(accent))
     )
     dim = "#{:02x}{:02x}{:02x}".format(
         *(
             round(part * 255)
-            for part in colorsys.hsv_to_rgb(
-                hue, saturation, value * (0.68 if dark else 0.78)
-            )
+            for part in colorsys.hsv_to_rgb(hue, saturation, value * 0.68)
         )
     )
     ghost = mix(base["PANEL"], accent, 0.14)
     grounds = (base["PANEL3"], ghost)
-    fill = accent if dark else dim
-    inks = ("#12171c", "#ffffff") if dark else ("#ffffff", "#12171c")
     return {
         "PRI": accent,
         "PRI_DIM": dim,
@@ -280,7 +224,8 @@ def _accent_palette(accent: str, base: dict[str, str]) -> dict[str, str]:
         "FOCUS": _readable(accent, grounds, 3.0),
         # Black or white always reaches 4.5:1; the inks of the look go first.
         "ON_PRI": next(
-            (ink for ink in inks if contrast(ink, fill) >= 4.5), "#000000"
+            (ink for ink in ("#12171c", "#ffffff") if contrast(ink, accent) >= 4.5),
+            "#000000",
         ),
     }
 
@@ -305,7 +250,7 @@ def _distinct(palette: dict[str, str]) -> dict[str, str]:
 
 
 def _apply_palette() -> None:
-    palette = dict(_DARK if THEME_MODE == "dark" else _LIGHT)
+    palette = dict(_DARK)
     if _ACTIVE_ACCENT != DEFAULT_UI_COLOR:
         palette.update(_accent_palette(_ACTIVE_ACCENT, palette))
     for key, value in _distinct(palette).items():
@@ -319,11 +264,11 @@ def _apply_palette() -> None:
 
 def primary_fill() -> str:
     """Fill of the one accent button and of selected text, under ``ON_PRI``."""
-    return C.PRI if THEME_MODE == "dark" else C.PRI_DIM
+    return C.PRI
 
 
 def apply_ui_accent(accent_hex: str) -> bool:
-    """Apply an accent without changing Dark or Light."""
+    """Apply an accent; the rest of the palette stays."""
     global _ACTIVE_ACCENT
     selected = (accent_hex or "").strip().lower()
     if not _valid_hex(selected):
@@ -334,28 +279,6 @@ def apply_ui_accent(accent_hex: str) -> bool:
     _ACTIVE_ACCENT = selected
     _apply_palette()
     return True
-
-
-def apply_ui_theme(mode: str) -> bool:
-    """Switch between Dark and Light and keep the accent."""
-    global THEME_MODE
-    selected = str(mode or "").strip().lower()
-    if selected in {"black", "dark"}:
-        selected = "dark"
-    elif selected in {"white", "light"}:
-        selected = "light"
-    else:
-        return False
-    THEME_MODE = selected
-    _THEME_SETTINGS.setValue("appearance/theme", selected)
-    _THEME_SETTINGS.sync()
-    _apply_palette()
-    return True
-
-
-def current_theme_mode() -> str:
-    """Return the currently active appearance mode."""
-    return THEME_MODE
 
 
 def current_palette() -> dict[str, str]:

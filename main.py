@@ -194,7 +194,6 @@ from memory.config_manager import (
     get_wake_word_enabled,
     get_wake_word_threshold,
     get_typed_language_detection_enabled,
-    get_ui_language,
     save_wake_word_enabled,
     save_wake_word_threshold,
     get_input_device,
@@ -208,7 +207,6 @@ from memory.config_manager import (
     get_plugins_subsystem_enabled,
 )
 from memory.config_manager import get_tool_search_enabled, get_work_list_enabled
-from memory.translations import translate
 from jarvis_core.own import OWN as OWN_SETTINGS
 from core import undo as undo_stack
 from core import confirm as confirm_gate
@@ -3881,7 +3879,7 @@ class JarvisLive:
                 elif not failed:
                     # Show on UI content panel immediately
                     self.ui.show_content(
-                        translate("News of the day", get_ui_language()),
+                        i18n.t("News of the day"),
                         news_text,
                         key="news-briefing",
                     )
@@ -4560,6 +4558,7 @@ def main():
     try:
         from ui import JarvisUI
 
+        i18n.keep_to("en")  # the Qt window has no other language
         ui = JarvisUI("face.png")
         ui.start_config_reload_monitor()
         instance.show_requested.connect(ui.restore_window)

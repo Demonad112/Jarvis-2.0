@@ -47,7 +47,7 @@ Read this before changing the look of the window that `jarvis` opens from source
 | | Qt window (this part) | New window (Rust) |
 |---|---|---|
 | Opens with | `jarvis` from this checkout | the 2.0.2 installer |
-| Look | wireframe orb, dark HUD panels | small drop of glass, floating windows: the rules above |
+| Look | Graphite: a sphere of light between two dark panels | small drop of glass, floating windows: the rules above |
 | Changed by | Python in `gui/` | its Settings, or Rust in `desktop/crates/app/src/` (`look.rs`, `style.rs`, `glass.rs`, `orb.rs`) |
 | Needs | Python only | Rust and a long build |
 
@@ -55,7 +55,7 @@ The new window offers theme, accent, size, glass or solid, density, corners and 
 
 ## What can be changed without code
 
-Settings → Appearance: dark or light, any accent colour, window opacity (60–100%). A custom accent also tints every surface; only the default cyan keeps the original near-black blue.
+Settings → Appearance: any accent colour, window opacity (60–100%). An accent changes the ice only, never a surface. The window is dark and in English; it has no other theme or language.
 
 `hud_style` picks the centrepiece: `graphite` (the sphere, default), `helix`, `orbital` or `core`. It is Style in Settings → Appearance.
 
@@ -63,15 +63,18 @@ Settings → Appearance: dark or light, any accent colour, window opacity (60–
 
 | Part | Place |
 |---|---|
-| Colours | `gui/themes/tokens.py`: `_DARK_SURFACES`, `_LIGHT_SURFACES`, `_DARK_ACCENT_BASE`, `_LIGHT_ACCENT_BASE`; status colours in class `C` |
+| Colours | `gui/themes/tokens.py`: `_DARK`, put on class `C` |
 | Spacing, corners, motion, focus | `Space`, `Radius`, `Motion`, `Focus` in the same file |
 | Fonts | `gui/themes/typography.py` (Inter, JetBrains Mono, with system fallbacks); the files are in `assets/fonts/` and `load_fonts()` registers them |
 | Buttons, fields, lists, tabs, scrollbars, menus | `gui/themes/styles.py` |
-| Live theme switching | `gui/themes/manager.py` |
+| Live change of the accent | `gui/themes/manager.py` |
 | Centrepiece | `HudCanvas` in `gui/app/main_window.py` (state, clocks, older styles), `gui/components/sphere.py` (painting) |
 | Ground and grid | `gui/components/ground.py` |
 | Gauges, load history, system details | `gui/panels/system_monitor/widgets.py`, filled by `MainWindow._update_metrics` |
-| Main layout | `MainWindow._build_header`, `_build_left_panel`, `_build_right_panel`, `_build_input_row`, `_build_footer` |
+| Dialogs, settings pages, small windows | `gui/components/controls.py`: `controls_qss()` is one sheet for all their controls, `set_kind()` says what a button is, `card_qss()` is the surface |
+| Main layout | `MainWindow._build_header`, `_build_left_panel`, `_build_right_panel`, `_build_control_row`, `_build_input_row`, `_build_footer`; `_update_adaptive_chrome` fits them to the width |
+| Panels, their tabs, header buttons, tags, the computer-control pill, frame of the message field, chips | `gui/components/panel.py` |
+| Conversation | `MainWindow._refresh_chat` (HTML) and `_ChatBrowser`, which draws the marks (`mark:copy.svg?TEXT_DIM`) |
 | Mini window | `MiniOrb`, `_MiniOrbPaint` |
 | Icons | `assets/icons/*.svg`, tinted in code |
 
@@ -89,9 +92,10 @@ Settings → Appearance: dark or light, any accent colour, window opacity (60–
 ## Traps
 
 - **Tokens do not reach everything.** `main_window.py` has over 60 literal colours and about 380 `setStyleSheet` calls. Corner radii are written as numbers (3 to 14 px), so changing `Radius` alone changes little.
-- **Themes are switched by replacing colours in finished stylesheets.** Two tokens with the same value are ambiguous there. Give each token its own value.
-- **`apply_ui_theme()` saves** to the registry, shared with the real app. For experiments set `tokens.THEME_MODE` instead, as the preview does.
-- **Status colours carry meaning** (green, amber, orange, red) and stay the same in every theme.
+- **An accent is changed by replacing colours in finished stylesheets.** Two tokens with the same value are ambiguous there. Give each token its own value.
+- **A style sheet without a selector on a panel takes the background from every tooltip inside it.** Name the widget in the rule.
+- **`_apply_design_system()` styles the finished window** and wins over what a `_build_…` method set.
+- **Status colours carry meaning** (green, amber, orange, red) and stay the same with every accent.
 - **A test pins the orb:** `test_hud_restores_original_orbital_renderer` in `tests/test_cursor_assistant_ui.py`. A new centrepiece has to update it on purpose.
 - **Low-resource mode has to look good too.** With it on, the picture stands still unless JARVIS speaks, thinks or is touched. So a design must work as a still image.
 - **Painting is on the processor**, up to 30 times a second. Avoid blur and large numbers of shapes.
@@ -116,6 +120,12 @@ The whole window, with sample readings and a sample conversation, and the painti
 .\.venv\Scripts\python.exe design\preview_window.py --left 330
 .\.venv\Scripts\python.exe design\preview_look.py --time
 .\.venv\Scripts\python.exe design\preview_window.py --time
+```
+
+The menus, questions, settings pages and small windows, all or by name (`--list`):
+
+```powershell
+.\.venv\Scripts\python.exe design\preview_screens.py confirm settings-general
 ```
 
 `design/graphite/` holds the specification of the Graphite look, which is being built in phases. Its pictures are the target, not the present state.

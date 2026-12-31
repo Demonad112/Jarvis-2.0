@@ -852,10 +852,20 @@ def _graphite_centrepiece(data: dict) -> None:
         data["hud_style"] = "graphite"
 
 
+def _wider_side_panels(data: dict) -> None:
+    """Forget saved widths of the side panels: they were for narrower ones."""
+    layout = data.get("workspace_layout")
+    if isinstance(layout, dict):
+        for key in ("main", "root"):
+            layout.pop(key, None)
+        if not layout:
+            del data["workspace_layout"]
+
+
 # What a change of the Qt window's look needs once in an existing profile.
 # "qt_look" in the config counts the steps done: a new step goes to the end,
 # and then also runs for people who have the earlier ones.
-_QT_LOOK_STEPS = (_new_default_accent, _graphite_centrepiece)
+_QT_LOOK_STEPS = (_new_default_accent, _graphite_centrepiece, _wider_side_panels)
 
 
 def migrate_qt_look() -> bool:

@@ -88,7 +88,7 @@ Devices, networks and services are imitated in many tests. A passed test does no
 - Only `core/system/` asks which operating system this is.
 - Data goes to the paths of `core/runtime_paths.py`.
 - Requests to the network and other programs have a time limit.
-- Texts for people go into `locales/ui/` in English, Russian and Uzbek.
+- Texts for people go into `locales/ui/` in English, Russian and Uzbek. The Qt window (`gui/`, without `gui/stage*.py`) is in English only.
 - A repaired bug gets a test.
 - No keys, tokens or private data in commits, logs or screenshots.
 

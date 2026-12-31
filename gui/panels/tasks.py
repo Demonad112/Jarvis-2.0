@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PyQt6.QtCore import Qt, pyqtSignal, QDateTime
 from core.system.opening import open_target, show_in_folder
-from gui.themes.tokens import C, current_theme_mode
+from gui.themes.tokens import C
 
 from PyQt6.QtWidgets import (
     QComboBox,
@@ -74,10 +74,12 @@ class TaskPanel(QWidget):
         )
         self._scroll_area.setStyleSheet(
             f"QScrollArea#TaskPanelScrollArea {{ background:transparent; border:0; }}"
-            f"QScrollBar:vertical {{ background:{C.PANEL}; width:8px; margin:2px; }}"
+            "QWidget#TaskPanelContent, QWidget#TaskPanelViewport { background:transparent; }"
+            "QScrollBar:vertical { background:transparent; width:8px; margin:2px; }"
             f"QScrollBar::handle:vertical {{ background:{C.BORDER_B}; border-radius:4px; min-height:28px; }}"
             f"QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {{ height:0; }}"
         )
+        self._scroll_area.viewport().setObjectName("TaskPanelViewport")
         content = QWidget()
         content.setObjectName("TaskPanelContent")
         content.setSizePolicy(
@@ -323,10 +325,6 @@ class TaskPanel(QWidget):
         idx = self.agent_filter.findData(current)
         self.agent_filter.setCurrentIndex(max(0, idx))
         self.agent_filter.blockSignals(False)
-
-    @staticmethod
-    def _is_light_theme():
-        return current_theme_mode() == "light"
 
     def apply_jarvis_theme(self):
         """ThemeManager hook for panel-specific and cached theme state."""
