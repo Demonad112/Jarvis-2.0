@@ -93,7 +93,7 @@ Files starting with `_` are helpers, not tools. Bundled plugins run in-process u
 
 ## CI and releases
 
-- `tests.yml` runs on pull requests, not on branch pushes. On a pull request, a test job runs only when its code changed; a release runs all of them.
+- `tests.yml` runs on pull requests, not on branch pushes. On a pull request, a test job runs only when its code changed; a release runs all of them. Everything is tested on Windows only: add no macOS or Linux test jobs, and a failure that only happens there needs no work.
 - `origin` is `Demonad112/Jarvis-2.0`; `upstream` is read-only. Pass `--repo Demonad112/Jarvis-2.0` to `gh`.
 - **Every change merged to `main` publishes a release**, except changes to documents only (`*.md`, `docs/`, `LICENSE`). The version comes from `pyproject.toml` if it was raised, otherwise the patch number goes up.
 - Dependencies are listed in both `requirements.txt` (used by `setup.py` and CI) and `pyproject.toml`. Both must name the same packages for the same systems (`tests/test_requirements.py`); only the version limits can differ.

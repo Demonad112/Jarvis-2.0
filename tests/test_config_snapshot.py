@@ -191,12 +191,36 @@ def test_new_look_forgets_an_old_default_accent_once(monkeypatch, tmp_path, old)
 def test_new_look_leaves_every_other_choice(monkeypatch, tmp_path):
     kept = {
         "ui_color": "#2764ff",
-        "hud_style": "helix",
+        "hud_style": "orbital",
         "workspace_layout": {"main": [220, 800, 400]},
     }
     config, read = _profile(monkeypatch, tmp_path, **kept)
     assert config.migrate_qt_look()
     assert {key: read()[key] for key in kept} == kept
+
+
+@pytest.mark.parametrize("before", (0, 1))
+def test_the_old_default_centrepiece_becomes_the_sphere_once(
+    monkeypatch, tmp_path, before
+):
+    config, read = _profile(monkeypatch, tmp_path, hud_style="helix", qt_look=before)
+    assert config.migrate_qt_look()
+    assert read()["hud_style"] == config.get_hud_style() == "graphite"
+    config.save_hud_style("helix")  # chosen again: a real choice now
+    assert not config.migrate_qt_look()
+    assert config.get_hud_style() == "helix"
+
+
+@pytest.mark.parametrize("style", ("orbital", "core"))
+def test_other_centrepieces_stay_with_who_chose_them(monkeypatch, tmp_path, style):
+    config, _read = _profile(monkeypatch, tmp_path, hud_style=style, qt_look=1)
+    assert config.migrate_qt_look()
+    assert config.get_hud_style() == style
+
+
+def test_a_new_profile_gets_the_sphere(monkeypatch, tmp_path):
+    config, _read = _profile(monkeypatch, tmp_path)
+    assert config.get_hud_style() == "graphite"
 
 
 def test_a_colour_chosen_in_a_new_profile_is_never_taken_for_an_old_one(
@@ -212,14 +236,14 @@ def test_a_colour_chosen_in_a_new_profile_is_never_taken_for_an_old_one(
 def test_a_later_step_of_the_look_runs_once_after_the_first(monkeypatch, tmp_path):
     config, read = _profile(monkeypatch, tmp_path, ui_color="#ffffff")
     assert config.migrate_qt_look()
-    config.update_settings({"ui_color": "#ffffff", "hud_style": "helix"})
+    config.update_settings({"ui_color": "#ffffff", "menu": 1})
     monkeypatch.setattr(
         config,
         "_QT_LOOK_STEPS",
-        (*config._QT_LOOK_STEPS, lambda data: data.update(hud_style="graphite")),
+        (*config._QT_LOOK_STEPS, lambda data: data.update(menu=2)),
     )
     assert config.migrate_qt_look()
-    assert read()["hud_style"] == "graphite"
+    assert read()["menu"] == 2
     assert read()["ui_color"] == "#ffffff", "the first step does not run again"
     assert not config.migrate_qt_look()
 

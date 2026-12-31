@@ -9,6 +9,7 @@ and light is a prepared spot, never a blur.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from typing import NamedTuple
 
 from PyQt6.QtCore import QLineF, QPointF, QRectF, Qt
@@ -24,6 +25,7 @@ from PyQt6.QtGui import (
 )
 
 from gui.components.ground import paint_ground
+from gui.themes.tokens import C
 from gui.themes.typography import ui_font
 
 # Where a still picture is well composed; the clocks start here.
@@ -65,6 +67,11 @@ class Palette(NamedTuple):
     accent_text: str
     warm_text: str
     muted_c_text: str
+
+    @classmethod
+    def current(cls) -> Palette:
+        """The colours the window uses now."""
+        return cls(*(getattr(C, name.upper()) for name in cls._fields))
 
     @property
     def light(self) -> bool:
@@ -195,14 +202,17 @@ class Centrepiece:
         hint: str = "",
         window_width: float = 0.0,
         origin: tuple[float, float] = (0.0, 0.0),
+        orb: Callable[..., None] | None = None,
     ) -> None:
+        """``orb(p, cx, cy, width, height)`` paints another centrepiece in place of
+        the sphere, its arcs and its light; name, state and sound stay the same."""
         # A widget that is rendered into a picture still reports its own ratio,
         # so ask the painter how many pixels one unit has.
         scale = max(0.5, p.deviceTransform().m11())
         cx, cy, r = self.place(width, height)
         key = (
             width, height, scale, palette, state, name, word, hint,
-            window_width or width, origin,
+            window_width or width, origin, orb is None,
         )  # fmt: skip
         if key != self._still_key or self._still is None:
             self._still = self._make_still(*key)
@@ -213,7 +223,14 @@ class Centrepiece:
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.drawPixmap(0, 0, self._still)
         level = 0.0 if state == "muted" else max(0.0, min(1.0, level))
-        self._sphere(p, cx, cy, r, palette, state, level, time, turn, tilt, scale)
+        if orb is None:
+            self._sphere(
+                p, cx, cy, r, palette, state, level, time, turn, tilt, scale
+            )
+        else:
+            p.save()
+            orb(p, cx, (height - _FOOT) / 2, width, max(80.0, height - _FOOT))
+            p.restore()
         self._bars(p, width, height, palette, state, level, time)
 
     # ── what stands still ──────────────────────────────────────────────────
@@ -224,8 +241,9 @@ class Centrepiece:
         return picture
 
     def _make_still(
-        self, width, height, scale, palette, state, name, word, hint, window, origin
-    ) -> QPixmap:
+        self, width, height, scale, palette, state, name, word, hint, window, origin,
+        sphere,
+    ) -> QPixmap:  # fmt: skip
         cx, cy, r = self.place(width, height)
         picture = self._picture(width, height, scale)
         picture.fill(QColor(palette.bg))
@@ -239,8 +257,9 @@ class Centrepiece:
             window,
             origin,
         )
-        self._arcs(p, cx, cy, r, palette, width / 2 - 6)
-        if state != "muted":
+        if sphere:
+            self._arcs(p, cx, cy, r, palette, width / 2 - 6)
+        if sphere and state != "muted":
             strength = 0.14 if palette.light else 0.34
             if state == "resting":
                 strength *= 0.5

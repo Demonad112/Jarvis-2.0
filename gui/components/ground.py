@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import math
 
-from PyQt6.QtCore import QRectF
+from PyQt6.QtCore import QPoint, QRectF
 from PyQt6.QtGui import QColor, QPainter
+from PyQt6.QtWidgets import QWidget
 
 CELL = 45
 
@@ -34,3 +35,10 @@ def paint_ground(
     while y < rect.bottom():
         painter.fillRect(QRectF(rect.left(), y, rect.width(), 1), lines)
         y += CELL
+
+
+def place_in_window(widget: QWidget) -> tuple[int, tuple[int, int]]:
+    """The window's width and where the widget lies in it, for paint_ground."""
+    window = widget.window()
+    corner = widget.mapTo(window, QPoint(0, 0))
+    return window.width(), (corner.x(), corner.y())

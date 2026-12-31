@@ -825,18 +825,18 @@ def save_read_answers(value: str) -> None:
         _patch_config(read_answers_aloud=value)
 
 
-HUD_STYLES = ("helix", "orbital", "core")
+HUD_STYLES = ("graphite", "helix", "orbital", "core")  # the first is the default
 
 
 def get_hud_style() -> str:
-    """Which non-face centrepiece the HUD draws."""
-    v = str(load_api_keys().get("hud_style", "helix")).strip().lower()
-    return v if v in HUD_STYLES else "helix"
+    """Which centrepiece the HUD draws."""
+    v = str(load_api_keys().get("hud_style", "")).strip().lower()
+    return v if v in HUD_STYLES else HUD_STYLES[0]
 
 
 def save_hud_style(style: str) -> None:
     s = str(style or "").strip().lower()
-    _save_flag("hud_style", s if s in HUD_STYLES else "helix")
+    _save_flag("hud_style", s if s in HUD_STYLES else HUD_STYLES[0])
 
 
 def _new_default_accent(data: dict) -> None:
@@ -846,10 +846,16 @@ def _new_default_accent(data: dict) -> None:
         del data["ui_color"]
 
 
+def _graphite_centrepiece(data: dict) -> None:
+    """Helix was the default until the sphere came. Other choices stay."""
+    if str(data.get("hud_style") or "").strip().lower() == "helix":
+        data["hud_style"] = "graphite"
+
+
 # What a change of the Qt window's look needs once in an existing profile.
 # "qt_look" in the config counts the steps done: a new step goes to the end,
 # and then also runs for people who have the earlier ones.
-_QT_LOOK_STEPS = (_new_default_accent,)
+_QT_LOOK_STEPS = (_new_default_accent, _graphite_centrepiece)
 
 
 def migrate_qt_look() -> bool:

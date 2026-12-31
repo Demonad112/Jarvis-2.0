@@ -68,7 +68,6 @@ from PyQt6.QtGui import (
     QFont,
     QFileSystemModel,
     QFontDatabase,
-    QFontMetricsF,
     QIcon,
     QKeySequence,
     QLinearGradient,
@@ -243,7 +242,6 @@ _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
 from gui.themes.typography import (
     FONT_MONO,
     FONT_UI,
-    R_L,
     R_S,
     TypeScale,
     load_fonts,
@@ -262,7 +260,9 @@ from gui.themes.styles import (
 )
 
 
+from gui.components.ground import paint_ground, place_in_window
 from gui.components.inputs import ChatInput
+from gui.components.sphere import START_TIME, START_TURN, Centrepiece, Palette
 from gui.panels.activity import ActivityPanel
 from gui.panels.system_monitor.metrics import _SysMetrics
 from gui.panels.system_monitor.widgets import MetricGauge, MetricTrendChart
@@ -374,15 +374,12 @@ class HudCanvas(QWidget):
         from memory.config_manager import get_hud_style
 
         self.hud_style = get_hud_style()
-        self._core_phase = 0.0
+        # The clocks start where a still picture is well composed.
+        self._core_phase = START_TIME
+        self._centrepiece = Centrepiece()
         self._orb_pts, self._orb_edges = self._make_orb_points(320)
         self._orb_ph = [random.uniform(0.0, 6.2832) for _ in self._orb_pts]
-        self._orb_rot = 0.0
-        # Small, fixed particle budget for the Matrix backdrop. Each stream is
-        # just a few numbers and glyphs; it reuses the HUD timer and painter.
-        self._matrix_streams = [
-            self._new_matrix_stream(random.uniform(-0.25, 1.0)) for _ in range(28)
-        ]
+        self._orb_rot = START_TURN
         self._pointer_target_x = 0.0
         self._pointer_target_y = 0.0
         self._pointer_tilt_x = 0.0
@@ -393,13 +390,14 @@ class HudCanvas(QWidget):
         self._orb_target_strength = 0.0
         self._orb_interaction = 0.0
         self.setMouseTracking(True)
+        # It paints all of itself, so the ground below need not be redrawn.
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self._sats = [
             (1.35, 0.5, 0.9, 0.0),
             (1.55, -0.9, -0.6, 2.1),
             (1.75, 1.3, 0.45, 4.0),
             (1.45, -0.2, -1.1, 5.2),
         ]
-        self._tick = 0
         self._scale = 1.0
         self._tgt_scale = 1.0
         self._halo = 55.0
@@ -427,6 +425,7 @@ class HudCanvas(QWidget):
         self._base_halo = 55.0
 
         self._low_resource_visuals = False
+        self.talk_keys = ""  # the keys to hold, while push-to-talk is on
         self._tmr = QTimer(self)
         self._tmr.setTimerType(Qt.TimerType.PreciseTimer)
         self._tmr.timeout.connect(self._step)
@@ -459,10 +458,10 @@ class HudCanvas(QWidget):
         self.speaking = self.state == "SPEAKING"
         if self._has_live_visual_activity():
             self._start_animation()
-        elif self._low_resource_visuals and self._tmr.isActive():
+        elif self._low_resource_visuals:
             self._tmr.stop()
             if self._on_screen():
-                self.update()
+                self.update()  # the clock may stand still already
 
     def set_low_resource_visuals(self, enabled: bool) -> None:
         """Use an event-driven HUD in low-resource mode.
@@ -610,7 +609,7 @@ class HudCanvas(QWidget):
 
     def _step(self):
         # Keep the widget responsive when it returns, but avoid running all
-        # avatar/orbit/matrix calculations at 60 Hz while the window is hidden
+        # avatar and orbit calculations at 60 Hz while the window is hidden
         # or minimized.
         visible = self._on_screen()
         pointer_animating = (
@@ -636,7 +635,6 @@ class HudCanvas(QWidget):
             self.update()
             return
 
-        self._tick += 1
         now = time.time()
 
         # ── Live audio reactivity ────────────────────────────────────────────
@@ -678,8 +676,6 @@ class HudCanvas(QWidget):
         # uses — one audio source, so the mouth can never drift out of sync.
         dt = now - self._step_t
         self._step_t = now
-        if not self._low_resource_visuals:
-            self._advance_matrix(dt)
         interaction_lerp = 1.0 - math.exp(-min(0.1, max(0.0, dt)) * 8.0)
         self._orb_interaction += (
             self._orb_target_strength - self._orb_interaction
@@ -794,52 +790,6 @@ class HudCanvas(QWidget):
         except Exception:
             return True  # never let a visibility check stop the HUD drawing
 
-    @staticmethod
-    def _new_matrix_stream(y: float) -> dict:
-        alphabet = "0123456789ABCDEF" if random.random() < 0.72 else "01"
-        length = random.randint(4, 8)
-        return {
-            "x": random.random(),
-            "y": y,
-            "speed": random.uniform(0.16, 0.34),
-            "length": length,
-            "chars": [random.choice(alphabet) for _ in range(length)],
-            "alphabet": alphabet,
-        }
-
-    def _advance_matrix(self, dt: float) -> None:
-        height = max(1, self.height())
-        step = min(0.1, max(0.0, dt))
-        for stream in self._matrix_streams:
-            stream["y"] += stream["speed"] * step
-            if stream["y"] - stream["length"] * 14 / height > 1.0:
-                stream.update(self._new_matrix_stream(-random.uniform(0.04, 0.3)))
-            elif self._tick % 9 == 0:
-                chars = stream["chars"]
-                chars[random.randrange(len(chars))] = random.choice(stream["alphabet"])
-
-    def _paint_matrix(self, painter: QPainter, width: int, height: int) -> None:
-        if width < 1 or height < 1:
-            return
-        painter.save()
-        painter.setFont(QFont(FONT_MONO, 9))
-        color = QColor(C.GREEN)
-        line_height = 14
-        for stream in self._matrix_streams:
-            x = int(stream["x"] * max(1, width - 12))
-            head_y = int(stream["y"] * height)
-            chars = stream["chars"]
-            for index, char in enumerate(chars):
-                y = head_y - (len(chars) - index - 1) * line_height
-                if y < 8 or y > height:
-                    continue
-                # Keep the code rain atmospheric behind the reactor and text.
-                alpha = 92 if index == len(chars) - 1 else 12 + 30 * index // len(chars)
-                color.setAlpha(alpha)
-                painter.setPen(color)
-                painter.drawText(x, y, char)
-        painter.restore()
-
     # ── reactor core ─────────────────────────────────────────────────────────
     # The centrepiece for anyone who did not want a face looking back at them.
     # Built from the same budget as the head — software QPainter, no GPU — and
@@ -852,7 +802,7 @@ class HudCanvas(QWidget):
         if self.muted:
             return qcol(C.MUTED_C), qcol(C.MUTED_C)
         if self.state in ("THINKING", "PROCESSING"):
-            return qcol(C.PRI), qcol(C.ACC2)
+            return qcol(C.PRI), qcol(C.PRI)
         return qcol(C.PRI), qcol(C.WHITE)
 
     def _paint_core(
@@ -1013,30 +963,10 @@ class HudCanvas(QWidget):
         p.setPen(QPen(blend(acc if live else main, 0.25 + 0.5 * amp), 1.6))
         p.drawLines(spikes)
 
-        # 8. The inner ring the name sits in.
+        # 8. The inner ring.
         inner = r * 0.355
         p.setPen(QPen(blend(acc, 0.30 + 0.45 * amp), 1.5))
         p.drawEllipse(QRectF(cx - inner, cy - inner, inner * 2, inner * 2))
-
-        # 9. The name, sized from the string rather than from the radius alone:
-        #    "J.A.R.V.I.S" and a name someone renamed to "MAX" are very
-        #    different widths, and a fixed fraction of r spills one of them past
-        #    the ring it is supposed to sit inside.
-        name = self._assistant_name or ""
-        if name:
-            space = max(1.0, r * 0.018)
-            fsz = max(
-                8, int(min(r * 0.105, (inner * 1.75) / max(1, len(name)) * 1.6 - space))
-            )
-            f = QFont(FONT_MONO, fsz, QFont.Weight.Bold)
-            f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, space)
-            p.setFont(f)
-            p.setPen(QPen(blend(qcol(C.WHITE), 0.6 + 0.4 * min(1.0, amp * 2)), 1))
-            p.drawText(
-                QRectF(cx - r, cy - fsz, r * 2, fsz * 2),
-                Qt.AlignmentFlag.AlignCenter,
-                name,
-            )
 
     @staticmethod
     def _make_orb_points(n: int = 320):
@@ -1158,18 +1088,6 @@ class HudCanvas(QWidget):
                 p.drawEllipse(
                     QPointF(cx + x1 * R * scale, cy + y * R * scale), rad, rad
                 )
-        name = self._assistant_name or ""
-        if name:
-            fsz = max(8, int(r * 0.075))
-            font = QFont(FONT_MONO, fsz, QFont.Weight.Bold)
-            font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, max(1.0, r * 0.02))
-            p.setFont(font)
-            p.setPen(QPen(rgba(C.WHITE, 150 + 100 * min(1, amp * 2)), 1))
-            p.drawText(
-                QRectF(cx - r, cy + R * 1.28, 2 * r, fsz * 2),
-                Qt.AlignmentFlag.AlignCenter,
-                name,
-            )
         p.setBrush(Qt.BrushStyle.NoBrush)
 
     @staticmethod
@@ -1226,7 +1144,7 @@ class HudCanvas(QWidget):
         self._orb_hit_center = (cx, cy_orb)
         self._orb_hit_radius = R * 1.42
 
-        amber = QColor("#f59e0b")
+        amber = qcol(C.AMBER)
         pri_col = qcol(C.PRI)
         white_col = qcol(C.WHITE)
         active_col = acc if thinking else (pri_col if speaking else main)
@@ -1410,28 +1328,43 @@ class HudCanvas(QWidget):
                 )
                 p.restore()
 
-        name = self._assistant_name or ""
-        if name:
-            fsz = max(8, int(r * 0.072))
-            font = QFont(FONT_MONO, fsz, QFont.Weight.Bold)
-            font.setLetterSpacing(
-                QFont.SpacingType.AbsoluteSpacing, max(2.2, r * 0.032)
-            )
-            p.setFont(font)
-            p.setPen(QPen(_rgba(qcol(C.TEXT), 145 if self.muted else 235), 1))
-            p.drawText(
-                QRectF(cx - r, cy_orb + R * 1.38, 2 * r, fsz * 2),
-                Qt.AlignmentFlag.AlignCenter,
-                name,
-            )
         p.setBrush(Qt.BrushStyle.NoBrush)
 
     def set_hud_style(self, style: str) -> None:
+        from memory.config_manager import HUD_STYLES
+
         normalized = str(style or "").strip().lower()
-        if normalized not in ("helix", "orbital", "core", "face"):
-            normalized = "helix"
-        self.hud_style = normalized
+        self.hud_style = normalized if normalized in HUD_STYLES else HUD_STYLES[0]
         self.update()
+
+    def _shown_state(self) -> tuple[str, str, str]:
+        """The shape of the centrepiece, the word on its chip and the hint."""
+        if self.muted:
+            return "muted", "MICROPHONE MUTED", "Press [F4] to turn the microphone on"
+        if self.speaking:
+            return "speaking", "SPEAKING", "Speaking. [ESC] interrupts"
+        if self.state in ("THINKING", "PROCESSING"):
+            return "thinking", self.state, "Working on it. [ESC] interrupts"
+        if self.state == "LISTENING":
+            hint = "Listening... speak now or press [F4]"
+            if self.talk_keys:  # the microphone is closed until they are held
+                hint = "Hold [{key}] to speak"
+            return "listening", "LISTENING", hint
+        # Asleep, starting or idle: he does not listen, so nothing says he does.
+        return "resting", self.state.replace("_", " "), ""
+
+    def _paint_older_style(
+        self, p: QPainter, cx: float, cy: float, width: float, height: float
+    ) -> None:
+        """One of the earlier centrepieces, in the place of the sphere."""
+        r = min(width * 0.46, height / 2 - 8)
+        if self.hud_style == "core":
+            self._paint_core(p, cx, cy, r, width, height)
+        elif self.hud_style == "orbital":
+            self._paint_orb3d(p, cx, cy, r, width, height)
+        else:
+            # Its shell is half of r, which once left room for the name below.
+            self._paint_helix(p, cx, cy + r * 0.05, r * 1.35, width, height)
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -1439,135 +1372,43 @@ class HudCanvas(QWidget):
             not p.isActive()
         ):  # device not ready (e.g. 0-size during layout) — skip cleanly
             return
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        _card = QPainterPath()
-        _card.addRoundedRect(
-            QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), R_L, R_L
-        )
-        p.setClipPath(_card)
-        p.fillRect(self.rect(), qcol(C.PANEL))
-
         W, H = self.width(), self.height()
-        if not self._low_resource_visuals:
-            self._paint_matrix(p, W, H)
-        cx, cy = W / 2, H / 2
-        fw = min(W, H)
-
-        # ── holographic head ────────────────────────────────────────────────
-        # Sized to the band between the top of the canvas and the status line,
-        # capped by width, so it fills the HUD at any window size — including
-        # fullscreen — without ever colliding with the status text below.
-        _sy_status = cy + fw * 0.40
-        if self._avatar is not None and self.hud_style == "face":
-            _band_t = 12.0
-            _band_h = max(60.0, _sy_status - 12.0 - _band_t)
-            _r_head = min(fw * 0.355, _band_h / (self._avatar.SPAN + 0.08))
-            _head_cy = _band_t + (_band_h - self._avatar.SPAN * _r_head) / 2.0 + _r_head
-
-            if self.muted:
-                _main = _acc = qcol(C.MUTED_C)
-            else:
-                _main = qcol(C.PRI)
-                if self.speaking:
-                    _acc = qcol(C.ACC)
-                elif self.state in ("THINKING", "PROCESSING"):
-                    _acc = qcol(C.ACC2)
-                elif self.state == "LISTENING":
-                    _acc = qcol(C.GREEN)
-                else:
-                    _acc = qcol(C.PRI)
-            self._avatar.paint(p, cx, _head_cy, _r_head, _main, _acc, qcol(C.BG))
-
-        # reactor core — the other centrepiece, and the fallback if the head
-        # could not be built. There is no third path: the old face.png branch
-        # was unreachable (no such file ships) and the bare orb it fell through
-        # to is what this replaces.
-        else:
-            _band_t = 12.0
-            _band_h = max(60.0, _sy_status - 12.0 - _band_t)
-            _r = min(W * 0.46, _band_h / 2.0)
-            if self.hud_style == "core":
-                self._paint_core(p, cx, _band_t + _band_h / 2.0, _r, W, _band_h)
-            elif self.hud_style == "orbital":
-                self._paint_orb3d(p, cx, _band_t + _band_h / 2.0, _r, W, _band_h)
-            else:
-                self._paint_helix(p, cx, _band_t + _band_h / 2.0, _r, W, _band_h)
-
-        # Compact status chip: draw its indicator instead of relying on emoji
-        # glyphs, which rendered as stray characters on some Windows fonts.
-        sy = _sy_status
-        if self.muted:
-            txt, col, ink = "MICROPHONE MUTED", C.MUTED_C, C.MUTED_C_TEXT
-        elif self.speaking:
-            txt, col, ink = "SPEAKING", C.ACC, C.ACC_TEXT
-        elif self.state == "THINKING":
-            txt, col, ink = "THINKING", C.ACC2, C.ACC2_TEXT
-        elif self.state == "PROCESSING":
-            txt, col, ink = "PROCESSING", C.ACC2, C.ACC2_TEXT
-        elif self.state == "LISTENING":
-            txt, col, ink = "LISTENING", C.GREEN, C.GREEN_TEXT
-        else:
-            txt, col, ink = self.state.replace("_", " "), C.PRI, C.ACCENT_TEXT
-        col = qcol(col)
+        state, word, hint = self._shown_state()
 
         # Keep assistive technology in sync with the same state rendered by
         # the HUD. Update only on transitions so the 30–60 Hz paint loop does
         # not repeatedly emit accessibility notifications.
         microphone_state = "muted" if self.muted else "unmuted"
         accessible_status = (
-            f"JARVIS status: {txt.lower()}. Microphone is {microphone_state}. "
+            f"JARVIS status: {word.lower()}. Microphone is {microphone_state}. "
             "Double-click the orbital display to toggle the microphone."
         )
         if self.accessibleDescription() != accessible_status:
             self.setAccessibleDescription(accessible_status)
 
-        status_font = QFont(FONT_MONO, 10, QFont.Weight.Bold)
-        status_metrics = QFontMetricsF(status_font)
-        chip_w = status_metrics.horizontalAdvance(txt) + 42
-        chip = QRectF((W - chip_w) / 2, sy, chip_w, 28)
-        p.setPen(QPen(qcol(C.BORDER_B), 1))
-        p.setBrush(QBrush(qcol(C.PANEL2, 220)))
-        p.drawRoundedRect(chip, 14, 14)
-        dot_x, dot_y = chip.left() + 15, chip.center().y()
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QBrush(qcol(col, 45)))
-        p.drawEllipse(QPointF(dot_x, dot_y), 7, 7)
-        p.setBrush(QBrush(col))
-        p.drawEllipse(QPointF(dot_x, dot_y), 3.2, 3.2)
-        p.setPen(QPen(qcol(ink), 1))
-        p.setFont(status_font)
-        p.drawText(
-            QRectF(dot_x + 11, chip.top(), chip_w - 31, chip.height()),
-            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-            txt,
+        # The sphere with its state ring takes the double click; an older style
+        # sets its own circle while it paints.
+        cx, cy, r = Centrepiece.place(W, H)
+        self._orb_hit_center, self._orb_hit_radius = (cx, cy), r * 1.25
+        language = getattr(self.window(), "_ui_language", None) or "en"
+        window_width, origin = place_in_window(self)
+        self._centrepiece.paint(
+            p,
+            W,
+            H,
+            Palette.current(),
+            state,
+            level=self._amp_disp,
+            time=self._core_phase,
+            turn=self._orb_rot,
+            tilt=(self._pointer_tilt_x, self._pointer_tilt_y),
+            name=self._assistant_name or "",
+            word=_translate(word, language),
+            hint=_translate(hint, language, key=self.talk_keys),
+            window_width=window_width,
+            origin=origin,
+            orb=None if self.hud_style == "graphite" else self._paint_older_style,
         )
-
-        # waveform — reacts to the real audio level (mic while listening,
-        # JARVIS's own voice while speaking). Falls back to a gentle idle
-        # ripple when there's no sound. _amp_disp is the smoothed 0–1 level.
-        wy = sy + 30
-        N, bw = 36, 8
-        wx0 = (W - N * bw) / 2
-        amp = self._amp_disp
-        mid = (N - 1) / 2.0
-        for i in range(N):
-            if self.muted:
-                hgt, cl = 2, qcol(C.MUTED_C)
-            else:
-                env = (1.0 - abs(i - mid) / mid) ** 0.7  # center-weighted hump
-                shimmer = 0.55 + 0.45 * math.sin(self._tick * 0.18 + i * 0.7)
-                idle = 3.0 + 2.0 * math.sin(self._tick * 0.09 + i * 0.6)
-                hgt = int(max(2, min(24, idle + amp * 22.0 * env * shimmer)))
-                if amp > 0.05:
-                    cl = qcol(C.PRI) if hgt > 12 else qcol(C.PRI_DIM)
-                else:
-                    cl = qcol(C.BORDER_B)
-            p.fillRect(QRectF(wx0 + i * bw, wy + 20 - hgt, bw - 1, hgt), cl)
-
-        p.setClipping(False)
-        p.setPen(QPen(qcol(C.BORDER_B, 46), 1))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), R_L, R_L)
         p.end()  # end deterministically so the backing store never flushes an active painter
 
 
@@ -7798,7 +7639,7 @@ class ContentReaderWindow(QWidget):
 
 
 class _GalaxyBG(QWidget):
-    """Solid app background that follows the active UI theme."""
+    """The ground of the window: one colour and a still grid."""
 
     def __init__(self):
         super().__init__()
@@ -7806,7 +7647,15 @@ class _GalaxyBG(QWidget):
 
     def paintEvent(self, _):
         p = QPainter(self)
-        p.fillRect(self.rect(), qcol(C.BG))
+        window_width, origin = place_in_window(self)
+        paint_ground(
+            p,
+            QRectF(self.rect()),
+            qcol(C.BG),
+            qcol(C.GRID),
+            window_width,
+            origin,
+        )
         p.end()
 
 
@@ -8919,6 +8768,7 @@ class MainWindow(QMainWindow):
 
         # Center column: HUD + resizable content panel via QSplitter
         self.hud = HudCanvas(face_path, _display)
+        self._show_talk_keys()
         self.hud.set_low_resource_visuals(self._background_mode)
         self.hud.muteToggleRequested.connect(self._toggle_mute)
         self.hud.setSizePolicy(
@@ -11643,13 +11493,16 @@ class MainWindow(QMainWindow):
         style_lbl.setStyleSheet(f"color: {C.TEXT_MED}; font-size: 8pt; font-weight: 600;")
         lay.addWidget(style_lbl)
 
-        style_row = QHBoxLayout()
-        style_row.setSpacing(6)
+        style_grid = QGridLayout()
+        style_grid.setSpacing(5)
         self._showcase_style_buttons = {}
-        for style_key, label in (
-            ("helix", "Helix Core"),
-            ("orbital", "Orbital"),
-            ("core", "Reactor Core"),
+        for index, (style_key, label) in enumerate(
+            (
+                ("graphite", "Graphite"),
+                ("helix", "Helix Core"),
+                ("orbital", "Orbital"),
+                ("core", "Reactor Core"),
+            )
         ):
             btn = QPushButton(self._tr(label))
             btn.setObjectName(f"showcase_style_{style_key}")
@@ -11658,9 +11511,9 @@ class MainWindow(QMainWindow):
             btn.clicked.connect(
                 lambda _checked=False, s=style_key: self._set_hud_style(s)
             )
-            style_row.addWidget(btn)
+            style_grid.addWidget(btn, index // 2, index % 2)
             self._showcase_style_buttons[style_key] = btn
-        lay.addLayout(style_row)
+        lay.addLayout(style_grid)
 
         panel_lbl = QLabel(self._tr("Quick panels"))
         panel_lbl.setStyleSheet(f"color: {C.TEXT_MED}; font-size: 8pt; font-weight: 600;")
@@ -11688,7 +11541,7 @@ class MainWindow(QMainWindow):
         hud = getattr(self, "hud", None)
         if hud is None:
             return
-        style = getattr(hud, "hud_style", "orbital")
+        style = getattr(hud, "hud_style", "")
         for key, btn in getattr(self, "_showcase_style_buttons", {}).items():
             btn.setChecked(style == key)
         active = None
@@ -11764,7 +11617,7 @@ class MainWindow(QMainWindow):
         from memory.config_manager import HUD_STYLES, save_hud_style
 
         s = str(style or "").strip().lower()
-        normalized = s if s in HUD_STYLES else "helix"
+        normalized = s if s in HUD_STYLES else HUD_STYLES[0]
         save_hud_style(normalized)
         hud = getattr(self, "hud", None)
         if hud is not None:
@@ -14117,6 +13970,7 @@ class MainWindow(QMainWindow):
         style_combo.setObjectName("hud_style_combo")
         style_combo.setStyleSheet(_combo_qss())
         for key, label in (
+            ("graphite", "Graphite"),
             ("helix", "Helix Core"),
             ("orbital", "Orbital (Classic)"),
             ("core", "Reactor Core"),
@@ -14127,7 +13981,7 @@ class MainWindow(QMainWindow):
         if idx >= 0:
             style_combo.setCurrentIndex(idx)
         style_combo.currentIndexChanged.connect(
-            lambda _i, cb=style_combo: self._set_hud_style(str(cb.currentData() or "helix"))
+            lambda _i, cb=style_combo: self._set_hud_style(str(cb.currentData()))
         )
         self._appearance_hud_style_combo = style_combo
         style_lay.addWidget(style_lbl)
@@ -18395,6 +18249,14 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._wake_btn.setStyleSheet(_off)
             self._wake_sleep_btn.hide()
 
+    def _show_talk_keys(self):
+        """Let the hint below the centrepiece say which keys open the microphone."""
+        from core.hotkey import chord_label
+        from memory.config_manager import get_push_to_talk_enabled
+
+        self.hud.talk_keys = chord_label() if get_push_to_talk_enabled() else ""
+        self.hud.update()
+
     def _refresh_talk_btns(self):
         """Repaint the push-to-talk row from the saved setting."""
         if not hasattr(self, "_ptt_btn"):
@@ -18445,6 +18307,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 want = False
         self._apply_ptt_shortcut(want and scope != "global")
         self._refresh_talk_btns()
+        self._show_talk_keys()
 
     def _apply_ptt_shortcut(self, needed: bool):
         """Bind the chord inside the window when no global hook is available.

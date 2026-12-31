@@ -49,6 +49,8 @@ def measure(HudCanvas, styles: list[str], low: bool) -> None:
     """Print the painting time per style, state and display scale."""
     from PyQt6.QtGui import QImage
 
+    from gui.components.sphere import START_TIME, START_TURN
+
     print(f"{TIME_SIZE[0]}x{TIME_SIZE[1]}, {TIME_FRAMES} pictures each, in ms")
     print(f"{'style':<10} {'scale':>5}  {'state':<10} {'median':>7} {'95%':>7}")
     for style in styles:
@@ -70,9 +72,8 @@ def measure(HudCanvas, styles: list[str], low: bool) -> None:
                 hud._amp_disp = level
                 times = []
                 for frame in range(TIME_FRAMES + 5):
-                    hud._tick = frame
-                    hud._core_phase = 1.2 + frame / 30
-                    hud._orb_rot = 0.6 + frame / 60
+                    hud._core_phase = START_TIME + frame / 30
+                    hud._orb_rot = START_TURN + frame / 60
                     started = time.perf_counter()
                     hud.render(image)
                     times.append((time.perf_counter() - started) * 1000)
@@ -91,6 +92,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=ROOT / "design" / "out")
     parser.add_argument("--name", default="", help="file name; the variant by default")
     parser.add_argument("--variant", default="", help="a file in design/variants")
+    parser.add_argument("--style", default="graphite", help="e.g. helix")
     parser.add_argument("--low", action="store_true", help="as in Low-resource mode")
     parser.add_argument("--accent", default="", help="hex colour, e.g. #ff8a3d")
     parser.add_argument("--mode", choices=("dark", "light"), default="dark")
@@ -140,7 +142,7 @@ def main() -> int:
         if hasattr(variant, "setup"):
             variant.setup(HudCanvas, styles)
     if args.time:
-        shown = ["variant"] if args.variant else ["orbital", "core"]
+        shown = ["variant"] if args.variant else ["graphite", "orbital", "core"]
         measure(HudCanvas, ["helix", *shown], args.low)
         return 0
     sheet = QImage(HUD * len(STATES), HUD + STRIP, QImage.Format.Format_ARGB32)
@@ -150,16 +152,13 @@ def main() -> int:
     for column, (state, level, muted) in enumerate(STATES):
         random.seed(7)  # the same points every time, so variants compare
         hud = HudCanvas("")
-        if args.variant:
-            hud.hud_style = "orbital"
+        hud.set_hud_style("orbital" if args.variant else args.style)
         hud._tmr.stop()
         hud._low_resource_visuals = args.low
         hud.resize(HUD, HUD)
         hud.muted = muted
         hud.set_activity_state(state)
         hud._tmr.stop()
-        hud._orb_rot = 0.6
-        hud._core_phase = 1.2
         hud._amp_disp = hud._live_amp = level
         painter.drawPixmap(column * HUD, 0, hud.grab())
         hud.deleteLater()

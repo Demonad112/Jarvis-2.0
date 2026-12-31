@@ -57,7 +57,7 @@ The new window offers theme, accent, size, glass or solid, density, corners and 
 
 Settings → Appearance: dark or light, any accent colour, window opacity (60–100%). A custom accent also tints every surface; only the default cyan keeps the original near-black blue.
 
-`hud_style` (`core` / `orbital`) looks like a setting but **has no effect**: the Qt window always draws the orb.
+`hud_style` picks the centrepiece: `graphite` (the sphere, default), `helix`, `orbital` or `core`. It is Style in Settings → Appearance.
 
 ## Where the look lives
 
@@ -68,18 +68,21 @@ Settings → Appearance: dark or light, any accent colour, window opacity (60–
 | Fonts | `gui/themes/typography.py` (Inter, JetBrains Mono, with system fallbacks); the files are in `assets/fonts/` and `load_fonts()` registers them |
 | Buttons, fields, lists, tabs, scrollbars, menus | `gui/themes/styles.py` |
 | Live theme switching | `gui/themes/manager.py` |
-| Centrepiece | `HudCanvas` in `gui/app/main_window.py` |
+| Centrepiece | `HudCanvas` in `gui/app/main_window.py` (state, clocks, older styles), `gui/components/sphere.py` (painting) |
+| Ground and grid | `gui/components/ground.py` |
 | Main layout | `MainWindow._build_header`, `_build_left_panel`, `_build_right_panel`, `_build_input_row`, `_build_footer` |
 | Mini window | `MiniOrb`, `_MiniOrbPaint` |
 | Icons | `assets/icons/*.svg`, tinted in code |
 
 ### The centrepiece
 
-`HudCanvas.paintEvent` draws, in order: the card, falling digits (`_paint_matrix`), the orb (`_paint_orb3d`), the status chip and the sound bars.
+`HudCanvas.paintEvent` hands everything to `Centrepiece.paint`. It draws, in order: the still layer (ground, grid, arcs, name, state chip, hint), which is one prepared picture; the sphere, or an older style in its place; the sound bars.
 
-- `_core_colours()` picks the colours for muted and thinking.
+- `_shown_state()` picks the shape, the word and the hint. Asleep, starting and idle are `resting`: only LISTENING may look as if he listens.
+- `HudCanvas` paints all of itself, so the ground behind it is not redrawn. Both take their place in the window from `place_in_window`, so there is one grid.
+
+- `_core_colours()` picks the colours of the older styles.
 - `_step()` moves the animation; `_amp_disp` (0–1) is the smoothed sound level, `_core_phase` and `_orb_rot` are the clocks.
-- `_paint_core()` is a complete second design, a reactor, that nothing calls.
 - A replacement must set `_orb_hit_center` and `_orb_hit_radius`, or the pointer and double-click-to-mute stop working.
 
 ## Traps
@@ -89,7 +92,7 @@ Settings → Appearance: dark or light, any accent colour, window opacity (60–
 - **`apply_ui_theme()` saves** to the registry, shared with the real app. For experiments set `tokens.THEME_MODE` instead, as the preview does.
 - **Status colours carry meaning** (green, amber, orange, red) and stay the same in every theme.
 - **A test pins the orb:** `test_hud_restores_original_orbital_renderer` in `tests/test_cursor_assistant_ui.py`. A new centrepiece has to update it on purpose.
-- **Low-resource mode has to look good too.** With it on, the falling digits are hidden and the picture stands still unless JARVIS speaks, thinks or is touched. So a design must work as a still image.
+- **Low-resource mode has to look good too.** With it on, the picture stands still unless JARVIS speaks, thinks or is touched. So a design must work as a still image.
 - **Painting is on the processor**, up to 30 times a second. Avoid blur and large numbers of shapes.
 
 ## Preview
@@ -99,6 +102,7 @@ Renders four states, sample controls and the palette to `design/out/`, without o
 ```powershell
 .\.venv\Scripts\python.exe design\preview_look.py --low
 .\.venv\Scripts\python.exe design\preview_look.py --accent "#ff8a3d" --name amber --low
+.\.venv\Scripts\python.exe design\preview_look.py --style helix --low
 .\.venv\Scripts\python.exe design\preview_look.py --variant reactor_core --low
 ```
 
@@ -109,6 +113,7 @@ The whole window, with sample readings and a sample conversation, and the painti
 ```powershell
 .\.venv\Scripts\python.exe design\preview_window.py --state listening
 .\.venv\Scripts\python.exe design\preview_look.py --time
+.\.venv\Scripts\python.exe design\preview_window.py --time
 ```
 
 `design/graphite/` holds the specification of the Graphite look, which is being built in phases. Its pictures are the target, not the present state.

@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -149,61 +150,43 @@ class CursorAssistantUiTests(unittest.TestCase):
         self.assertEqual(chart._samples[-1], (34.0, 66.0))
 
     def test_hud_restores_original_orbital_renderer(self):
-        # hud_style selects between Helix Core ("helix", default), 3D Orbital
-        # ("orbital", classic), and Reactor Core ("core"), keeping hit targets
-        # updated for hover and double-click-to-mute in every mode.
-        with patch.object(config_manager, "get_hud_style", return_value="helix"):
+        # The sphere is the default; the three older centrepieces stay, and each
+        # keeps the target for hover and double-click-to-mute up to date.
+        with patch.object(config_manager, "get_hud_style", return_value="graphite"):
             canvas = HudCanvas("", "JARVIS")
+        painters = {
+            "graphite": (canvas._centrepiece, "_sphere"),
+            "helix": (canvas, "_paint_helix"),
+            "orbital": (canvas, "_paint_orb3d"),
+            "core": (canvas, "_paint_core"),
+        }
         try:
             canvas.resize(320, 320)
             image = QImage(320, 320, QImage.Format.Format_ARGB32)
             image.fill(Qt.GlobalColor.transparent)
-            with (
-                patch.object(canvas, "_paint_helix", wraps=canvas._paint_helix) as helix,
-                patch.object(canvas, "_paint_core", wraps=canvas._paint_core) as core,
-                patch.object(canvas, "_paint_orb3d", wraps=canvas._paint_orb3d) as orbital,
-            ):
-                canvas.render(image)
-                helix.assert_called_once()
-                orbital.assert_not_called()
-                core.assert_not_called()
-                self.assertIsNotNone(canvas._orb_hit_center)
-                self.assertGreater(canvas._orb_hit_radius, 0)
-
-            canvas._orb_hit_center = None
-            canvas._orb_hit_radius = 0.0
-            canvas.set_hud_style("orbital")
-            with (
-                patch.object(canvas, "_paint_helix", wraps=canvas._paint_helix) as helix,
-                patch.object(canvas, "_paint_core", wraps=canvas._paint_core) as core,
-                patch.object(canvas, "_paint_orb3d", wraps=canvas._paint_orb3d) as orbital,
-            ):
-                canvas.render(image)
-                orbital.assert_called_once()
-                helix.assert_not_called()
-                core.assert_not_called()
-                self.assertIsNotNone(canvas._orb_hit_center)
-                self.assertGreater(canvas._orb_hit_radius, 0)
-
-            canvas._orb_hit_center = None
-            canvas._orb_hit_radius = 0.0
-            canvas.set_hud_style("core")
-            with (
-                patch.object(canvas, "_paint_helix", wraps=canvas._paint_helix) as helix,
-                patch.object(canvas, "_paint_core", wraps=canvas._paint_core) as core,
-                patch.object(canvas, "_paint_orb3d", wraps=canvas._paint_orb3d) as orbital,
-            ):
-                canvas.render(image)
-                core.assert_called_once()
-                helix.assert_not_called()
-                orbital.assert_not_called()
-                self.assertIsNotNone(canvas._orb_hit_center)
-                self.assertGreater(canvas._orb_hit_radius, 0)
+            for style in painters:
+                with self.subTest(style=style):
+                    canvas.set_hud_style(style)
+                    canvas._orb_hit_center = None
+                    canvas._orb_hit_radius = 0.0
+                    called = {}
+                    with ExitStack() as patches:
+                        for name, (owner, method) in painters.items():
+                            called[name] = patches.enter_context(
+                                patch.object(
+                                    owner, method, wraps=getattr(owner, method)
+                                )
+                            )
+                        canvas.render(image)
+                    for name, painter in called.items():
+                        self.assertEqual(painter.call_count, int(name == style), name)
+                    self.assertIsNotNone(canvas._orb_hit_center)
+                    self.assertGreater(canvas._orb_hit_radius, 0)
         finally:
             canvas._tmr.stop()
             canvas.close()
 
-    def test_hud_orbit_uses_red_for_mute_and_amber_accents_for_thinking(self):
+    def test_hud_orbit_uses_red_for_mute_and_ice_for_thinking(self):
         apply_ui_theme("dark")
         apply_ui_accent(DEFAULT_UI_COLOR)
         canvas = HudCanvas("", "JARVIS")
@@ -216,7 +199,7 @@ class CursorAssistantUiTests(unittest.TestCase):
             canvas.state = "THINKING"
             main, accent = canvas._core_colours()
             self.assertEqual(main.name(), C.PRI)
-            self.assertEqual(accent.name(), C.ACC2)
+            self.assertEqual(accent.name(), C.PRI)
 
             canvas.muted = True
             main, accent = canvas._core_colours()

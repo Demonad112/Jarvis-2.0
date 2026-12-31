@@ -7,6 +7,7 @@ r"""Render the whole Qt window with sample data to a PNG file.
 It uses a temporary profile, sample readings and a sample conversation, and it
 never calls apply_ui_theme(), which would save the theme of the real app.
 No window is shown. preview_look.py is the one for the centrepiece alone.
+--time measures how long the window takes to repaint its centrepiece.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -59,6 +61,31 @@ def _size(text: str) -> tuple[int, int]:
     return int(match[1]), int(match[2])
 
 
+def measure(window, style: str, state: str) -> None:
+    """Print the time of one repaint of the centrepiece inside the window."""
+    hud, ground = window.hud, window.centralWidget()
+    redrawn = []
+    painted = type(ground).paintEvent
+    with patch.object(
+        type(ground),
+        "paintEvent",
+        lambda self, event: (redrawn.append(1), painted(self, event))[1],
+    ):
+        times = []
+        for frame in range(205):
+            hud._core_phase += 1 / 30
+            hud._orb_rot += 1 / 60
+            started = time.perf_counter()
+            hud.repaint()
+            times.append((time.perf_counter() - started) * 1000)
+    times = sorted(times[5:])  # the first pictures fill the caches
+    print(
+        f"{style} {state}, {hud.width()}x{hud.height()}: median "
+        f"{times[100]:.2f} ms, 95% {times[190]:.2f} ms; "
+        f"the ground behind it was redrawn {len(redrawn)} times"
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=ROOT / "design" / "out")
@@ -69,6 +96,7 @@ def main() -> int:
     parser.add_argument("--style", default="", help="centrepiece, e.g. helix")
     parser.add_argument("--lang", choices=("en", "ru", "uz"), default="en")
     parser.add_argument("--size", type=_size, default=(1440, 810))
+    parser.add_argument("--time", action="store_true", help="measure painting")
     args = parser.parse_args()
 
     from PyQt6.QtCore import QCoreApplication, Qt
@@ -89,6 +117,7 @@ def main() -> int:
         parser.error(f"not a colour: {args.accent}")
 
     from gui.app import main_window as implementation
+    from gui.components.sphere import START_TIME, START_TURN
 
     readings = {**implementation._metrics.snapshot(), **READINGS}
     random.seed(7)  # the same picture every time
@@ -122,7 +151,10 @@ def main() -> int:
         hud = window.hud
         hud._tmr.stop()
         hud._live_amp = hud._amp_disp = LEVELS[args.state]
-        hud._orb_rot, hud._core_phase = 0.6, 1.2
+        hud._core_phase, hud._orb_rot = START_TIME, START_TURN
+        if args.time:
+            measure(window, args.style or "default style", args.state)
+            return 0
         picture = window.grab()
 
     args.out.mkdir(parents=True, exist_ok=True)
