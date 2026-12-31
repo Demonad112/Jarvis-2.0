@@ -314,19 +314,6 @@ def test_the_pipe_lets_in_this_account_only(endpoint, gateway):
     assert rules == [f"{own} Allow"], done.stderr
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Unix access rights")
-def test_the_socket_is_in_a_folder_of_this_account_only(endpoint, gateway):
-    file = transport._path(endpoint)
-    assert file.stat().st_mode & 0o077 == 0
-    assert file.parent.stat().st_mode & 0o077 == 0
-    file.parent.chmod(0o755)
-    try:
-        with pytest.raises(PermissionError):
-            transport.listen(f"{endpoint}-b")
-    finally:
-        file.parent.chmod(0o700)
-
-
 # ── the interface port behind it ─────────────────────────────────────────────
 
 

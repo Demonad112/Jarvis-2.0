@@ -153,29 +153,41 @@ _WRAP_EXTERNAL_TOOLS = frozenset(
 )
 
 
+# A status line that is nothing but machine words may stay outside the wrapper.
+_STATUS_LINE = re.compile(
+    r"status=(?:done|unverified|failed|ask|started)(?: [a-z_]+=[A-Za-z0-9_.-]{1,40})*"
+)
+
+
 def _wrap_untrusted_if_needed(tool: Tool, caller: Caller, result: Any) -> Any:
     """Wrap untrusted external tool output in <<<UNTRUSTED>>> markers idempotently.
 
-    Preserves leading machine status lines (e.g. `status=done ...`) and control
-    markers (`[CONFIRMATION_PENDING]`) while wrapping any external body text.
+    Nothing the text says about itself is believed: it is left as it is only if
+    it is one complete wrapper, or the words of a question core/confirm put up.
+    A leading status stays readable for the program; on a connected or external
+    tool only its first word, since the rest of the line is not ours.
     The card and mail channels retain structured results for their consumers,
     which handle external content at the point it is displayed or sent to a model.
     """
     if caller.channel in {"card", "mail"} or not isinstance(result, str) or not result:
         return result
-    if not (tool.external or tool.source == "connected" or tool.name in _WRAP_EXTERNAL_TOOLS):
+    foreign = tool.external or tool.source == "connected"
+    if not (foreign or tool.name in _WRAP_EXTERNAL_TOOLS):
         return result
-    if "<<<UNTRUSTED" in result or result.startswith("[CONFIRMATION_PENDING]"):
+    if isinstance(result, confirm.PendingText) or outcome.is_wrapped(result):
         return result
-    first_nl = result.find("\n")
-    if outcome.status(result):
-        if first_nl == -1:
-            return result
-        header, body = result[:first_nl], result[first_nl + 1 :]
-        if not body.strip():
-            return result
-        return f"{header}\n{outcome.untrusted(tool.name, body)}"
-    return outcome.untrusted(tool.name, result)
+    said = outcome.status(result)
+    if not said:
+        return outcome.untrusted(tool.name, result)
+    header, _, body = result.partition("\n")
+    if foreign or not _STATUS_LINE.fullmatch(header):
+        header = f"status={said}"
+        body = result.lstrip()[len(header) :].lstrip()
+    if not body.strip():
+        return header
+    if not outcome.is_wrapped(body):
+        body = outcome.untrusted(tool.name, body)
+    return f"{header}\n{body}"
 
 
 def _turn(name: str) -> AbstractContextManager:
@@ -351,7 +363,9 @@ class ToolGateway:
             with _turn(tool.name):
                 result = tool.run(args)
             extra["status"] = _status(result)
-            if is_outermost:
+            # A connected app's answer is marked where it arrives: the plugin
+            # that asked for it is not one whose results are wrapped.
+            if is_outermost or tool.source == "connected":
                 return _wrap_untrusted_if_needed(tool, permit.caller, result)
             return result
         except SystemExit as error:

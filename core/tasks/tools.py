@@ -251,7 +251,7 @@ class TaskTools:
         from core.action_loader import _call_handler
 
         result = str(_call_handler(name, handler, args, {}) or "Done.")
-        if "<<<UNTRUSTED" not in result and name in ("file_processor", "web_search"):
+        if not outcome.is_wrapped(result) and name in ("file_processor", "web_search"):
             result = outcome.untrusted(
                 "file" if name == "file_processor" else "web", result
             )

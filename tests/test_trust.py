@@ -332,9 +332,3 @@ def test_windows_tells_when_the_computer_is_locked_or_sleeps(monkeypatch):
         assert heard == ["the computer was locked"] * 2 + ["the computer went to sleep"]
     finally:
         lock._ended = before
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="other systems")
-def test_elsewhere_it_is_unknown(monkeypatch):
-    monkeypatch.undo()
-    assert lock.locked() is None and not lock.watch(print)

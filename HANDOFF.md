@@ -1,3 +1,20 @@
+# Handoff: untrusted markers, test and CI review (2026-12-31)
+
+- PR 40 also fixes outside tool results that could pass as already marked (`core/tool_gateway.py`, tests in `tests/test_tool_gateway.py`).
+- Removed: CI triggers for branches that no longer exist, one duplicate compile test, the tracked `.pytest-profile/` file.
+- Open: on 9fb6cfa the Python 3.12 job (run 52963819660) ended with exit 1 at 44% and named no test. efcc50a passed 3.12 and 3.14. Cause unknown.
+- Removed (user: "Yes"): the two tests that never ran on the Windows-only CI, in `test_ipc_gateway.py` and `test_trust.py`.
+
+---
+
+# Handoff: release workflow restored (2026-12-31)
+
+- `.github/workflows/release.yml` is back as in `ccf9f6c^` (user: "Restore release workflow"); `release.yml.txt` is removed. In effect once PR 40 is merged.
+- Open: the run of 2026-12-31 11:26 UTC failed in "Publish" because the `RELEASE_TOKEN` secret was not configured. Without it the next release fails the same way.
+- With `github.token`, the run before it got HTTP 403 on creating the release. Latest release: v2.0.12.
+
+---
+
 # Handoff: Graphite look of the Qt window (2026-12-31)
 
 - Goal: the look in `design/graphite/` replaces the present one in `gui/`; no change in behaviour. The plan has phases 0 to 9 and was approved by the user on 2026-12-30.

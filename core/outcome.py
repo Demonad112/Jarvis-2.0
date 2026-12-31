@@ -230,6 +230,19 @@ def untrusted(source: str, content: str) -> str:
     return f"{_OPEN.format(source=label or 'external')}\n{text}\n{_CLOSE}"
 
 
+_WHOLE_RE = re.compile(
+    r"<<<UNTRUSTED source=[a-z0-9_-]+>>>\n(.*)\n<<<END UNTRUSTED>>>", re.S
+)
+
+
+def is_wrapped(text: str) -> bool:
+    """Is the whole text one wrapper, with nothing before, after or closing early?
+
+    A marker somewhere inside proves nothing: a page can write one."""
+    found = _WHOLE_RE.fullmatch(text)
+    return bool(found) and _CLOSE not in found.group(1)
+
+
 _WRAP_RE = re.compile(
     r"<<<UNTRUSTED source=[^>]*>>>\n?(.*?)\n?<<<END UNTRUSTED>>>", re.S
 )

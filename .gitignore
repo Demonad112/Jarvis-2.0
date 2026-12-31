@@ -43,6 +43,7 @@ example_ui.py
 
 # ── Python build noise ────────────────────────────────────────────────────────
 __pycache__/
+.pytest-profile/
 *.py[cod]
 *$py.class
 *.so
