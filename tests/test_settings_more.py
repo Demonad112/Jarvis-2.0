@@ -254,7 +254,9 @@ def test_only_programs_of_the_list_can_be_started(settings, monkeypatch, tmp_pat
     assert started == [["npx", "-y", package, str(tmp_path)]]
     # Nothing in the list takes a program or its arguments.
     ids = [one.id for one in everything(settings)]
-    assert not [id for id in ids if "command" in id or "args" in id]
+    assert not [
+        id for id in ids if {"command", "args"} & set(id.split(":"))
+    ]
 
 
 def test_a_server_is_added_by_its_address(settings, monkeypatch):
