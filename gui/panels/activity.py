@@ -20,14 +20,10 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from gui.themes.tokens import C
-from gui.themes.typography import (
-    FONT_UI,
-    Tracking,
-    TypeScale,
-    Weights,
-    ui_font,
-)
+from gui.components.controls import controls_qss, overline
+from gui.components.panel import IconButton
+from gui.themes.tokens import C, Radius
+from gui.themes.typography import FONT_UI
 
 
 class ActivityPanel(QWidget):
@@ -41,7 +37,8 @@ class ActivityPanel(QWidget):
         self.setObjectName("ActivityPanel")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(
-            "QWidget#ActivityPanel { background:transparent; border:0; }"
+            controls_qss()
+            + "QWidget#ActivityPanel { background:transparent; border:0; }"
         )
         self._events: list[dict[str, str]] = []
 
@@ -49,12 +46,7 @@ class ActivityPanel(QWidget):
         root.setContentsMargins(2, 15, 2, 14)
         root.setSpacing(7)
 
-        heading = QLabel("ACTIVITY LOG")
-        heading.setFont(
-            ui_font(TypeScale.PANEL_TITLE, Weights.MEDIUM, Tracking.PANEL_TITLE)
-        )
-        heading.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
-        root.addWidget(heading)
+        root.addWidget(overline("ACTIVITY LOG"))
 
         controls = QHBoxLayout()
         controls.setSpacing(5)
@@ -71,14 +63,13 @@ class ActivityPanel(QWidget):
         ):
             self.filter_box.addItem(label, value)
         self.filter_box.setMinimumWidth(0)
+        # Not as wide as its longest entry, which would cut off the search.
+        self.filter_box.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.filter_box.setMinimumContentsLength(6)
         self.filter_box.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
-        )
-        self.filter_box.setStyleSheet(
-            f"QComboBox {{ background:{C.PANEL2}; color:{C.TEXT}; "
-            f"border:1px solid {C.BORDER}; border-radius:5px; padding:4px 7px; }}"
-            f"QComboBox QAbstractItemView {{ background:{C.PANEL2}; color:{C.TEXT}; "
-            f"selection-background-color:{C.PRI_GHO}; }}"
         )
         controls.addWidget(self.filter_box, 1)
 
@@ -90,22 +81,10 @@ class ActivityPanel(QWidget):
         self.search_input.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
         )
-        self.search_input.setStyleSheet(
-            f"QLineEdit {{ background:{C.PANEL2}; color:{C.TEXT}; "
-            f"border:1px solid {C.BORDER}; border-radius:5px; padding:5px 7px; }}"
-            f"QLineEdit:focus {{ border-color:{C.PRI_DIM}; }}"
-        )
         controls.addWidget(self.search_input, 2)
 
-        clear_button = QPushButton("×")
-        clear_button.setFixedSize(27, 27)
-        clear_button.setToolTip("Clear this Activity view")
-        clear_button.setAccessibleName("Clear Activity view")
-        clear_button.setStyleSheet(
-            f"QPushButton {{ color:{C.TEXT_DIM}; background:transparent; "
-            f"border:1px solid {C.BORDER}; border-radius:5px; }}"
-            f"QPushButton:hover {{ color:{C.RED_TEXT}; border-color:{C.RED}; }}"
-        )
+        clear_button = IconButton("clear.svg", "Clear Activity view")
+        clear_button.set_name("Clear Activity view", "Clear this Activity view")
         clear_button.clicked.connect(self.clear)
         controls.addWidget(clear_button)
         root.addLayout(controls)
@@ -143,27 +122,29 @@ class ActivityPanel(QWidget):
         self.event_list.viewport().setStyleSheet(f"background:{C.PANEL2}; border:0;")
         self.event_list.setStyleSheet(
             f"QListWidget {{ background:{C.PANEL2}; color:{C.TEXT}; "
-            f"border:1px solid {C.BORDER}; border-radius:7px; padding:3px; outline:0; }}"
-            f"QListWidget::item {{ padding:6px 5px; border-bottom:1px solid {C.BORDER}; }}"
-            f"QListWidget::item:selected {{ background:{C.PRI_GHO}; }}"
-            f"QScrollBar:vertical {{ background:{C.PANEL}; width:10px; "
-            f"margin:3px 2px 3px 0; border:0; border-radius:5px; }}"
+            f"border:1px solid {C.BORDER}; border-radius:{Radius.MD}px; padding:3px; outline:0; }}"
+            f"QListWidget::item {{ padding:6px 8px; border:0; border-radius:0; "
+            f"border-bottom:1px solid {C.BORDER}; }}"
+            f"QListWidget::item:hover {{ background:{C.PRI_GHO}; }}"
+            f"QListWidget::item:selected {{ background:{C.PANEL3}; }}"
+            f"QScrollBar:vertical {{ background:transparent; width:8px; "
+            f"margin:3px 2px 3px 0; border:0; }}"
             f"QScrollBar::handle:vertical {{ background:{C.BORDER_B}; "
-            f"min-height:28px; border-radius:4px; margin:1px; }}"
-            f"QScrollBar::handle:vertical:hover {{ background:{C.PRI_DIM}; }}"
+            f"min-height:28px; border-radius:2px; margin:1px; }}"
+            f"QScrollBar::handle:vertical:hover {{ background:{C.BORDER_H}; }}"
             f"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ "
             f"height:0; border:0; background:transparent; }}"
             f"QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ "
-            f"background:{C.PANEL}; }}"
-            f"QScrollBar:horizontal {{ background:{C.PANEL}; height:8px; "
+            f"background:transparent; }}"
+            f"QScrollBar:horizontal {{ background:transparent; height:8px; "
             f"border:0; margin:0; }}"
             f"QScrollBar::handle:horizontal {{ background:{C.BORDER_B}; "
-            f"min-width:28px; border-radius:4px; }}"
-            f"QScrollBar::handle:horizontal:hover {{ background:{C.PRI_DIM}; }}"
+            f"min-width:28px; border-radius:2px; }}"
+            f"QScrollBar::handle:horizontal:hover {{ background:{C.BORDER_H}; }}"
             f"QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ "
             f"width:0; border:0; background:transparent; }}"
             f"QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{ "
-            f"background:{C.PANEL}; }}"
+            f"background:transparent; }}"
         )
         self._content_stack.addWidget(self.event_list)
 
@@ -172,7 +153,8 @@ class ActivityPanel(QWidget):
         empty_state.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         empty_state.setAutoFillBackground(True)
         empty_state.setStyleSheet(
-            f"QWidget#activity_empty_state {{ background:{C.PANEL}; border:0; }}"
+            f"QWidget#activity_empty_state {{ background:{C.PANEL2}; "
+            f"border:1px solid {C.BORDER}; border-radius:{Radius.MD}px; }}"
         )
         empty_state.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding

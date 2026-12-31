@@ -6,7 +6,9 @@ from datetime import datetime
 import math
 from collections.abc import Mapping
 from PyQt6.QtCore import Qt, pyqtSignal, QDateTime
+from gui.components.controls import controls_qss, overline, set_kind
 from gui.themes.tokens import C
+from gui.themes.typography import TypeScale
 
 from PyQt6.QtWidgets import (
     QWidget,
@@ -34,7 +36,7 @@ class RemindersPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(9, 9, 9, 9)
         layout.setSpacing(8)
-        layout.addWidget(QLabel("REMINDERS"))
+        layout.addWidget(overline("REMINDERS"))
         self.message = QLineEdit()
         self.message.setObjectName("reminder_message")
         self.message.setAccessibleName("Reminder message")
@@ -48,10 +50,10 @@ class RemindersPanel(QWidget):
         self.when.setMinimumDateTime(QDateTime.currentDateTime().addSecs(60))
         layout.addWidget(self.when)
         row = QHBoxLayout()
-        self.create_button = QPushButton("+ Schedule Reminder")
+        self.create_button = set_kind(QPushButton("+ Schedule Reminder"), "primary")
         self.create_button.setAccessibleName("Schedule reminder")
         self.create_button.setMinimumHeight(34)
-        self.refresh_button = QPushButton("Refresh")
+        self.refresh_button = set_kind(QPushButton("Refresh"), "compact")
         self.refresh_button.setAccessibleName("Refresh reminders")
         self.refresh_button.setMinimumHeight(34)
         row.addWidget(self.create_button, 1)
@@ -63,7 +65,9 @@ class RemindersPanel(QWidget):
         self.list_widget.setAlternatingRowColors(True)
         self.list_widget.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
         layout.addWidget(self.list_widget, 1)
-        self.cancel_button = QPushButton("Cancel Selected Reminder")
+        self.cancel_button = set_kind(
+            QPushButton("Cancel Selected Reminder"), "quiet-danger"
+        )
         self.cancel_button.setAccessibleName("Cancel selected reminder")
         self.cancel_button.setMinimumHeight(34)
         self.cancel_button.setEnabled(False)
@@ -72,7 +76,7 @@ class RemindersPanel(QWidget):
             "Reminders are registered with the operating system and persist after JARVIS closes."
         )
         self.info.setWordWrap(True)
-        self.info.setStyleSheet(f"color: {C.TEXT_DIM};")
+        self.info.setObjectName("reminder_info")
         layout.addWidget(self.info)
         self.create_button.clicked.connect(self._create)
         self.refresh_button.clicked.connect(self.refresh_requested.emit)
@@ -81,27 +85,17 @@ class RemindersPanel(QWidget):
         self.set_reminders([])
 
     def _stylesheet(self):
-        return f"""
+        return controls_qss() + f"""
         QWidget#RemindersPanel {{ background: transparent; color: {C.TEXT}; }}
-        QWidget#RemindersPanel QLabel {{ color: {C.TEXT}; background: transparent; }}
-        QWidget#RemindersPanel QLineEdit, QWidget#RemindersPanel QDateTimeEdit {{
-            background: {C.PANEL2}; color: {C.TEXT}; border: 1px solid {C.BORDER};
-            border-radius: 6px; padding: 7px;
+        QWidget#RemindersPanel QLabel {{ background: transparent; }}
+        QWidget#RemindersPanel QLabel#reminder_info {{
+            color: {C.TEXT_DIM}; font-size: {TypeScale.DATA}px;
         }}
-        QWidget#RemindersPanel QListWidget {{
-            background: {C.PANEL}; color: {C.TEXT}; border: 1px solid {C.BORDER}; border-radius: 7px;
-        }}
-        QWidget#RemindersPanel QListWidget::item {{ padding: 8px; border-bottom: 1px solid {C.BORDER}; }}
-        QWidget#RemindersPanel QListWidget::item:selected {{ background: {C.PRI_GHO}; color: {C.TEXT}; }}
-        QWidget#RemindersPanel QPushButton {{ background: {C.PANEL2}; color: {C.TEXT};
-            border: 1px solid {C.BORDER}; border-radius: 6px; padding: 7px; }}
-        QWidget#RemindersPanel QPushButton:hover {{ background: {C.PRI_GHO}; border-color: {C.PRI}; }}
-        QWidget#RemindersPanel QPushButton:disabled {{ color: {C.TEXT_DIM}; }}
+        QListWidget::item {{ padding: 8px; border-bottom: 1px solid {C.BORDER}; }}
         """
 
     def refresh_theme(self):
         self.setStyleSheet(self._stylesheet())
-        self.info.setStyleSheet(f"color: {C.TEXT_DIM};")
         self.update()
 
     def _create(self):

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt, pyqtSignal, QDateTime
+from PyQt6.QtCore import Qt, pyqtSignal, QDateTime, QSize
 from core.system.opening import open_target, show_in_folder
-from gui.themes.tokens import C
+from gui.components.controls import controls_qss, heading, overline, set_kind
+from gui.components.panel import ShortLabel
+from gui.themes.tokens import C, Radius
+from gui.themes.typography import TypeScale, Weights, ui_font
 
 from PyQt6.QtWidgets import (
     QComboBox,
@@ -35,6 +38,14 @@ from PyQt6.QtWidgets import (
 )
 
 _ACTIVE = {"queued", "scheduled", "running", "waiting_quota"}
+_ROW_FRAME = 6  # 2px margin and 1px outline, above and below
+# The colour of a state's word, as everywhere else in the window.
+_STATUS_TONES = {
+    "running": "WARM_TEXT",
+    "waiting_quota": "ACC_TEXT",
+    "done": "GREEN_TEXT",
+    "failed": "RED_TEXT",
+}
 
 
 class TaskPanel(QWidget):
@@ -73,11 +84,8 @@ class TaskPanel(QWidget):
             Qt.ScrollBarPolicy.ScrollBarAsNeeded
         )
         self._scroll_area.setStyleSheet(
-            f"QScrollArea#TaskPanelScrollArea {{ background:transparent; border:0; }}"
+            "QScrollArea#TaskPanelScrollArea { background:transparent; border:0; }"
             "QWidget#TaskPanelContent, QWidget#TaskPanelViewport { background:transparent; }"
-            "QScrollBar:vertical { background:transparent; width:8px; margin:2px; }"
-            f"QScrollBar::handle:vertical {{ background:{C.BORDER_B}; border-radius:4px; min-height:28px; }}"
-            f"QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {{ height:0; }}"
         )
         self._scroll_area.viewport().setObjectName("TaskPanelViewport")
         content = QWidget()
@@ -90,18 +98,12 @@ class TaskPanel(QWidget):
         root.setSpacing(7)
         root.setSizeConstraint(QVBoxLayout.SizeConstraint.SetMinimumSize)
         outer.addWidget(self._scroll_area)
-        section_label = QLabel("TASKS")
-        section_label.setObjectName("task_section_label")
-        root.addWidget(section_label)
+        root.addWidget(overline("TASKS"))
         self.active_summary = QLabel("No active background tasks")
         self.active_summary.setObjectName("task_active_summary")
         self.active_summary.setTextFormat(Qt.TextFormat.PlainText)
         self.active_summary.setWordWrap(True)
         self.active_summary.setMaximumHeight(68)
-        self.active_summary.setStyleSheet(
-            f"color: {C.ACCENT_TEXT}; background: {C.PANEL2}; border: 1px solid {C.BORDER}; "
-            "border-radius: 6px; padding: 7px;"
-        )
         root.addWidget(self.active_summary)
         self.search_box = QLineEdit()
         self.search_box.setObjectName("task_search")
@@ -136,21 +138,28 @@ class TaskPanel(QWidget):
             self.sort_box.addItem(label, value)
         self.sort_box.setToolTip("Sort tasks")
         self.sort_box.setCurrentIndex(self.sort_box.findData("newest"))
-        for widget in (self.filter_box, self.agent_filter, self.sort_box):
+        for widget, share in (
+            (self.filter_box, 2),
+            (self.agent_filter, 3),
+            (self.sort_box, 3),
+        ):
             widget.setMinimumWidth(0)
             widget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             widget.setMinimumHeight(26)
             widget.setMaximumHeight(30)
-            filter_row.addWidget(widget, 1)
+            filter_row.addWidget(widget, share)
         controls.addLayout(filter_row)
         action_row = QHBoxLayout()
         action_row.setSpacing(4)
         self.new_button = QPushButton("+ New")
         self.new_button.setObjectName("task_new_button")
+        set_kind(self.new_button, "primary")
         self.new_button.setMinimumHeight(25)
         self.new_button.setMaximumHeight(29)
         self.refresh_button = QPushButton("↻")
         self.refresh_button.setObjectName("task_refresh_button")
+        set_kind(self.refresh_button, "compact")
+        self.refresh_button.setMaximumWidth(44)
         self.refresh_button.setToolTip("Refresh tasks")
         self.refresh_button.setMinimumHeight(25)
         self.refresh_button.setMaximumHeight(29)
@@ -209,6 +218,7 @@ class TaskPanel(QWidget):
             self.show_report_folder_button,
         )
         for index, button in enumerate(report_buttons):
+            set_kind(button, "compact")
             button.setMinimumWidth(0)
             button.setMaximumHeight(30)
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -224,6 +234,7 @@ class TaskPanel(QWidget):
         for index, button in enumerate(
             (self.open_workspace_button, self.download_all_button)
         ):
+            set_kind(button, "compact")
             button.setMinimumWidth(0)
             button.setMaximumHeight(30)
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -244,6 +255,8 @@ class TaskPanel(QWidget):
         self.clear_history_button.setToolTip(
             "Permanently delete all completed, failed and cancelled tasks"
         )
+        set_kind(self.delete_button, "quiet-danger")
+        set_kind(self.clear_history_button, "quiet-danger")
         history_actions.addWidget(self.delete_button, 0, 0)
         history_actions.addWidget(self.clear_history_button, 0, 1)
         history_actions.setColumnStretch(0, 1)
@@ -262,10 +275,6 @@ class TaskPanel(QWidget):
         self.empty_label.setMaximumHeight(110)
         self.empty_label.setWordWrap(True)
         self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.empty_label.setStyleSheet(
-            f"border: 1px dashed {C.BORDER}; border-radius: 8px; "
-            f"padding: 12px; color: {C.TEXT_DIM};"
-        )
         root.addWidget(self.empty_label, 1)
         actions = QHBoxLayout()
         actions.setSpacing(5)
@@ -279,6 +288,7 @@ class TaskPanel(QWidget):
             self.finish_button,
             self.steer_button,
         ):
+            set_kind(button, "compact")
             button.setMinimumWidth(0)
             button.setMaximumHeight(32)
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -333,72 +343,48 @@ class TaskPanel(QWidget):
     def refresh_theme(self):
         """Rebuild panel and dialog styles from the live application palette."""
         self.setStyleSheet(self._panel_stylesheet())
-        if hasattr(self, "active_summary"):
-            self.active_summary.setStyleSheet(
-                f"color: {C.ACCENT_TEXT}; background: {C.PANEL2}; border: 1px solid {C.BORDER}; "
-                "border-radius: 6px; padding: 7px;"
-            )
         self.update()
 
     def _panel_stylesheet(self):
-        bg, surface = C.PANEL, C.PANEL2
-        text, muted, border, accent = C.TEXT, C.TEXT_DIM, C.BORDER, C.PRI
-        selected_bg = C.PRI_GHO
-        return f"""
-        QWidget#TaskPanel {{ background: transparent; color: {text}; }}
-        QWidget#TaskPanel QLabel {{ color: {text}; background: transparent; }}
-        QWidget#TaskPanel QLabel#task_details_title {{ color: {accent}; font-weight: 600; padding: 2px; }}
-        QWidget#TaskPanel QLabel#task_section_label {{ font-weight: 600; padding: 2px 4px; }}
-        QWidget#TaskPanel QLabel#task_empty {{ color: {muted}; padding: 10px; }}
-        QWidget#TaskPanel QLabel#task_stats {{ color: {muted}; font-size: 10px; padding: 2px 4px; }}
-        QWidget#TaskPanel QLineEdit, QWidget#TaskPanel QComboBox {{
-            background: {surface}; color: {text}; border: 1px solid {border};
-            border-radius: 7px; padding: 5px 8px; min-height: 22px; max-height: 32px;
+        # The shared controls, and what only this panel has.
+        return controls_qss() + f"""
+        QDialog {{ background: {C.PANEL}; color: {C.TEXT}; }}
+        QWidget#TaskPanel {{ background: transparent; color: {C.TEXT}; }}
+        QWidget#TaskPanel QLabel {{ background: transparent; }}
+        QLabel#task_active_summary {{
+            color: {C.TEXT_MED}; background: {C.PANEL2};
+            border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; padding: 7px 10px;
         }}
-        QWidget#TaskPanel QComboBox QAbstractItemView {{
-            background: {surface}; color: {text}; selection-background-color: {selected_bg};
-            border: 1px solid {border};
+        QLabel#task_details_title {{ color: {C.WHITE}; font-weight: 600; padding: 2px; }}
+        QLabel#task_empty {{
+            color: {C.TEXT_DIM}; border: 1px dashed {C.BORDER};
+            border-radius: {Radius.MD}px; padding: 12px;
         }}
-        QWidget#TaskPanel QPushButton {{
-            background: {surface}; color: {text}; border: 1px solid {border};
-            border-radius: 7px; padding: 5px 8px; min-height: 24px; max-height: 32px;
+        QLabel#task_stats {{
+            color: {C.TEXT_DIM}; font-size: {TypeScale.DATA}px; padding: 2px 4px;
         }}
-        QWidget#TaskPanel QPushButton:hover {{ background: {selected_bg}; border-color: {accent}; }}
-        QWidget#TaskPanel QPushButton:pressed {{ background: {selected_bg}; border-color: {accent}; }}
-        QWidget#TaskPanel QPushButton:focus {{ border-color: {accent}; }}
-        QWidget#TaskPanel QPushButton#task_new_button {{
-            color: {accent}; background: {selected_bg}; border-color: {C.PRI_DIM};
-            font-weight: 600;
+        QWidget#TaskPanelContent QComboBox {{ padding: 4px 16px 4px 6px; }}
+        QWidget#TaskPanelContent QComboBox::drop-down {{ width: 16px; }}
+        QWidget#TaskPanelContent QComboBox::down-arrow {{ width: 12px; height: 12px; }}
+        QPushButton[kind="primary"], QPushButton[kind="compact"] {{ padding: 4px 8px; }}
+        QPushButton[kind="quiet-danger"] {{ padding: 4px 8px; }}
+        QListWidget#task_list::item {{
+            background: {C.PANEL3}; border: 1px solid {C.BORDER};
+            padding: 0; margin: 2px 0;
         }}
-        QWidget#TaskPanel QPushButton#task_new_button:hover {{
-            background: {selected_bg}; border-color: {accent};
+        QListWidget#task_list::item:hover {{ border-color: {C.BORDER_H}; }}
+        QListWidget#task_list::item:selected {{
+            background: {C.PRI_GHO}; border-color: {C.PRI_DIM};
         }}
-        QWidget#TaskPanel QPushButton#task_refresh_button {{
-            max-width: 38px; color: {accent};
-        }}
-        QWidget#TaskPanel QPushButton:disabled {{ color: {muted}; border-color: {border}; }}
-        QWidget#TaskPanel QListWidget {{ background: {bg}; border: 1px solid {border}; border-radius: 7px; padding: 4px; outline: none; }}
-        QWidget#TaskPanel QListWidget::item {{ color: {text}; background: {surface}; border: 1px solid {border}; border-radius: 5px; padding: 7px 6px; margin: 2px 0; }}
-        QWidget#TaskPanel QListWidget::item:selected {{ color: {text}; background: {selected_bg}; border: 1px solid {accent}; }}
-        QWidget#TaskPanel QProgressBar {{ background: {surface}; color: {text}; border: 1px solid {border}; border-radius: 5px; text-align: center; min-height: 15px; max-height: 18px; }}
-        QWidget#TaskPanel QProgressBar::chunk {{ background: {accent}; border-radius: 4px; }}
-        QWidget#TaskPanel QTextBrowser {{ background: {surface}; color: {text}; border: 1px solid {border}; border-radius: 7px; padding: 6px; }}
+        QProgressBar {{ min-height: 16px; max-height: 18px; color: {C.WHITE}; }}
+        QProgressBar::chunk {{ background: {C.PRI_GHO}; border: 1px solid {C.PRI_DIM}; }}
+        QTextBrowser#task_details {{ padding: 6px; }}
         """
 
     def _dialog_stylesheet(self):
-        bg, surface = C.PANEL, C.PANEL2
-        text, muted, border, accent = C.TEXT, C.TEXT_DIM, C.BORDER, C.PRI
-        return f"""
-        QDialog#CreateTaskDialog {{ background: {bg}; color: {text}; }}
-        QDialog#CreateTaskDialog QLabel {{ color: {muted}; background: transparent; border: none; }}
-        QDialog#CreateTaskDialog QLabel#dialog_heading {{ color: {accent}; font-size: 16px; font-weight: 600; }}
-        QDialog#CreateTaskDialog QLineEdit, QDialog#CreateTaskDialog QTextEdit,
-        QDialog#CreateTaskDialog QComboBox, QDialog#CreateTaskDialog QSpinBox,
-        QDialog#CreateTaskDialog QDateTimeEdit {{ background: {surface}; color: {text}; border: 1px solid {border}; border-radius: 7px; padding: 7px 9px; min-height: 22px; }}
-        QDialog#CreateTaskDialog QCheckBox {{ color: {muted}; spacing: 8px; }}
-        QDialog#CreateTaskDialog QPushButton {{ background: {surface}; color: {text}; border: 1px solid {border}; border-radius: 7px; padding: 7px 12px; min-width: 75px; }}
-        QDialog#CreateTaskDialog QPushButton:hover {{ border-color: {accent}; }}
-        QDialog#CreateTaskDialog QPushButton:default {{ background: {accent}; color: {C.WHITE}; }}
+        return controls_qss() + f"""
+        QDialog#CreateTaskDialog {{ background: {C.PANEL}; color: {C.TEXT}; }}
+        QDialog#CreateTaskDialog QLabel {{ background: transparent; }}
         """
 
     def _create_task_dialog(self):
@@ -406,17 +392,15 @@ class TaskPanel(QWidget):
         dialog = QDialog(self)
         dialog.setObjectName("CreateTaskDialog")
         dialog.setWindowTitle("Create Task")
-        dialog.setMinimumSize(440, 430)
-        dialog.resize(560, 560)
+        dialog.setMinimumSize(440, 590)
+        dialog.resize(560, 620)
         dialog.setSizeGripEnabled(True)
         dialog.setStyleSheet(self._dialog_stylesheet())
         root = QVBoxLayout(dialog)
         root.setContentsMargins(22, 20, 22, 18)
         root.setSpacing(14)
 
-        heading = QLabel("Create a background task")
-        heading.setObjectName("dialog_heading")
-        root.addWidget(heading)
+        root.addWidget(heading("Create a background task"))
         subtitle = QLabel("Configure the task, agent and execution limits.")
         subtitle.setWordWrap(True)
         root.addWidget(subtitle)
@@ -427,7 +411,7 @@ class TaskPanel(QWidget):
 
         description = QTextEdit()
         description.setPlaceholderText("Describe what JARVIS should accomplish…")
-        description.setMinimumHeight(130)
+        description.setMinimumHeight(96)
 
         agent = QComboBox()
         for name, profile in sorted(profiles.items()):
@@ -461,6 +445,7 @@ class TaskPanel(QWidget):
         files_label.setMinimumWidth(0)
         files = []
         attach_button = QPushButton("Attach files")
+        attach_button.setAutoDefault(False)
         attach_button.clicked.connect(
             lambda: self._choose_task_files(files, files_label)
         )
@@ -502,6 +487,8 @@ class TaskPanel(QWidget):
         )
         buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Create task")
         buttons.button(QDialogButtonBox.StandardButton.Ok).setDefault(True)
+        set_kind(buttons.button(QDialogButtonBox.StandardButton.Ok), "primary")
+        set_kind(buttons.button(QDialogButtonBox.StandardButton.Cancel), "ghost")
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         root.addWidget(buttons)
@@ -1022,19 +1009,26 @@ class TaskPanel(QWidget):
             item.setToolTip(str(task.get("task") or title))
             item.setData(Qt.ItemDataRole.UserRole, str(task.get("id")))
             card = QWidget()
+            card.setStyleSheet("background: transparent;")
             card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(4, 3, 4, 3)
-            card_layout.setSpacing(2)
-            title_label = QLabel(title[:52])
+            card_layout.setContentsMargins(10, 7, 10, 7)
+            card_layout.setSpacing(3)
+            title_label = ShortLabel(
+                " ".join(title.split()),
+                ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD),
+                "WHITE",
+            )
+            title_label.set_note(title)
             title_label.setTextFormat(Qt.TextFormat.PlainText)
-            title_label.setToolTip(title)
-            title_label.setWordWrap(True)
-            title_label.setStyleSheet("font-weight: 600;")
-            meta_label = QLabel(f"{status} · {subtitle}")
-            meta_label.setStyleSheet(f"color: {C.TEXT_DIM}; font-size: 10px;")
+            tone = _STATUS_TONES.get(str(task.get("status")), "TEXT_DIM")
+            meta_label = ShortLabel(
+                f"{status} · {subtitle}", ui_font(TypeScale.DATA), tone
+            )
+            meta_label.setTextFormat(Qt.TextFormat.PlainText)
             card_layout.addWidget(title_label)
             card_layout.addWidget(meta_label)
-            item.setSizeHint(card.sizeHint())
+            # The row's margin and outline lie around the card, not over it.
+            item.setSizeHint(card.sizeHint() + QSize(0, _ROW_FRAME))
             self.list_widget.addItem(item)
             self.list_widget.setItemWidget(item, card)
             if str(task.get("id") or "") == selected:
