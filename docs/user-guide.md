@@ -231,7 +231,7 @@ If JARVIS stops answering, the window says so after 20 seconds and after 40 star
 | The browser cannot be controlled | From source: `python -m playwright install chromium firefox` |
 | Something else | `jarvis doctor` checks the parts. The logs are under **About JARVIS** |
 
-Report a problem in the [Issues](https://github.com/RustamovAkrom/JARVIS/issues). Everybody can read what is written there, so take out keys, codes and private things first.
+Report a problem in the [Issues](https://github.com/Demonad112/Jarvis-2.0/issues). Everybody can read what is written there, so take out keys, codes and private things first.
 
 JARVIS does not speak unasked while someone is talking or you are typing, nor in quiet hours (failures still get through); what waited is told later. Small talk of its own is off unless you switch on "Remarks of its own".
 ## How I am doing
