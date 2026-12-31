@@ -687,7 +687,7 @@ class SettingsComponentTests(unittest.TestCase):
                 self.policy = value
 
         system_page = QWidget()
-        for width, expected in ((390, False), (479, False), (480, True)):
+        for width, expected in ((390, False), (579, False), (580, True)):
             owner = SimpleNamespace(
                 _advanced_panel=Panel(),
                 _left_panel=Left(width),

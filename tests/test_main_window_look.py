@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -13,7 +14,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtCore import QCoreApplication, QPoint, Qt
+from PyQt6.QtCore import QCoreApplication, QPoint, QRectF, Qt
 
 QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
 
@@ -24,10 +25,13 @@ from PyQt6.QtWidgets import QApplication, QLabel, QToolTip, QWidget
 import ui
 from gui.app import main_window as implementation
 from gui.components.sphere import Centrepiece
+from gui.i18n import retranslate_widget_tree
 from gui.panels.system_monitor.widgets import (
+    DetailRows,
     MetricGauge,
     MetricTrendChart,
     level_colour,
+    level_text,
 )
 from gui.themes.manager import ThemeManager
 from gui.themes.tokens import C, _DARK, _LIGHT, contrast
@@ -139,21 +143,160 @@ def test_a_missing_reading_is_not_drawn_as_a_warning(app):
     assert gauge._text == "N/A" and gauge._display_value == 0
     assert C.MUTED_C not in _colours(gauge)
     gauge.set_value(40, "40°C")
+    gauge._set_display_value(40)  # where its animation ends
     assert C.MUTED_C in _colours(gauge)
 
 
 def test_gauge_and_chart_agree_on_what_is_high(app):
-    assert level_colour(90, C.ACC2) == C.RED
-    assert level_colour(70, C.ACC2) == C.ACC
-    assert level_colour(20, C.ACC2) == C.ACC2
-    chart = MetricTrendChart("LOAD HISTORY", "COLLECTING", "MEM")
-    chart.resize(260, 200)
-    chart.set_values(10, 50)
-    chart.set_values(10, 50)
-    assert C.ACC2 in _colours(chart)
-    chart.set_values(10, 95)
+    assert level_colour(90, C.WARM) == C.RED
+    assert level_colour(70, C.WARM) == C.ACC
+    assert level_colour(20, C.WARM) == C.WARM
+    assert [level_text(value) for value in (90, 70, 20)] == [
+        C.RED_TEXT,
+        C.ACC_TEXT,
+        C.TEXT,
+    ]
+    chart = _chart(10, 50)
+    assert C.RED not in _colours(chart)
+    chart.set_values(10, 95)  # memory: its dashed line, no other mark
     seen = _colours(chart)
-    assert C.RED in seen and C.ACC2 not in seen
+    assert C.RED in seen and C.PRI in seen
+
+
+def _chart(cpu: float, memory: float, **options) -> MetricTrendChart:
+    chart = MetricTrendChart("LOAD HISTORY", "COLLECTING", "MEM", **options)
+    chart.resize(292, 128)
+    for _ in range(chart.KEPT):
+        chart.set_values(cpu, memory)
+    return chart
+
+
+def test_the_load_line_is_ice_when_low_and_gold_when_it_rises(app):
+    low, high = _colours(_chart(20, 10)), _colours(_chart(60, 10))
+    assert C.PRI in low and C.WARM not in low
+    assert C.WARM in high and C.ACC not in high
+
+
+def test_fast_traffic_is_not_drawn_as_a_warning(app):
+    gauge = MetricGauge("NET", C.PRI, theme_token="PRI", open_ring=True, alarm=False)
+    gauge.set_value(100, "40.0 MB/s")
+    gauge._set_display_value(100)
+    for widget in (gauge, _chart(100, 100, load=False)):
+        seen = _colours(widget)
+        assert C.PRI in seen
+        assert not seen & {C.ACC, C.RED, C.WARM}
+
+
+def test_a_short_history_does_not_claim_the_whole_minute(app):
+    chart = MetricTrendChart("LOAD HISTORY", "COLLECTING", "MEM")
+    plot = QRectF(0, 0, 291, 82)
+    for value in (10, 20, 30):
+        chart.set_values(value, 0)
+    points = chart._curve(plot, 0)
+    assert points[-1].x() == plot.right() - 5
+    assert points[0].x() > plot.right() - 30
+    for _ in range(chart.KEPT):
+        chart.set_values(10, 0)
+    assert abs(chart._curve(plot, 0)[0].x() - 1) < 0.01
+
+
+def test_a_ring_says_what_is_missing_and_reads_out_what_is_there(app):
+    gauge = MetricGauge("GPU", C.WARM, theme_token="WARM", missing="NO READING")
+    gauge.set_unavailable()
+    assert gauge.accessibleDescription() == "N/A NO READING"
+    gauge.set_value(12, "12%", "3.1 / 8 GB")
+    assert gauge.accessibleName() == "GPU"
+    assert gauge.accessibleDescription() == "12% 3.1 / 8 GB"
+
+
+def test_painted_words_follow_a_live_switch_of_the_language(window):
+    gauge, chart = window._gauge_gpu, window._trend_chart
+    gauge.set_unavailable()
+    retranslate_widget_tree(window._left_panel, "en", "ru")
+    assert gauge._line_below() == "НЕТ ДАННЫХ"
+    assert gauge.accessibleDescription() == "N/A НЕТ ДАННЫХ"
+    assert window._gauge_mem._label == window._gauge_mem.accessibleName() == "ПАМ"
+    assert (chart._title, chart._memory_label) == ("ИСТОРИЯ ЗАГРУЗКИ", "ПАМ")
+    assert chart._times == ("60 с", "30 с", "Сейчас")
+    retranslate_widget_tree(window._left_panel, "ru", "en")
+    assert gauge._line_below() == "NO READING" and chart._times[2] == "Now"
+
+
+def test_tooltips_in_the_system_page_have_a_background(window):
+    window.show()
+    details = window._detail_rows
+    value = details._values["user"]
+    for widget in (
+        window._gauge_cpu,
+        window._trend_chart,
+        details.names["temperature"],
+        value,
+    ):
+        QToolTip.showText(QPoint(5, 5), "words", widget)
+        tips = [
+            shown
+            for shown in QApplication.topLevelWidgets()
+            if shown.inherits("QTipLabel") and shown.isVisible()
+        ]
+        assert tips
+        image = tips[0].grab().toImage()
+        assert image.pixelColor(image.width() // 2, 2).alpha() == 255
+        QToolTip.hideText()
+
+
+def test_the_system_page_is_not_cut_in_the_smallest_window(window):
+    window.resize(window.minimumSize())
+    window.show()
+    QTest.qWait(50)
+    room = window._system_scroll.viewport().width()
+    assert window._system_scroll.widget().width() <= room
+
+
+def test_a_long_fact_is_shortened_and_kept_whole_in_its_tooltip(app):
+    rows = DetailRows([("user", "User")])
+    rows.resize(180, 21)
+    rows.set_value("user", "a.very.long.account.name.of.a.company / Active")
+    rows.grab()
+    assert rows._values["user"].toolTip() == rows.text("user")
+    rows.set_value("user", "me / Active")
+    rows.grab()
+    assert rows._values["user"].toolTip() == ""
+
+
+def test_system_details_hold_every_reading_the_gauges_do_not_show(window):
+    readings = {
+        **implementation._metrics.snapshot(),
+        "tmp": 91.0,
+        "gpu": -1.0,
+        "process_count": 231,
+        "cpu_cores_physical": 16,
+        "cpu_cores_logical": 32,
+        "cpu_freq_mhz": 3100.0,
+        "mem_total_bytes": 32 * 1024**3,
+        "mem_available_bytes": 12 * 1024**3,
+        "net": 1.5,
+        "net_download_bps": 1.3 * 1024**2,
+        "net_upload_bps": 0.2 * 1024**2,
+    }
+    details = window._detail_rows
+    with patch.object(implementation._metrics, "snapshot", return_value=readings):
+        window._update_metrics()
+        assert details.text("temperature") == "91 °C"
+        assert C.RED_TEXT in details._values["temperature"].styleSheet()
+        assert details.text("threads") == "32"
+        assert details.text("processes") == "231"
+        assert details.text("memory") == "20.0 / 32.0 GB"
+        assert re.fullmatch(r"\d\d+:\d\d:\d\d", details.text("uptime"))
+        assert details.text("os") and details.text("user")
+        assert window._gauge_cpu._detail == "16 CORES · 3.1 GHz"
+        assert window._gauge_mem._detail == "20.0 / 32 GB"
+        assert window._gauge_net._detail == "DL 1.3 / UL 0.2"
+        assert window._gauge_gpu._text == "N/A"
+        readings.update(tmp=-1.0, mem_total_bytes=0, cpu_cores_physical=0)
+        readings["cpu_freq_mhz"] = -1.0
+        window._update_metrics()
+    assert details.text("temperature") == details.text("memory") == "N/A"
+    assert window._gauge_cpu._detail == "LOAD" and window._gauge_mem._detail == ""
 
 
 def test_tooltips_use_the_theme(app):

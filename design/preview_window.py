@@ -96,6 +96,7 @@ def main() -> int:
     parser.add_argument("--style", default="", help="centrepiece, e.g. helix")
     parser.add_argument("--lang", choices=("en", "ru", "uz"), default="en")
     parser.add_argument("--size", type=_size, default=(1440, 810))
+    parser.add_argument("--left", type=int, default=0, help="width of the left panel")
     parser.add_argument("--time", action="store_true", help="measure painting")
     args = parser.parse_args()
 
@@ -146,6 +147,10 @@ def main() -> int:
         window._update_metrics()
         if args.style:
             window.hud.set_hud_style(args.style)
+        if args.left:
+            rest = sum(window._main_splitter.sizes()) - args.left
+            window._main_splitter.setSizes([args.left, rest])
+            window._update_advanced_telemetry_visibility()
         window._apply_showcase_state(args.state.upper())
         QTest.qWait(900)  # layout and the gauges' animation
         hud = window.hud
