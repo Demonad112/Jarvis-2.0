@@ -3,7 +3,7 @@
 - PR 40 also fixes outside tool results that could pass as already marked (`core/tool_gateway.py`, tests in `tests/test_tool_gateway.py`).
 - Removed: CI triggers for branches that no longer exist, one duplicate compile test, the tracked `.pytest-profile/` file.
 - Open: on 9fb6cfa the Python 3.12 job (run 52963819660) ended with exit 1 at 44% and named no test. efcc50a passed 3.12 and 3.14. Cause unknown.
-- Open: two tests never run on the Windows-only CI (`test_ipc_gateway.py` Unix access rights, `test_trust.py` other systems).
+- Removed (user: "Yes"): the two tests that never ran on the Windows-only CI, in `test_ipc_gateway.py` and `test_trust.py`.
 
 ---
 
