@@ -243,7 +243,9 @@ from gui.themes.typography import (
     FONT_MONO,
     FONT_UI,
     R_S,
+    Tracking,
     TypeScale,
+    Weights,
     load_fonts,
     ui_font,
 )
@@ -265,12 +267,18 @@ from gui.components.inputs import ChatInput
 from gui.components.sphere import START_TIME, START_TURN, Centrepiece, Palette
 from gui.panels.activity import ActivityPanel
 from gui.panels.system_monitor.metrics import _SysMetrics
-from gui.panels.system_monitor.widgets import MetricGauge, MetricTrendChart
+from gui.panels.system_monitor.widgets import (
+    DetailRows,
+    MetricGauge,
+    MetricTrendChart,
+    level_text,
+)
 from gui.panels.debug.log_widget import LogWidget
 from gui.themes.manager import ThemeManager
 from gui.themes.tokens import (
     C,
     DEFAULT_UI_COLOR,
+    Space,
     current_theme_mode,
     apply_ui_accent,
     apply_ui_theme,
@@ -9666,14 +9674,6 @@ class MainWindow(QMainWindow):
             f"QSplitter::handle:hover {{ background: {C.PRI_DIM}; }}",
         )
 
-        info = self._uptime_lbl.parentWidget()
-        if info is not None:
-            info.setObjectName("InfoCard")
-            put(
-                info,
-                f"QWidget#InfoCard {{ background: {C.PANEL2}; border: 1px solid {C.BORDER};"
-                f" border-radius: 5px; }}",
-            )
         put(
             self._work_tabs,
             _tabs_qss() + f"""
@@ -10875,13 +10875,12 @@ class MainWindow(QMainWindow):
         tabs = getattr(self, "_left_tabs", None)
         if panel is None or left is None or tabs is None:
             return
-        # The advanced column sits beside the five compact gauges. Its
-        # cards need their declared 260 px minimum plus the gauge column,
-        # panel padding and splitter handle; revealing it at 390 px squeezes
-        # both columns and produces clipped telemetry.
+        # The advanced column sits beside the gauges. It needs its 260 px, the
+        # gauges 224, and the gaps and padding; shown earlier, both columns are
+        # squeezed and their text is cut.
         expanded = (
             left.isVisible()
-            and left.width() >= 480
+            and left.width() >= 580
             and tabs.currentWidget() is getattr(self, "_system_page", None)
         )
         panel.setVisible(expanded)
@@ -10897,52 +10896,82 @@ class MainWindow(QMainWindow):
         self._refresh_connection()
         snap = _metrics.snapshot()
 
-        # CPU
         cpu = snap["cpu"]
-        self._gauge_cpu.set_value(cpu, f"{cpu:.0f}%")
-
-        # MEM
         mem = snap["mem"]
-        self._gauge_mem.set_value(mem, f"{mem:.0f}%")
+        cores = int(snap.get("cpu_cores_physical", 0) or 0)
+        frequency = float(snap.get("cpu_freq_mhz", -1.0))
+        facts = []
+        if cores > 0:
+            facts.append(self._tr("{count} CORES").replace("{count}", str(cores)))
+        if frequency > 0:
+            facts.append(f"{frequency / 1000:.1f} GHz")
+        self._gauge_cpu.set_value(
+            cpu, f"{cpu:.0f}%", " · ".join(facts) or self._tr("LOAD")
+        )
+
+        gigabyte = 1024**3
+        total = int(snap.get("mem_total_bytes", 0) or 0) / gigabyte
+        used = total - int(snap.get("mem_available_bytes", 0) or 0) / gigabyte
+        self._gauge_mem.set_value(
+            mem, f"{mem:.0f}%", f"{used:.1f} / {total:.0f} GB" if total else ""
+        )
+
         self._trend_chart.set_values(cpu, mem)
+        average = self._trend_chart.averages()
+        self._trend_chart.setToolTip(
+            f"{self._tr('Average')}: CPU {average[0]:.1f}% · "
+            f"{self._tr('MEM')} {average[1]:.1f}%"
+        )
 
-        # NET
         net = snap["net"]
-        if net < 1.0:
-            net_str = f"{net*1024:.0f}KB/s"
-        else:
-            net_str = f"{net:.1f}MB/s"
-        net_pct = min(100, net * 10)  # 10 MB/s = %100
-        self._gauge_net.set_value(net_pct, net_str)
+        rate = 1024**2 if net >= 1.0 else 1024
+        download, upload = (
+            float(snap.get(key, 0.0) or 0.0) / rate
+            for key in ("net_download_bps", "net_upload_bps")
+        )
+        digits = 1 if net >= 1.0 else 0
+        self._gauge_net.set_value(
+            min(100, net * 10),  # 10 MB/s = 100%
+            f"{net:.1f} MB/s" if net >= 1.0 else f"{net * 1024:.0f} KB/s",
+            f"DL {download:.{digits}f} / UL {upload:.{digits}f}",
+        )
 
-        # GPU
         gpu = snap["gpu"]
         if gpu >= 0:
-            self._gauge_gpu.set_value(gpu, f"{gpu:.0f}%")
+            gpu_used = float(snap.get("gpu_memory_used_mb", -1.0)) / 1024
+            gpu_total = float(snap.get("gpu_memory_total_mb", -1.0)) / 1024
+            self._gauge_gpu.set_value(
+                gpu,
+                f"{gpu:.0f}%",
+                f"{gpu_used:.1f} / {gpu_total:.0f} GB"
+                if gpu_used >= 0 and gpu_total > 0
+                else self._tr("GRAPHICS"),
+            )
         else:
             self._gauge_gpu.set_unavailable()
 
-        # TMP
-        tmp = snap["tmp"]
-        if tmp >= 0:
-            tmp_pct = min(100, (tmp / 100) * 100)
-            self._gauge_tmp.set_value(tmp_pct, f"{tmp:.0f}°C")
-        else:
-            self._gauge_tmp.set_unavailable()
-
+        details = self._detail_rows
+        missing = ("N/A", C.TEXT_DIM)
+        logical = int(snap.get("cpu_cores_logical", 0) or 0)
+        processes = snap.get("process_count", 0)
+        details.set_value("threads", *((str(logical),) if logical else missing))
+        details.set_value(
+            "memory", *((f"{used:.1f} / {total:.1f} GB",) if total else missing)
+        )
+        details.set_value("processes", *((str(processes),) if processes else missing))
         try:
-            boot_t = psutil.boot_time()
-            elapsed = time.time() - boot_t
-            uptime = int(elapsed)
-            h, rem = divmod(uptime, 3600)
-            m, s = divmod(rem, 60)
-            self._uptime_lbl.setText(f"{self._tr('UPTIME')}  {h:02d}:{m:02d}:{s:02d}")
+            uptime = int(time.time() - psutil.boot_time())
+            hours, rest = divmod(uptime, 3600)
+            details.set_value(
+                "uptime", f"{hours:02d}:{rest // 60:02d}:{rest % 60:02d}"
+            )
         except Exception:
-            self._uptime_lbl.setText(f"{self._tr('UPTIME')}  --:--:--")
-
-        proc_count = snap.get("process_count", 0)
-        value = str(proc_count) if proc_count else "--"
-        self._proc_lbl.setText(f"{self._tr('PROCESSES')}  {value}")
+            details.set_value("uptime", *missing)
+        tmp = snap["tmp"]
+        details.set_value(
+            "temperature",
+            *((f"{tmp:.0f} °C", level_text(tmp)) if tmp >= 0 else missing),
+        )
 
         if hasattr(self, "_advanced_labels"):
             cpu_frequency = float(snap.get("cpu_freq_mhz", -1.0))
@@ -11055,7 +11084,7 @@ class MainWindow(QMainWindow):
             self._advanced_labels["battery"].setText(battery_text)
 
             self._advanced_labels["system"].setText(
-                f"{platform.platform()}   ·   {proc_count} processes   ·   "
+                f"{platform.platform()}   ·   {processes} processes   ·   "
                 f"{physical} physical / {logical} logical cores"
             )
 
@@ -11714,6 +11743,13 @@ class MainWindow(QMainWindow):
             f"border:1px solid {C.BORDER}; border-radius:8px; padding:3px 5px;"
         )
 
+    @staticmethod
+    def _style_panel_title(label: QLabel) -> None:
+        label.setFont(
+            ui_font(TypeScale.PANEL_TITLE, Weights.MEDIUM, Tracking.PANEL_TITLE)
+        )
+        label.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
+
     def _build_left_panel(self) -> QWidget:
         w = QWidget()
         w.setMinimumWidth(200)
@@ -11782,136 +11818,96 @@ class MainWindow(QMainWindow):
         hdr.setToolTip(
             self._tr("Live resource indicators; hover over a metric for details.")
         )
-        hdr.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
-        hdr.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
+        self._style_panel_title(hdr)
         hdr.setMinimumWidth(1)  # a long translation must not widen the panel
         head_row.addWidget(hdr, 1)
         self._connection_lbl = QLabel()
-        self._connection_lbl.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
+        self._connection_lbl.setFont(ui_font(TypeScale.DATA))
         self._connection_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._connection_shown = None
         self._refresh_connection()
         head_row.addWidget(self._connection_lbl)
         lay.addLayout(head_row)
-        rule = QFrame()
-        rule.setFixedHeight(1)
-        rule.setStyleSheet(f"background:{C.BORDER_B}; border:none;")
-        lay.addWidget(rule)
 
-        telemetry_row = QHBoxLayout()
-        telemetry_row.setContentsMargins(2, 0, 2, 0)
-        telemetry_label = QLabel(self._tr("LIVE TELEMETRY"))
-        telemetry_label.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-        telemetry_label.setStyleSheet(f"color:{C.TEXT_DIM}; background:transparent;")
-        telemetry_label.setMinimumWidth(1)
-        telemetry_row.addWidget(telemetry_label)
-        telemetry_row.addStretch(1)
-        refresh_label = QLabel(self._tr("REFRESH 2S"))
-        refresh_label.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-        refresh_label.setStyleSheet(f"color:{C.TEXT_DIM}; background:transparent;")
-        telemetry_row.addWidget(refresh_label)
-        lay.addLayout(telemetry_row)
+        def _rule() -> QFrame:
+            line = QFrame()
+            line.setFixedHeight(1)
+            line.setStyleSheet(f"background:{C.BORDER}; border:none;")
+            return line
 
+        lay.addWidget(_rule())
+
+        no_reading = self._tr("NO READING")
         self._gauge_cpu = MetricGauge(
-            "CPU", C.GREEN, self._tr("LOAD"), theme_token="GREEN"
+            "CPU", C.WARM, theme_token="WARM", blend=True, missing=no_reading
         )
         self._gauge_mem = MetricGauge(
-            self._tr("MEM"), C.ACC2, self._tr("IN USE"), theme_token="ACC2"
+            self._tr("MEM"), C.WARM, theme_token="WARM", missing=no_reading
         )
+        # 10 MB/s is only where the ring closes, so fast traffic is no warning.
         self._gauge_net = MetricGauge(
-            self._tr("NET"), C.PRI, self._tr("TRAFFIC"), theme_token="PRI"
+            self._tr("NET"),
+            C.PRI,
+            theme_token="PRI",
+            open_ring=True,
+            alarm=False,
+            missing=no_reading,
         )
         self._gauge_gpu = MetricGauge(
-            "GPU", C.ACC, self._tr("GRAPHICS"), theme_token="ACC"
-        )
-        self._gauge_tmp = MetricGauge(
-            self._tr("TMP"), C.MUTED_C, self._tr("THERMAL"), theme_token="MUTED_C"
+            "GPU", C.WARM, theme_token="WARM", blend=True, missing=no_reading
         )
 
-        gauges = [
-            (self._gauge_cpu, "Current processor load"),
-            (self._gauge_mem, "Memory currently in use"),
-            (self._gauge_net, "Network activity"),
-            (self._gauge_gpu, "Graphics processor load"),
-            (self._gauge_tmp, "Processor temperature"),
-        ]
-        for gauge, hint in gauges:
+        gauge_layout = QHBoxLayout()
+        gauge_layout.setContentsMargins(0, 0, 0, 0)
+        gauge_layout.setSpacing(Space.LG)
+        gauge_grid = QGridLayout()
+        gauge_grid.setContentsMargins(0, 0, 0, 0)
+        gauge_grid.setHorizontalSpacing(0)
+        gauge_grid.setVerticalSpacing(8)
+        for index, (gauge, hint) in enumerate(
+            (
+                (self._gauge_cpu, "Current processor load"),
+                (self._gauge_mem, "Memory currently in use"),
+                (self._gauge_net, "Network activity"),
+                (self._gauge_gpu, "Graphics processor load"),
+            )
+        ):
             gauge.setToolTip(self._tr(hint))
+            gauge_grid.addWidget(gauge, index // 2, index % 2)
+            gauge_grid.setColumnStretch(index % 2, 1)
+        gauge_grid.setRowStretch(2, 1)
+        gauge_layout.addLayout(gauge_grid)
+        lay.addLayout(gauge_layout)
+        lay.addWidget(_rule())
 
-        def _gauge_row(first, second=None):
-            row = QWidget()
-            row.setStyleSheet("background:transparent;")
-            row_layout = QHBoxLayout(row)
-            row_layout.setContentsMargins(0, 0, 0, 0)
-            row_layout.setSpacing(0)
-            if second is None:
-                row_layout.addStretch(1)
-                row_layout.addWidget(first, 0, Qt.AlignmentFlag.AlignCenter)
-                row_layout.addStretch(1)
-                return row
-            row_layout.addStretch(1)
-            row_layout.addWidget(first, 0, Qt.AlignmentFlag.AlignCenter)
-            row_layout.addWidget(second, 0, Qt.AlignmentFlag.AlignCenter)
-            row_layout.addStretch(1)
-            return row
-
-        gauge_surface = QFrame()
-        gauge_surface.setObjectName("MetricSurface")
-        gauge_surface.setStyleSheet(
-            f"QFrame#MetricSurface {{ background:{C.PANEL2}; "
-            f"border:1px solid {C.BORDER}; border-radius:8px; }}"
-        )
-        gauge_layout = QHBoxLayout(gauge_surface)
-        gauge_layout.setContentsMargins(6, 6, 6, 6)
-        gauge_layout.setSpacing(8)
-
-        gauge_column = QWidget()
-        gauge_column.setStyleSheet("background:transparent;")
-        gauge_column_layout = QVBoxLayout(gauge_column)
-        gauge_column_layout.setContentsMargins(0, 0, 0, 0)
-        gauge_column_layout.setSpacing(3)
-        gauge_column_layout.addWidget(_gauge_row(self._gauge_cpu, self._gauge_mem))
-        gauge_column_layout.addWidget(_gauge_row(self._gauge_net, self._gauge_gpu))
-        gauge_column_layout.addWidget(_gauge_row(self._gauge_tmp))
-        gauge_layout.addWidget(gauge_column, 0)
-        lay.addWidget(gauge_surface)
-
+        times = (self._tr("60s"), self._tr("30s"), self._tr("Now"))
         self._trend_chart = MetricTrendChart(
-            self._tr("LOAD HISTORY"), self._tr("COLLECTING TELEMETRY"), self._tr("MEM")
+            self._tr("LOAD HISTORY"),
+            self._tr("COLLECTING TELEMETRY"),
+            self._tr("MEM"),
+            times=times,
         )
-        self._trend_chart.setMinimumHeight(136)
-        lay.addWidget(self._trend_chart, 1)
+        self._trend_chart.setMaximumHeight(240)
+        lay.addWidget(self._trend_chart, 1000)
+        lay.addWidget(_rule())
 
-        details_rule = QFrame()
-        details_rule.setFixedHeight(1)
-        details_rule.setStyleSheet(f"background:{C.BORDER_B}; border:none;")
-        lay.addWidget(details_rule)
         info_title = QLabel(self._tr("SYSTEM DETAILS"))
-        info_title.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-        info_title.setStyleSheet(f"color:{C.ACCENT_TEXT}; background:transparent;")
+        self._style_panel_title(info_title)
         lay.addWidget(info_title)
-
-        info_panel = QWidget()
-        info_panel.setStyleSheet(
-            f"background:{C.PANEL2}; border:1px solid {C.BORDER}; border-radius:7px;"
+        self._detail_rows = DetailRows(
+            [
+                ("threads", self._tr("Logical processors")),
+                ("memory", self._tr("Memory in use")),
+                ("processes", self._tr("Processes")),
+                ("uptime", self._tr("Uptime")),
+                ("temperature", self._tr("Temperature")),
+                ("os", self._tr("System")),
+                ("user", self._tr("User")),
+            ]
         )
-        ip_lay = QVBoxLayout(info_panel)
-        ip_lay.setContentsMargins(6, 5, 6, 5)
-        ip_lay.setSpacing(3)
-
-        self._uptime_lbl = QLabel(f"{self._tr('UPTIME')}     --:--:--")
-        self._uptime_lbl.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-        self._uptime_lbl.setStyleSheet(
-            f"color: {C.GREEN_TEXT}; background: transparent; border: none;"
+        self._detail_rows.names["temperature"].setToolTip(
+            self._tr("Processor temperature")
         )
-        ip_lay.addWidget(self._uptime_lbl)
-
-        self._proc_lbl = QLabel(f"{self._tr('PROCESSES')}  --")
-        self._proc_lbl.setFont(QFont(FONT_MONO, 8))
-        self._proc_lbl.setStyleSheet(
-            f"color: {C.TEXT_MED}; background: transparent; border: none;"
-        )
-        ip_lay.addWidget(self._proc_lbl)
 
         os_name = f"{platform.system()} {platform.release()}"
         if _OS == "Windows":
@@ -11920,46 +11916,29 @@ class MainWindow(QMainWindow):
                 os_name = f"Windows {11 if build >= 22000 else 10}"
             except (ValueError, IndexError):
                 pass
-        self._os_lbl = QLabel(f"{self._tr('OS')}         {os_name}")
-        self._os_lbl.setFont(QFont(FONT_MONO, 8))
-        self._os_lbl.setStyleSheet(
-            f"color: {C.TEXT_MED}; background: transparent; border: none;"
-        )
-        ip_lay.addWidget(self._os_lbl)
-
         import getpass
 
-        self._user_lbl = QLabel(
-            f"{self._tr('USER')}       {getpass.getuser()} / {self._tr('Active')}"
+        self._detail_rows.set_value("os", os_name)
+        self._detail_rows.set_value(
+            "user", f"{getpass.getuser()} / {self._tr('Active')}"
         )
-        self._user_lbl.setFont(QFont(FONT_MONO, 8))
-        self._user_lbl.setStyleSheet(
-            f"color: {C.TEXT_MED}; background: transparent; border: none;"
-        )
-        ip_lay.addWidget(self._user_lbl)
+        lay.addWidget(self._detail_rows)
+        lay.addStretch(1)
 
-        lay.addWidget(info_panel)
-
-        # Advanced telemetry remains hidden at the default compact panel width.
-        # The existing gauges and load graph above are unchanged.
-        self._advanced_panel = QFrame()
+        # Advanced telemetry stands beside the gauges once the panel is pulled
+        # wide; at the usual width it stays hidden.
+        self._advanced_panel = QWidget()
         self._advanced_panel.setObjectName("AdvancedTelemetry")
-        self._advanced_panel.setStyleSheet(
-            f"QFrame#AdvancedTelemetry {{ background:{C.PANEL2}; "
-            f"border:1px solid {C.BORDER}; border-radius:7px; }}"
-        )
+        self._advanced_panel.setStyleSheet("background:transparent;")
         advanced_layout = QVBoxLayout(self._advanced_panel)
-        advanced_layout.setContentsMargins(9, 8, 9, 8)
-        advanced_layout.setSpacing(7)
+        advanced_layout.setContentsMargins(0, 0, 0, 0)
+        advanced_layout.setSpacing(Space.SM)
         self._advanced_panel.setMinimumWidth(260)
         self._advanced_panel.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
         )
         advanced_title = QLabel(self._tr("ADVANCED TELEMETRY"))
-        advanced_title.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-        advanced_title.setStyleSheet(
-            f"color:{C.ACCENT_TEXT}; background:transparent; letter-spacing:1px;"
-        )
+        self._style_panel_title(advanced_title)
         advanced_layout.addWidget(advanced_title)
 
         self._advanced_labels = {}
@@ -11975,64 +11954,50 @@ class MainWindow(QMainWindow):
         )
         telemetry_grid = QGridLayout()
         telemetry_grid.setContentsMargins(0, 0, 0, 0)
-        telemetry_grid.setHorizontalSpacing(8)
-        telemetry_grid.setVerticalSpacing(4)
+        telemetry_grid.setHorizontalSpacing(Space.LG)
+        telemetry_grid.setVerticalSpacing(Space.SM)
         for index, (key, caption_text) in enumerate(advanced_rows):
-            card = QFrame()
-            card.setObjectName(f"TelemetryCard_{key}")
-            card.setMinimumHeight(43)
-            card.setStyleSheet(
-                f"QFrame#TelemetryCard_{key} {{ background:{C.PANEL2}; "
-                f"border:1px solid {C.BORDER}; border-left:2px solid {C.PRI_DIM}; "
-                f"border-radius:6px; }}"
-            )
-            card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(8, 5, 7, 5)
-            card_layout.setSpacing(4)
+            fact = QVBoxLayout()
+            fact.setSpacing(1)
             caption = QLabel(self._tr(caption_text))
-            caption.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-            caption.setStyleSheet(
-                f"color:{C.ACCENT_TEXT}; background:transparent; border:none; "
-                f"letter-spacing:1px;"
-            )
-            card_layout.addWidget(caption)
+            caption.setFont(ui_font(TypeScale.DATA))
+            caption.setStyleSheet(f"color:{C.TEXT_DIM}; background:transparent;")
+            fact.addWidget(caption)
             value = QLabel("Collecting telemetry…")
             value.setObjectName(f"advanced_{key}")
             value.setWordWrap(True)
             value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            value.setFont(QFont(FONT_MONO, 8))
-            value.setStyleSheet(f"color:{C.TEXT}; background:transparent; border:none;")
-            card_layout.addWidget(value)
+            value.setFont(ui_font(TypeScale.SECONDARY))
+            value.setStyleSheet(f"color:{C.TEXT}; background:transparent;")
+            fact.addWidget(value)
+            fact.addStretch(1)
             self._advanced_labels[key] = value
-            telemetry_grid.addWidget(card, index // 2, index % 2)
+            telemetry_grid.addLayout(fact, index // 2, index % 2)
+            telemetry_grid.setColumnStretch(index % 2, 1)
         advanced_layout.addLayout(telemetry_grid)
 
+        # Shares of a reference rate, not of a load, so these never warn.
         self._network_trend_chart = MetricTrendChart(
             self._tr("NETWORK TRAFFIC HISTORY"),
             self._tr("COLLECTING NETWORK TRAFFIC"),
             self._tr("UPLOAD"),
             primary_label=self._tr("DOWNLOAD"),
+            times=times,
+            load=False,
         )
-        self._network_trend_chart.setMinimumHeight(112)
-        advanced_layout.addWidget(self._network_trend_chart)
-
         self._disk_trend_chart = MetricTrendChart(
             self._tr("DISK I/O HISTORY"),
             self._tr("COLLECTING DISK I/O"),
             self._tr("WRITE"),
             primary_label=self._tr("READ"),
+            times=times,
+            load=False,
         )
-        self._disk_trend_chart.setMinimumHeight(112)
-        chart_row = QHBoxLayout()
-        chart_row.setContentsMargins(0, 2, 0, 0)
-        chart_row.setSpacing(7)
+        # One above the other: side by side their legends would be cut off.
         for chart in (self._network_trend_chart, self._disk_trend_chart):
-            chart.setStyleSheet(
-                f"QWidget {{ background:{C.PANEL2}; border:1px solid {C.BORDER}; "
-                f"border-radius:6px; }}"
-            )
-            chart_row.addWidget(chart, 1)
-        advanced_layout.addLayout(chart_row)
+            chart.setFixedHeight(132)
+            advanced_layout.addWidget(chart)
+        advanced_layout.addStretch(1)
         self._advanced_panel.hide()
         gauge_layout.addWidget(self._advanced_panel, 1)
 

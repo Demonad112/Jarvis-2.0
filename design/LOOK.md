@@ -70,6 +70,7 @@ Settings → Appearance: dark or light, any accent colour, window opacity (60–
 | Live theme switching | `gui/themes/manager.py` |
 | Centrepiece | `HudCanvas` in `gui/app/main_window.py` (state, clocks, older styles), `gui/components/sphere.py` (painting) |
 | Ground and grid | `gui/components/ground.py` |
+| Gauges, load history, system details | `gui/panels/system_monitor/widgets.py`, filled by `MainWindow._update_metrics` |
 | Main layout | `MainWindow._build_header`, `_build_left_panel`, `_build_right_panel`, `_build_input_row`, `_build_footer` |
 | Mini window | `MiniOrb`, `_MiniOrbPaint` |
 | Icons | `assets/icons/*.svg`, tinted in code |
@@ -112,6 +113,7 @@ The whole window, with sample readings and a sample conversation, and the painti
 
 ```powershell
 .\.venv\Scripts\python.exe design\preview_window.py --state listening
+.\.venv\Scripts\python.exe design\preview_window.py --left 330
 .\.venv\Scripts\python.exe design\preview_look.py --time
 .\.venv\Scripts\python.exe design\preview_window.py --time
 ```

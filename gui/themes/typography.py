@@ -104,6 +104,14 @@ def ui_font(
     return font
 
 
+def figure_font(pixel_size: int, weight=QFont.Weight.Normal) -> QFont:
+    """The same font with figures of equal width, so a reading does not jump."""
+    font = ui_font(pixel_size, weight)
+    if hasattr(font, "setFeature"):  # Qt 6.7
+        font.setFeature(QFont.Tag.fromString("tnum"), 1)
+    return font
+
+
 def mono_font(pixel_size: int = TypeScale.BODY, weight=QFont.Weight.Normal) -> QFont:
     font = QFont(FONT_MONO)
     font.setFamilies(["JetBrains Mono", "Cascadia Code", "Cascadia Mono", _SYSTEM_MONO])
