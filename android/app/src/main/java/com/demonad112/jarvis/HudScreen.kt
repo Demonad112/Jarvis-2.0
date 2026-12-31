@@ -250,7 +250,7 @@ internal fun HudScreen(
                     .voiceTrace(orbMode, motion) {
                         when (state) {
                             HudState.Listening -> amplitude().coerceAtLeast(0.28f)
-                            HudState.Speaking -> 0.72f
+                            HudState.Speaking -> resolveLiveAmplitude(amplitude(), 0.72f)
                             else -> 0f
                         }
                     }
