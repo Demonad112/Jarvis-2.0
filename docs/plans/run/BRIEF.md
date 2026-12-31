@@ -13,10 +13,13 @@ Build the items named in your prompt from `docs/plans/assistant-plan.md`, then s
 ## Setup on Linux
 
 ```bash
-apt-get update && apt-get install -y libegl1 libpulse0 libva-drm2 xvfb libxcb-cursor0 libxkbcommon-x11-0 libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev
+apt-get update && apt-get install -y libegl1 libpulse0 libva-drm2 xvfb
+apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev  # only if you build desktop/
 uv venv --python 3.14 .venv
 VIRTUAL_ENV=.venv uv pip install -r requirements.txt
 ```
+
+Qt needs `libegl1` to load, and `libpulse0` and `libva-drm2` for video. `xvfb` gives `tests/test_computer_control_coordinates.py` a screen; the window itself is drawn without one. The Rust window links the two `-dev` libraries.
 
 ## Checks
 
