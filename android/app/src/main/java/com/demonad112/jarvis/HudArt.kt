@@ -348,6 +348,11 @@ private object F2SphereGeometry {
     )
 }
 
+internal const val LIVE_AMPLITUDE_THRESHOLD = 0.02f
+
+internal fun resolveLiveAmplitude(live: Float, fallback: Float): Float =
+    if (live.isFinite() && live > LIVE_AMPLITUDE_THRESHOLD) live.coerceIn(0f, 1f) else fallback
+
 @Composable
 internal fun OrbArtwork(
     modifier: Modifier,
@@ -382,12 +387,14 @@ internal fun OrbArtwork(
                     }
                     rot += dt * (0.12f + extra)
                     val target = when (mode) {
-                        OrbMode.Listening -> {
-                            val live = amplitude()
-                            if (live > 0.02f) live
-                            else 0.28f * (0.64f + 0.36f * abs(sin(simTime * 3.1f) * cos(simTime * 1.7f)))
-                        }
-                        OrbMode.Speaking -> 0.68f * (0.64f + 0.36f * abs(sin(simTime * 3.1f) * cos(simTime * 1.7f)))
+                        OrbMode.Listening -> resolveLiveAmplitude(
+                            amplitude(),
+                            0.28f * (0.64f + 0.36f * abs(sin(simTime * 3.1f) * cos(simTime * 1.7f)))
+                        )
+                        OrbMode.Speaking -> resolveLiveAmplitude(
+                            amplitude(),
+                            0.68f * (0.64f + 0.36f * abs(sin(simTime * 3.1f) * cos(simTime * 1.7f)))
+                        )
                         OrbMode.Thinking -> 0.05f
                         OrbMode.Muted -> 0f
                     }

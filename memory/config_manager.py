@@ -724,10 +724,85 @@ def save_assistant_style(key: str, value: str) -> None:
 
 
 # ── Assistant voice ──────────────────────────────────────────────────────────
-# Gemini Live prebuilt voices. Names are proper nouns — identical in every
-# language, so this list is safe to show verbatim in any locale.
-AVAILABLE_VOICES = ["Charon", "Puck", "Kore", "Fenrir", "Aoede"]
+# Full 30-voice Gemini Live / Gemini TTS prebuilt catalog — kept in sync with
+# Android VoiceCatalog.kt::GEMINI_VOICES. Names are proper nouns — identical in
+# every language, so this list is safe to show verbatim in any locale.
+AVAILABLE_VOICES = [
+    "Charon",
+    "Puck",
+    "Kore",
+    "Fenrir",
+    "Aoede",
+    "Orus",
+    "Zephyr",
+    "Leda",
+    "Iapetus",
+    "Sulafat",
+    "Algieba",
+    "Alnilam",
+    "Rasalgethi",
+    "Sadaltager",
+    "Schedar",
+    "Achird",
+    "Umbriel",
+    "Sadachbia",
+    "Algenib",
+    "Enceladus",
+    "Zubenelgenubi",
+    "Erinome",
+    "Gacrux",
+    "Despina",
+    "Vindemiatrix",
+    "Achernar",
+    "Callirrhoe",
+    "Autonoe",
+    "Laomedeia",
+    "Pulcherrima",
+]
 DEFAULT_VOICE = "Charon"
+
+# Cross-platform JARVIS voice presets mapping Gemini prebuilt voices to
+# commercial-safe Piper neural voices and BCP-47 locales.
+# `en_GB-alan` is intentionally excluded (license changed to All Rights Reserved
+# on Dec 1, 2026).
+VOICE_PRESETS: dict[str, dict[str, str]] = {
+    "classic_jarvis": {
+        "label": "Classic JARVIS",
+        "gemini": "Charon",
+        "piper": "en_GB-northern_english_male-medium",
+        "piper_license": "CC-BY-SA 4.0",
+        "locale": "en-GB",
+    },
+    "deep_analytical": {
+        "label": "Deep Analytical",
+        "gemini": "Orus",
+        "piper": "en_GB-aru-medium",
+        "piper_license": "CC BY 4.0",
+        "locale": "en-GB",
+    },
+    "crisp_executive": {
+        "label": "Crisp Executive",
+        "gemini": "Kore",
+        "piper": "en_GB-cori-medium",
+        "piper_license": "CC BY 4.0",
+        "locale": "en-GB",
+    },
+    "warm_conversational": {
+        "label": "Warm Conversational",
+        "gemini": "Sulafat",
+        "piper": "en_GB-alba-medium",
+        "piper_license": "CC BY 4.0",
+        "locale": "en-GB",
+    },
+    "fast_tactical": {
+        "label": "Fast Tactical",
+        "gemini": "Iapetus",
+        "piper": "en_US-joe-medium",
+        "piper_license": "CC0",
+        "locale": "en-US",
+    },
+}
+DEFAULT_VOICE_PRESET = "classic_jarvis"
 
 
 def get_voice() -> str:
@@ -742,6 +817,25 @@ def save_voice(voice_name: str) -> None:
     bad value can never reach the API and break the session."""
     v = (voice_name or "").strip()
     _patch_config(voice_name=v if v in AVAILABLE_VOICES else DEFAULT_VOICE)
+
+
+def get_voice_preset() -> str:
+    """Return the configured voice preset id, falling back to the default if
+    unset or unrecognised."""
+    preset = load_api_keys().get("voice_preset", DEFAULT_VOICE_PRESET) or DEFAULT_VOICE_PRESET
+    return preset if isinstance(preset, str) and preset in VOICE_PRESETS else DEFAULT_VOICE_PRESET
+
+
+def save_voice_preset(preset_id: str, *, apply_voice: bool = True) -> str:
+    """Persist the chosen voice preset id (collapsing unknown values to the
+    default) and optionally synchronise `voice_name` to its Gemini voice."""
+    raw = preset_id.strip() if isinstance(preset_id, str) else ""
+    chosen = raw if raw in VOICE_PRESETS else DEFAULT_VOICE_PRESET
+    patch: dict[str, str] = {"voice_preset": chosen}
+    if apply_voice:
+        patch["voice_name"] = VOICE_PRESETS[chosen]["gemini"]
+    _patch_config(**patch)
+    return chosen
 
 
 WAKE_WORD_THRESHOLD_DEFAULT = 0.5

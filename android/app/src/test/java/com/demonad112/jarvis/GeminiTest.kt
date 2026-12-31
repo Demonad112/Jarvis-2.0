@@ -90,4 +90,12 @@ class GeminiTest {
         val raw = byteArrayOf(1, 2, 3, 4)
         assertArrayEquals(raw, extractPcm16FromAudio(raw))
     }
+
+    @Test fun resolveLiveAmplitudePrefersLiveMeteringAboveThreshold() {
+        assertEquals(0.45f, resolveLiveAmplitude(0.45f, 0.72f), 0.0001f)
+        assertEquals(1.0f, resolveLiveAmplitude(1.5f, 0.72f), 0.0001f)
+        assertEquals(0.72f, resolveLiveAmplitude(0.02f, 0.72f), 0.0001f)
+        assertEquals(0.72f, resolveLiveAmplitude(0f, 0.72f), 0.0001f)
+        assertEquals(0.72f, resolveLiveAmplitude(Float.NaN, 0.72f), 0.0001f)
+    }
 }
