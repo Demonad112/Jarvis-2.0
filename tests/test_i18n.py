@@ -39,6 +39,45 @@ def test_external_ui_locales_are_complete_and_valid():
         )
 
 
+def test_nothing_stands_outside_the_translations_of_a_catalog():
+    """A text beside "translations" is never read, and no other check sees it."""
+    import json
+
+    for language in i18n.supported():
+        path = translations._locale_dir() / f"{language}.json"
+        document = json.loads(path.read_text(encoding="utf-8"))
+        assert set(document) == {"language", "language_name", "translations"}, language
+
+
+def test_every_text_of_the_core_is_in_the_catalogs():
+    """A text the English catalog lacks is shown in English in every language."""
+    import ast
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    known = translations._TRANSLATIONS["en"]
+    helpers = {"_t", "_tr", "t", "tr", "in_language", "translate"}
+    folders = ("actions", "core", "jarvis_core", "memory", "plugins", "providers")
+    seen = 0
+    unknown = []
+    for path in (file for name in folders for file in (root / name).rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))):
+            if not isinstance(node, ast.Call) or not node.args:
+                continue
+            name = getattr(node.func, "attr", getattr(node.func, "id", ""))
+            text = node.args[0]
+            if (
+                name in helpers
+                and isinstance(text, ast.Constant)
+                and isinstance(text.value, str)
+            ):
+                seen += 1
+                if text.value not in known:
+                    unknown.append(f"{path.relative_to(root)}:{node.lineno}: {text.value}")
+    assert seen > 400  # the scan still finds the calls
+    assert not unknown, unknown
+
+
 def test_coverage_scanner_finds_the_texts_of_the_stage():
     from pathlib import Path
 

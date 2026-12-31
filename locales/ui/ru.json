@@ -1525,7 +1525,7 @@
     "Another question is waiting. Answer that one first.": "Уже ждёт другой вопрос. Сначала ответьте на него.",
     "Unknown sender": "Неизвестный отправитель",
     "(no subject)": "(без темы)",
-    "draft ready": "черновик готов"
-  },
-  "I had to start again. Whether {tools} finished is unknown; it was not done again.": "Мне пришлось перезапуститься. Неизвестно, завершилось ли: {tools}. Повторно это не выполнялось."
+    "draft ready": "черновик готов",
+    "I had to start again. Whether {tools} finished is unknown; it was not done again.": "Мне пришлось перезапуститься. Неизвестно, завершилось ли: {tools}. Повторно это не выполнялось."
+  }
 }
