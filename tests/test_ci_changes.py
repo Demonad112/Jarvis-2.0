@@ -22,6 +22,8 @@ WORKFLOW = (ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
         ("config/jarvis.ico", "python rust"),
         (".github/workflows/tests.yml", "python qt rust"),
         ("tools/ci_changes.py", "python qt rust"),
+        ("android/app/build.gradle.kts", ""),
+        (".github/workflows/android.yml", ""),
         ("desktop/crates/app/src/tour.rs", "rust promises"),
         ("docs/ARCHITECTURE.md", "promises"),
         ("README.md", "promises"),

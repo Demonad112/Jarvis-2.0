@@ -73,7 +73,16 @@ def test_a_release_has_every_file_that_is_no_module():
         ["git", "ls-files"], cwd=root, capture_output=True, text=True, check=True
     ).stdout.split("\n")
     spec = (root / "JARVIS.spec").read_text("utf-8")
-    not_shipped = {"design", "desktop", "docs", "tests", "tools", "config", "memory"}
+    not_shipped = {
+        "android",
+        "design",
+        "desktop",
+        "docs",
+        "tests",
+        "tools",
+        "config",
+        "memory",
+    }
     folders = set()
     for name in listed:
         parts = name.split("/")
