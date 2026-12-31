@@ -17236,26 +17236,10 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
         def work():
             try:
-                from google.genai import types
-                from core.gemini import VISION_FAST, call
+                from core.screenview import analyze_region_image
 
-                response = call(
-                    [
-                        "Answer the user's question about this selected screen crop. "
-                        "Be concise and refer only to what is visible.\n\n"
-                        f"Question: {question}",
-                        types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg"),
-                    ],
-                    tier=VISION_FAST,
-                    timeout_ms=15_000,
-                )
-                answer = getattr(response, "text", "") if response is not None else ""
-                if not answer or not answer.strip():
-                    raise RuntimeError(
-                        "The fast vision model returned no answer. Check the API key, "
-                        "network, and model quota."
-                    )
-                self._region_analysis_sig.emit(answer.strip(), True)
+                answer = analyze_region_image(image_bytes, question, timeout_ms=15_000)
+                self._region_analysis_sig.emit(answer, True)
             except Exception as exc:
                 self._region_analysis_sig.emit(f"{type(exc).__name__}: {exc}", False)
 

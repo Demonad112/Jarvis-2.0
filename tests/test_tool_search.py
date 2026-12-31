@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from core import approval_log, confirm, secret_filter, trust
+from core import approval_log, confirm, outcome, secret_filter, trust
 from core.tool_search import BASE, FIND, USE, ToolSearch
 from tests.test_live_session import Ui, world  # noqa: F401
 from tests.test_tool_policy import gate, jarvis, settings  # noqa: F401
@@ -160,7 +160,7 @@ def test_a_question_is_asked_as_for_a_direct_call(short, gate):  # noqa: F811
     assert "CONFIRMATION_PENDING" in reply["result"] and short.ran == []
     asked = confirm._pending
     assert (asked.title, asked.risk) == (direct.title, direct.risk)
-    assert gate.press(True) == "ran"
+    assert outcome.unwrap(gate.press(True)) == "ran"
     assert short.ran[0][0] == "my_tool" and "my_tool" in short.spoken[0]
 
 

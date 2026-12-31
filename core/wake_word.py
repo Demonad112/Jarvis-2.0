@@ -105,7 +105,7 @@ def install_and_download(
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-            )
+             timeout=180,)
             if r.returncode != 0:
                 tail = (r.stderr or r.stdout or "").strip().splitlines()[-1:] or [""]
                 return False, f"pip install failed: {tail[0][:160]}"

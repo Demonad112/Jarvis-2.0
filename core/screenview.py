@@ -3537,5 +3537,31 @@ def _self_test() -> None:
     )
 
 
+
+def analyze_region_image(
+    image_bytes: bytes, question: str, *, timeout_ms: int = 15_000
+) -> str:
+    """Answer a question about a cropped screen JPEG via core.gemini.VISION_FAST."""
+    from google.genai import types
+    from core.gemini import VISION_FAST, call
+
+    response = call(
+        [
+            "Answer the user's question about this selected screen crop. "
+            "Be concise and refer only to what is visible.\n\n"
+            f"Question: {question}",
+            types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg"),
+        ],
+        tier=VISION_FAST,
+        timeout_ms=timeout_ms,
+    )
+    answer = getattr(response, "text", "") if response is not None else ""
+    if not answer or not answer.strip():
+        raise RuntimeError(
+            "The fast vision model returned no answer. Check the API key, "
+            "network, and model quota."
+        )
+    return answer.strip()
+
 if __name__ == "__main__":
     _self_test()

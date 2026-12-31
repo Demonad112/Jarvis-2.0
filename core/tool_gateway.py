@@ -40,7 +40,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
-from core import approval_log, confirm, running, trust
+from core import approval_log, confirm, outcome, running, trust
 from core.tool_policy import ALLOW, ASK, DENY, Decision
 
 MAX_ARGUMENT_BYTES = 1_000_000
@@ -48,7 +48,7 @@ MAX_DEPTH = 20
 # Who may ask for a tool. A background agent and the server cannot wait for a
 # person, so what needs a confirmation is refused there.
 CHANNELS = {"conversation": True, "telegram": True, "window": True}
-CHANNELS |= {"task": False, "cloud": False}
+CHANNELS |= {"task": False}
 # JARVIS itself, reading for a card (core/day_brief). Nobody has asked, so no
 # question may appear, and what it reads is only drawn, never given to a model.
 CHANNELS |= {"card": False}
@@ -134,6 +134,46 @@ def _digest(name: str, args: Any) -> str:
 # A call approved on screen runs on a thread of its own; this keeps it from
 # using the mouse and keyboard while another tool does.
 _hands = threading.RLock()
+
+
+
+# Shipped tools that return external content without wrapping it themselves.
+# External user plugins (tool.external) and all connected apps / MCP servers
+# (tool.source == "connected") are wrapped automatically as well.
+_WRAP_EXTERNAL_TOOLS = frozenset(
+    {
+        "browser_control",
+        "document_review",
+        "flight_finder",
+        "github_sentinel",
+        "notification_reader",
+        "trading_agent",
+        "whatsapp_guard",
+    }
+)
+
+
+def _wrap_untrusted_if_needed(tool: Tool, caller: Caller, result: Any) -> Any:
+    """Wrap untrusted external tool output in <<<UNTRUSTED>>> markers idempotently.
+
+    Preserves leading machine status lines (e.g. `status=done ...`) and control
+    markers (`[CONFIRMATION_PENDING]`) while wrapping any external body text.
+    """
+    if caller.channel == "card" or not isinstance(result, str) or not result:
+        return result
+    if not (tool.external or tool.source == "connected" or tool.name in _WRAP_EXTERNAL_TOOLS):
+        return result
+    if "<<<UNTRUSTED" in result or result.startswith("[CONFIRMATION_PENDING]"):
+        return result
+    first_nl = result.find("\n")
+    if outcome.status(result):
+        if first_nl == -1:
+            return result
+        header, body = result[:first_nl], result[first_nl + 1 :]
+        if not body.strip():
+            return result
+        return f"{header}\n{outcome.untrusted(tool.name, body)}"
+    return outcome.untrusted(tool.name, result)
 
 
 def _turn(name: str) -> AbstractContextManager:
@@ -301,6 +341,7 @@ class ToolGateway:
             raise NotAuthorised("the arguments changed after they were allowed")
         started = time.monotonic()
         permit.active = True
+        is_outermost = _current.get() is None
         token = _current.set(permit)
         event, extra = "ran", {}
         running.started(tool.name)
@@ -308,6 +349,8 @@ class ToolGateway:
             with _turn(tool.name):
                 result = tool.run(args)
             extra["status"] = _status(result)
+            if is_outermost:
+                return _wrap_untrusted_if_needed(tool, permit.caller, result)
             return result
         except SystemExit as error:
             # A library that gives up with sys.exit() (pyautogui on Linux without

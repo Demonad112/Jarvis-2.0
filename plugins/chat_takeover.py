@@ -260,13 +260,11 @@ class _LiveEngine:
     async def _connect(self):
         if self._session is not None:
             return
-        from google import genai
         from google.genai import types as gtypes
+        from core import gemini
 
         if self._client is None:
-            self._client = genai.Client(
-                api_key=self._api_key, http_options={"api_version": "v1beta"}
-            )
+            self._client = gemini.live_client(key=self._api_key, timeout_ms=25_000)
         kwargs = dict(
             response_modalities=["AUDIO"],
             output_audio_transcription={},
