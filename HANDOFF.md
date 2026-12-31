@@ -35,7 +35,7 @@ Get the merged work proven on GitHub (tests green, a release published), then la
 Approvals apply to this job only. Ask again for anything not listed.
 
 ## Current state
-- `C:\Dev\projects\j\JARVIS`, branch `claude/tool-safety-fixes`, head `6357b23`, pushed and level with origin.
+- the local checkout, branch `claude/tool-safety-fixes`, head `6357b23`, pushed and level with origin.
 - Uncommitted: `.claude/` (local settings and a worktree; leave it out) and this `HANDOFF.md`.
 - Worktree: `.claude/worktrees/secrets-history` on `claude/secret-filter-action-history` (not from this session).
 - PR 9 and PR 10 merged. PR 11 open, no longer a draft: https://github.com/Demonad112/Jarvis-2.0/pull/11
@@ -65,7 +65,7 @@ Approvals apply to this job only. Ask again for anything not listed.
 - None. A release depends on the tests passing on `main`.
 
 ## Next command
-Run in `C:\Dev\projects\j\JARVIS`:
+Run in the local checkout:
 
 ```powershell
 gh run list --repo Demonad112/Jarvis-2.0 --limit 8
@@ -76,4 +76,4 @@ Expected result: the state of the Release run on `main` and the Tests run for PR
 - PR 11 is merged (`fe8bed9`). `claude/tool-safety-fixes` has nothing that `main` lacks; `claude/secret-filter-action-history` is merged too and its worktree is clean.
 - Release run 52560812383 (`526db40`, before PR 11): every test job passed, Windows included; the installer was still building. Run 52563700993 (`fe8bed9`, with PR 11) waits behind it. No release exists yet.
 - PR 11's code: 11 covering test files run here, 234 passed, 1 skipped. The full suite has not run on it; run 52563700993 will do that.
-- The `PermissionError` at the end of local pytest runs came from a broken link, `%TEMP%\pytest-of-Addy7\pytest-current`. It was deleted on 2026-12-29; a normal pytest run now exits cleanly, without `--basetemp`.
+- The `PermissionError` at the end of local pytest runs came from a broken link, `pytest-current` in the pytest temp folder. It was deleted on 2026-12-29; a normal pytest run now exits cleanly, without `--basetemp`.
