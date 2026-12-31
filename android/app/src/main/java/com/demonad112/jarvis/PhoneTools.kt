@@ -2,56 +2,552 @@ package com.demonad112.jarvis
 
 import android.content.Intent
 import android.net.Uri
+import android.provider.AlarmClock
 import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
+
+internal enum class ListOp { Read, List, Add, Remove, Clear }
+
+internal enum class CountdownOp { Read, Add, Remove }
+
+internal enum class AlarmKind { Alarm, Timer }
+
+internal enum class DeviceControlTarget { Flashlight, Volume, Dnd, Brightness }
+
+internal enum class CommsChannel { Sms, WhatsApp, Email, Call }
+
+internal enum class MediaService(val label: String) {
+    YouTube("YouTube"),
+    Spotify("Spotify"),
+    Media("Media")
+}
+
+internal enum class MediaCommand { Search, Play, Pause, Next, Previous }
 
 internal sealed interface Action {
-    data object Battery : Action
-    data class Remind(val title: String, val minutes: Int) : Action
-    data class Maps(val query: String) : Action
-    data object SettingsScreen : Action
-    data class Draft(val text: String) : Action
+    val requiresApproval: Boolean
+
+    // Auto-execute (read-only)
+    data object Battery : Action {
+        override val requiresApproval = false
+    }
+    data class WebSearch(val query: String) : Action {
+        override val requiresApproval = false
+    }
+    data class WeatherReport(val location: String) : Action {
+        override val requiresApproval = false
+    }
+    data object DeviceTelemetry : Action {
+        override val requiresApproval = false
+    }
+
+    // Grouped tools with per-operation approval tiers
+    data class ListManager(val op: ListOp, val listName: String, val item: String?) : Action {
+        override val requiresApproval get() = op != ListOp.Read && op != ListOp.List
+    }
+    data class CountdownEvents(val op: CountdownOp, val title: String?, val dateIso: String?) : Action {
+        override val requiresApproval get() = op != CountdownOp.Read
+    }
+
+    // F2 Gold Approval Card required
+    data class Remind(val title: String, val minutes: Int) : Action {
+        override val requiresApproval = true
+    }
+    data class Maps(val query: String) : Action {
+        override val requiresApproval = true
+    }
+    data object SettingsScreen : Action {
+        override val requiresApproval = true
+    }
+    data class Draft(val text: String) : Action {
+        override val requiresApproval = true
+    }
+    data class SetAlarmOrTimer(
+        val kind: AlarmKind,
+        val hour: Int?,
+        val minute: Int?,
+        val seconds: Int?,
+        val label: String?
+    ) : Action {
+        override val requiresApproval = true
+    }
+    data class DeviceControl(val target: DeviceControlTarget, val value: String) : Action {
+        override val requiresApproval = true
+    }
+    data class OpenApp(val appName: String) : Action {
+        override val requiresApproval = true
+    }
+    data class CommsDraft(
+        val channel: CommsChannel,
+        val recipient: String,
+        val subject: String?,
+        val body: String?
+    ) : Action {
+        override val requiresApproval = true
+    }
+    data class MediaControl(
+        val service: MediaService,
+        val command: MediaCommand,
+        val query: String?
+    ) : Action {
+        override val requiresApproval = true
+    }
 }
 
 internal object PhoneTools {
-    private fun field(type: String) = JSONObject().put("type", type)
-    private fun declaration(name: String, description: String, vararg fields: Pair<String, String>) =
-        JSONObject().put("name", name).put("description", description).apply {
-            if (fields.isNotEmpty()) {
-                put("parameters", JSONObject().put("type", "OBJECT")
-                    .put("properties", JSONObject().apply {
-                        fields.forEach { (name, type) -> put(name, field(type)) }
-                    }).put("required", JSONArray(fields.map { it.first })))
-            }
-        }
+    private data class FieldSpec(
+        val name: String,
+        val type: String,
+        val enumValues: List<String> = emptyList()
+    )
 
-    fun declarations() = JSONArray()
+    private fun field(spec: FieldSpec) = JSONObject().put("type", spec.type).apply {
+        if (spec.enumValues.isNotEmpty()) put("enum", JSONArray(spec.enumValues))
+    }
+
+    private fun declaration(
+        name: String,
+        description: String,
+        required: List<String> = emptyList(),
+        vararg fields: FieldSpec
+    ) = JSONObject().put("name", name).put("description", description).apply {
+        if (fields.isNotEmpty()) {
+            put(
+                "parameters",
+                JSONObject().put("type", "OBJECT")
+                    .put("properties", JSONObject().apply {
+                        fields.forEach { put(it.name, field(it)) }
+                    })
+                    .apply {
+                        if (required.isNotEmpty()) put("required", JSONArray(required))
+                    }
+            )
+        }
+    }
+
+    fun declarations(): JSONArray = JSONArray()
         .put(declaration("battery_status", "Read battery level and charging state"))
-        .put(declaration("set_reminder", "Schedule a one-time reminder in 1 to 10080 minutes. Ask if time is ambiguous.",
-            "title" to "STRING", "minutes" to "INTEGER"))
-        .put(declaration("open_maps", "Open a place search in Android Maps", "query" to "STRING"))
+        .put(
+            declaration(
+                "web_search",
+                "Search the web with Google Search grounding for current facts, news, or lookups",
+                listOf("query"),
+                FieldSpec("query", "STRING")
+            )
+        )
+        .put(
+            declaration(
+                "weather_report",
+                "Get current weather and today's forecast for a city or place via Open-Meteo",
+                listOf("location"),
+                FieldSpec("location", "STRING")
+            )
+        )
+        .put(declaration("device_telemetry", "Read phone battery, network, storage, and RAM status"))
+        .put(
+            declaration(
+                "list_manager",
+                "Manage local lists (shopping, work, todo). Read/list run immediately; add/remove/clear ask approval.",
+                listOf("op"),
+                FieldSpec("op", "STRING", listOf("read", "list", "add", "remove", "clear")),
+                FieldSpec("list_name", "STRING"),
+                FieldSpec("item", "STRING")
+            )
+        )
+        .put(
+            declaration(
+                "countdown_events",
+                "Track target date countdowns. Read runs immediately; add/remove ask approval. date_iso uses YYYY-MM-DD or ISO-8601.",
+                listOf("op"),
+                FieldSpec("op", "STRING", listOf("read", "add", "remove")),
+                FieldSpec("title", "STRING"),
+                FieldSpec("date_iso", "STRING")
+            )
+        )
+        .put(
+            declaration(
+                "set_reminder",
+                "Schedule a one-time reminder in 1 to 10080 minutes. Ask if time is ambiguous.",
+                listOf("title", "minutes"),
+                FieldSpec("title", "STRING"),
+                FieldSpec("minutes", "INTEGER")
+            )
+        )
+        .put(
+            declaration(
+                "set_alarm_or_timer",
+                "Open Android Clock to set an alarm (hour 0-23, minute 0-59) or countdown timer (seconds 1-86400).",
+                listOf("kind"),
+                FieldSpec("kind", "STRING", listOf("alarm", "timer")),
+                FieldSpec("hour", "INTEGER"),
+                FieldSpec("minute", "INTEGER"),
+                FieldSpec("seconds", "INTEGER"),
+                FieldSpec("label", "STRING")
+            )
+        )
+        .put(
+            declaration(
+                "device_control",
+                "Control flashlight (on/off), volume (0-100, up, down, mute, unmute), dnd (on/off), or brightness (5-100).",
+                listOf("target", "value"),
+                FieldSpec("target", "STRING", listOf("flashlight", "volume", "dnd", "brightness")),
+                FieldSpec("value", "STRING")
+            )
+        )
+        .put(
+            declaration(
+                "open_app",
+                "Launch an installed Android app by name or package",
+                listOf("app_name"),
+                FieldSpec("app_name", "STRING")
+            )
+        )
+        .put(
+            declaration(
+                "comms_draft",
+                "Open a draft in SMS, WhatsApp, Email, or Phone dialer for the user to review and send. Never sends silently.",
+                listOf("channel", "recipient"),
+                FieldSpec("channel", "STRING", listOf("sms", "whatsapp", "email", "call")),
+                FieldSpec("recipient", "STRING"),
+                FieldSpec("subject", "STRING"),
+                FieldSpec("body", "STRING")
+            )
+        )
+        .put(
+            declaration(
+                "media_control",
+                "Open YouTube, Spotify, or media search, or send pause/next/previous media key commands.",
+                listOf("service", "command"),
+                FieldSpec("service", "STRING", listOf("youtube", "spotify", "media")),
+                FieldSpec("command", "STRING", listOf("search", "play", "pause", "next", "previous")),
+                FieldSpec("query", "STRING")
+            )
+        )
+        .put(
+            declaration(
+                "open_maps",
+                "Open a place search in Android Maps",
+                listOf("query"),
+                FieldSpec("query", "STRING")
+            )
+        )
         .put(declaration("open_settings", "Open the Android settings screen"))
-        .put(declaration("share_draft", "Open the share sheet with a draft for the user to send", "text" to "STRING"))
+        .put(
+            declaration(
+                "share_draft",
+                "Open the share sheet with a draft for the user to send",
+                listOf("text"),
+                FieldSpec("text", "STRING")
+            )
+        )
 
     fun parse(call: JSONObject): Action? {
         val args = call.optJSONObject("args") ?: JSONObject()
+
+        fun onlyKeys(vararg allowed: String): Boolean {
+            val set = allowed.toSet()
+            val keys = args.keys()
+            while (keys.hasNext()) {
+                if (keys.next() !in set) return false
+            }
+            return true
+        }
+
         fun string(name: String, limit: Int): String? =
             (args.opt(name) as? String)?.trim()?.takeIf { it.isNotEmpty() && it.length <= limit }
+
+        fun optionalString(name: String, limit: Int): Pair<Boolean, String?> {
+            if (!args.has(name) || args.isNull(name)) return true to null
+            val value = string(name, limit) ?: return false to null
+            return true to value
+        }
+
+        fun intInRange(name: String, min: Int, max: Int): Int? {
+            val raw = args.opt(name)
+            if (raw !is Number) return null
+            val d = raw.toDouble()
+            if (!d.isFinite() || d % 1.0 != 0.0 || d < min || d > max) return null
+            return d.toInt()
+        }
+
         return when (call.optString("name")) {
             "battery_status" -> Action.Battery.takeIf { args.length() == 0 }
+
+            "web_search" -> string("query", 400)
+                ?.takeIf { args.length() == 1 }
+                ?.let { Action.WebSearch(it) }
+
+            "weather_report" -> string("location", 120)
+                ?.takeIf { args.length() == 1 }
+                ?.let { Action.WeatherReport(it) }
+
+            "device_telemetry" -> Action.DeviceTelemetry.takeIf { args.length() == 0 }
+
+            "list_manager" -> {
+                if (!onlyKeys("op", "list_name", "item")) return null
+                val op = when (string("op", 16)?.lowercase(Locale.US)) {
+                    "read" -> ListOp.Read
+                    "list" -> ListOp.List
+                    "add" -> ListOp.Add
+                    "remove" -> ListOp.Remove
+                    "clear" -> ListOp.Clear
+                    else -> return null
+                }
+                val (listOk, rawList) = optionalString("list_name", 40)
+                val (itemOk, item) = optionalString("item", 200)
+                if (!listOk || !itemOk) return null
+                val listName = rawList?.lowercase(Locale.US) ?: "todo"
+                when (op) {
+                    ListOp.List -> if (item != null) return null else Action.ListManager(op, "", null)
+                    ListOp.Read -> if (item != null) return null else Action.ListManager(op, listName, null)
+                    ListOp.Add, ListOp.Remove -> {
+                        if (item == null) return null
+                        Action.ListManager(op, listName, item)
+                    }
+                    ListOp.Clear -> {
+                        if (rawList == null || item != null) return null
+                        Action.ListManager(op, listName, null)
+                    }
+                }
+            }
+
+            "countdown_events" -> {
+                if (!onlyKeys("op", "title", "date_iso")) return null
+                val op = when (string("op", 16)?.lowercase(Locale.US)) {
+                    "read" -> CountdownOp.Read
+                    "add" -> CountdownOp.Add
+                    "remove" -> CountdownOp.Remove
+                    else -> return null
+                }
+                val (titleOk, title) = optionalString("title", 120)
+                val (dateOk, dateIso) = optionalString("date_iso", 40)
+                if (!titleOk || !dateOk) return null
+                when (op) {
+                    CountdownOp.Read -> if (title != null || dateIso != null) return null else Action.CountdownEvents(op, null, null)
+                    CountdownOp.Add -> {
+                        if (title == null || dateIso == null) return null
+                        if (parseCountdownEpochMs(dateIso) == null) return null
+                        Action.CountdownEvents(op, title, dateIso)
+                    }
+                    CountdownOp.Remove -> {
+                        if (title == null || dateIso != null) return null
+                        Action.CountdownEvents(op, title, null)
+                    }
+                }
+            }
+
             "set_reminder" -> {
                 val title = string("title", 180) ?: return null
-                val minutes = (args.opt("minutes") as? Number)?.toDouble() ?: return null
-                if (args.length() != 2 || minutes !in 1.0..10080.0 || minutes % 1 != 0.0) return null
-                Action.Remind(title, minutes.toInt())
+                val minutes = intInRange("minutes", 1, 10080) ?: return null
+                if (args.length() != 2) return null
+                Action.Remind(title, minutes)
             }
+
+            "set_alarm_or_timer" -> {
+                if (!onlyKeys("kind", "hour", "minute", "seconds", "label")) return null
+                val kind = when (string("kind", 16)?.lowercase(Locale.US)) {
+                    "alarm" -> AlarmKind.Alarm
+                    "timer" -> AlarmKind.Timer
+                    else -> return null
+                }
+                val (labelOk, label) = optionalString("label", 120)
+                if (!labelOk) return null
+                when (kind) {
+                    AlarmKind.Alarm -> {
+                        if (args.has("seconds") && !args.isNull("seconds")) return null
+                        val hour = intInRange("hour", 0, 23) ?: return null
+                        val minute = intInRange("minute", 0, 59) ?: return null
+                        Action.SetAlarmOrTimer(kind, hour, minute, null, label)
+                    }
+                    AlarmKind.Timer -> {
+                        if ((args.has("hour") && !args.isNull("hour")) ||
+                            (args.has("minute") && !args.isNull("minute"))) return null
+                        val seconds = intInRange("seconds", 1, 86400) ?: return null
+                        Action.SetAlarmOrTimer(kind, null, null, seconds, label)
+                    }
+                }
+            }
+
+            "device_control" -> {
+                if (!onlyKeys("target", "value") || args.length() != 2) return null
+                val target = when (string("target", 20)?.lowercase(Locale.US)) {
+                    "flashlight" -> DeviceControlTarget.Flashlight
+                    "volume" -> DeviceControlTarget.Volume
+                    "dnd" -> DeviceControlTarget.Dnd
+                    "brightness" -> DeviceControlTarget.Brightness
+                    else -> return null
+                }
+                val rawValue = when (val v = args.opt("value")) {
+                    is String -> v.trim().lowercase(Locale.US)
+                    is Number -> {
+                        val d = v.toDouble()
+                        if (!d.isFinite() || d % 1.0 != 0.0) return null
+                        d.toInt().toString()
+                    }
+                    else -> return null
+                }
+                val valid = when (target) {
+                    DeviceControlTarget.Flashlight, DeviceControlTarget.Dnd -> rawValue == "on" || rawValue == "off"
+                    DeviceControlTarget.Volume -> rawValue in setOf("up", "down", "mute", "unmute") ||
+                        rawValue.toIntOrNull()?.let { it in 0..100 } == true
+                    DeviceControlTarget.Brightness -> rawValue.toIntOrNull()?.let { it in 5..100 } == true
+                }
+                if (!valid) return null
+                Action.DeviceControl(target, rawValue)
+            }
+
+            "open_app" -> string("app_name", 80)
+                ?.takeIf { args.length() == 1 }
+                ?.let { Action.OpenApp(it) }
+
+            "comms_draft" -> {
+                if (!onlyKeys("channel", "recipient", "subject", "body")) return null
+                val channel = when (string("channel", 16)?.lowercase(Locale.US)) {
+                    "sms" -> CommsChannel.Sms
+                    "whatsapp" -> CommsChannel.WhatsApp
+                    "email" -> CommsChannel.Email
+                    "call" -> CommsChannel.Call
+                    else -> return null
+                }
+                val recipient = string("recipient", 160) ?: return null
+                val (subjectOk, subject) = optionalString("subject", 200)
+                val (bodyOk, body) = optionalString("body", 2000)
+                if (!subjectOk || !bodyOk) return null
+                when (channel) {
+                    CommsChannel.Email -> {
+                        if (!recipient.contains('@') || recipient.contains(' ')) return null
+                        Action.CommsDraft(channel, recipient, subject, body)
+                    }
+                    CommsChannel.Sms, CommsChannel.WhatsApp -> {
+                        if (subject != null) return null
+                        if (recipient.count(Char::isDigit) < 3) return null
+                        Action.CommsDraft(channel, recipient, null, body)
+                    }
+                    CommsChannel.Call -> {
+                        if (subject != null || body != null) return null
+                        if (recipient.count(Char::isDigit) < 3) return null
+                        Action.CommsDraft(channel, recipient, null, null)
+                    }
+                }
+            }
+
+            "media_control" -> {
+                if (!onlyKeys("service", "command", "query")) return null
+                val service = when (string("service", 20)?.lowercase(Locale.US)) {
+                    "youtube" -> MediaService.YouTube
+                    "spotify" -> MediaService.Spotify
+                    "media" -> MediaService.Media
+                    else -> return null
+                }
+                val command = when (string("command", 20)?.lowercase(Locale.US)) {
+                    "search" -> MediaCommand.Search
+                    "play" -> MediaCommand.Play
+                    "pause" -> MediaCommand.Pause
+                    "next" -> MediaCommand.Next
+                    "previous" -> MediaCommand.Previous
+                    else -> return null
+                }
+                val (queryOk, query) = optionalString("query", 200)
+                if (!queryOk) return null
+                if (command == MediaCommand.Search && query == null) return null
+                if (command in setOf(MediaCommand.Pause, MediaCommand.Next, MediaCommand.Previous) && query != null) {
+                    return null
+                }
+                Action.MediaControl(service, command, query)
+            }
+
             "open_maps" -> string("query", 200)?.takeIf { args.length() == 1 }?.let { Action.Maps(it) }
             "open_settings" -> Action.SettingsScreen.takeIf { args.length() == 0 }
             "share_draft" -> string("text", 2000)?.takeIf { args.length() == 1 }?.let { Action.Draft(it) }
             else -> null
         }
     }
+
+    fun reviewCopy(action: Action, reminder: Reminder? = null, dueLabel: String? = null): Pair<String, String> =
+        when (action) {
+            is Action.Remind -> "Schedule reminder?" to buildString {
+                append(action.title)
+                if (!dueLabel.isNullOrBlank()) {
+                    append("\n")
+                    append(dueLabel)
+                }
+                if (reminder != null) {
+                    append(if (reminder.exact) "\nExact notification" else "\nApproximate notification")
+                }
+            }
+            is Action.Maps -> "Open on this phone?" to "Open Maps for ${action.query}"
+            Action.SettingsScreen -> "Open on this phone?" to "Open Android settings"
+            is Action.Draft -> "Open share draft?" to action.text
+            is Action.ListManager -> when (action.op) {
+                ListOp.Add -> "Update list?" to "Add \"${action.item}\" to ${action.listName} list"
+                ListOp.Remove -> "Update list?" to "Remove \"${action.item}\" from ${action.listName} list"
+                ListOp.Clear -> "Clear list?" to "Clear all items from ${action.listName} list"
+                ListOp.Read -> "Read list?" to "Read ${action.listName} list"
+                ListOp.List -> "Read lists?" to "List all saved lists"
+            }
+            is Action.CountdownEvents -> when (action.op) {
+                CountdownOp.Add -> "Add countdown?" to "${action.title} (${action.dateIso})"
+                CountdownOp.Remove -> "Remove countdown?" to "Remove countdown \"${action.title}\""
+                CountdownOp.Read -> "Read countdowns?" to "List saved countdowns"
+            }
+            is Action.SetAlarmOrTimer -> when (action.kind) {
+                AlarmKind.Alarm -> {
+                    val time = String.format(Locale.US, "%02d:%02d", action.hour ?: 0, action.minute ?: 0)
+                    val labelPart = action.label?.let { " — $it" }.orEmpty()
+                    "Set alarm?" to "Alarm for $time$labelPart"
+                }
+                AlarmKind.Timer -> {
+                    val secs = action.seconds ?: 0
+                    val mins = secs / 60
+                    val rem = secs % 60
+                    val span = if (mins > 0 && rem > 0) "${mins}m ${rem}s"
+                    else if (mins > 0) "${mins}m" else "${secs}s"
+                    val labelPart = action.label?.let { " — $it" }.orEmpty()
+                    "Set timer?" to "Timer for $span$labelPart"
+                }
+            }
+            is Action.DeviceControl -> when (action.target) {
+                DeviceControlTarget.Flashlight -> "Change device control?" to "Turn flashlight ${action.value}"
+                DeviceControlTarget.Volume -> "Change device control?" to "Set media volume: ${action.value}"
+                DeviceControlTarget.Dnd -> "Change device control?" to "Turn Do Not Disturb ${action.value}"
+                DeviceControlTarget.Brightness -> "Change device control?" to "Set screen brightness to ${action.value}%"
+            }
+            is Action.OpenApp -> "Open app?" to "Launch ${action.appName}"
+            is Action.CommsDraft -> when (action.channel) {
+                CommsChannel.Sms -> "Open SMS draft?" to buildString {
+                    append("To: ${action.recipient}")
+                    action.body?.let { append("\n$it") }
+                    append("\n(Opens messaging app — will not send automatically)")
+                }
+                CommsChannel.WhatsApp -> "Open WhatsApp draft?" to buildString {
+                    append("To: ${action.recipient}")
+                    action.body?.let { append("\n$it") }
+                    append("\n(Opens WhatsApp — will not send automatically)")
+                }
+                CommsChannel.Email -> "Open email draft?" to buildString {
+                    append("To: ${action.recipient}")
+                    action.subject?.let { append("\nSubject: $it") }
+                    action.body?.let { append("\n$it") }
+                    append("\n(Opens mail app — will not send automatically)")
+                }
+                CommsChannel.Call -> "Open phone dialer?" to "Dial ${action.recipient}\n(Opens dialer — will not place call automatically)"
+            }
+            is Action.MediaControl -> when (action.command) {
+                MediaCommand.Pause -> "Control media?" to "Play / pause active media"
+                MediaCommand.Next -> "Control media?" to "Skip to next track"
+                MediaCommand.Previous -> "Control media?" to "Skip to previous track"
+                MediaCommand.Search, MediaCommand.Play -> "Open media?" to buildString {
+                    append("Open ${action.service.label}")
+                    action.query?.let { append(" for \"$it\"") }
+                }
+            }
+            Action.Battery -> "Read device status?" to "Read battery status"
+            is Action.WebSearch -> "Search the web?" to action.query
+            is Action.WeatherReport -> "Check weather?" to "Weather for ${action.location}"
+            Action.DeviceTelemetry -> "Read device telemetry?" to "Read battery, network, storage, and RAM"
+        }
 
     fun intent(action: Action): Intent? = when (action) {
         is Action.Maps -> Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(action.query)))
@@ -60,6 +556,48 @@ internal object PhoneTools {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, action.text)
         }, null)
+        is Action.SetAlarmOrTimer -> when (action.kind) {
+            AlarmKind.Alarm -> Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                putExtra(AlarmClock.EXTRA_HOUR, requireNotNull(action.hour))
+                putExtra(AlarmClock.EXTRA_MINUTES, requireNotNull(action.minute))
+                putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                action.label?.let { putExtra(AlarmClock.EXTRA_MESSAGE, it) }
+            }
+            AlarmKind.Timer -> Intent(AlarmClock.ACTION_SET_TIMER).apply {
+                putExtra(AlarmClock.EXTRA_LENGTH, requireNotNull(action.seconds))
+                putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                action.label?.let { putExtra(AlarmClock.EXTRA_MESSAGE, it) }
+            }
+        }
+        is Action.CommsDraft -> when (action.channel) {
+            CommsChannel.Sms -> Intent(
+                Intent.ACTION_SENDTO,
+                Uri.parse("smsto:" + Uri.encode(action.recipient))
+            ).apply {
+                action.body?.let { putExtra("sms_body", it) }
+            }
+            CommsChannel.Email -> Intent(
+                Intent.ACTION_SENDTO,
+                Uri.parse("mailto:" + Uri.encode(action.recipient))
+            ).apply {
+                action.subject?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
+                action.body?.let { putExtra(Intent.EXTRA_TEXT, it) }
+            }
+            CommsChannel.Call -> Intent(
+                Intent.ACTION_DIAL,
+                Uri.parse("tel:" + Uri.encode(action.recipient))
+            )
+            CommsChannel.WhatsApp -> {
+                val digits = action.recipient.filter(Char::isDigit)
+                val base = "https://wa.me/$digits"
+                val uri = if (!action.body.isNullOrBlank()) {
+                    Uri.parse("$base?text=" + Uri.encode(action.body))
+                } else {
+                    Uri.parse(base)
+                }
+                Intent(Intent.ACTION_VIEW, uri)
+            }
+        }
         else -> null
     }
 }

@@ -17,6 +17,8 @@ internal interface Provider {
         history: List<JSONObject>, tools: Boolean): JSONObject
 
     suspend fun synthesizeSpeech(key: String, text: String, voiceName: String): ByteArray
+
+    suspend fun webSearch(key: String, model: String, query: String): String
 }
 
 internal class Gemini(private val client: OkHttpClient = OkHttpClient.Builder()
@@ -56,6 +58,68 @@ internal class Gemini(private val client: OkHttpClient = OkHttpClient.Builder()
                     result.fold(continuation::resume) {
                         continuation.resumeWithException(it as? ProviderError
                             ?: ProviderError("Gemini returned a reply JARVIS could not read."))
+                    }
+                }
+            })
+        }
+    }
+
+    override suspend fun webSearch(key: String, model: String, query: String): String {
+        require(model in MODELS)
+        val cleanQuery = query.trim().take(400)
+        if (cleanQuery.isBlank()) throw ProviderError("Provide a search query.")
+        val payload = JSONObject()
+            .put("contents", JSONArray().put(message("user", cleanQuery)))
+            .put(
+                "systemInstruction",
+                message(
+                    "user",
+                    "Answer concisely using Google Search grounding. State verified facts, dates, and figures."
+                ).apply { remove("role") }
+            )
+            .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
+            .put("generationConfig", JSONObject().put("maxOutputTokens", 1024))
+        val request = Request.Builder()
+            .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+            .header("x-goog-api-key", key)
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        return suspendCancellableCoroutine { continuation ->
+            val call = client.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWithException(ProviderError("Web search is unreachable. Check your connection."))
+                }
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching {
+                        response.use {
+                            if (!it.isSuccessful) throw ProviderError(errorFor(it.code))
+                            val candidate = JSONObject(it.body?.string().orEmpty())
+                                .optJSONArray("candidates")?.optJSONObject(0)
+                                ?: throw ProviderError("Web search did not return a result.")
+                            val content = candidate.optJSONObject("content")
+                                ?: throw ProviderError("Web search did not return content.")
+                            val text = visibleText(content).trim()
+                            if (text.isBlank()) throw ProviderError("Web search returned an empty summary.")
+                            val chunks = candidate.optJSONObject("groundingMetadata")
+                                ?.optJSONArray("groundingChunks")
+                            val sources = buildList {
+                                if (chunks != null) {
+                                    for (i in 0 until chunks.length()) {
+                                        val web = chunks.optJSONObject(i)?.optJSONObject("web") ?: continue
+                                        val uri = web.optString("uri").takeIf(String::isNotBlank) ?: continue
+                                        val title = web.optString("title").takeIf(String::isNotBlank) ?: uri
+                                        add("$title ($uri)")
+                                    }
+                                }
+                            }.distinct().take(3)
+                            if (sources.isEmpty()) text else "$text\nSources: ${sources.joinToString("; ")}"
+                        }
+                    }
+                    result.fold(continuation::resume) {
+                        continuation.resumeWithException(it as? ProviderError
+                            ?: ProviderError("Web search returned a response JARVIS could not read."))
                     }
                 }
             })
