@@ -3,8 +3,6 @@ package com.demonad112.jarvis
 import android.app.Application
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.os.BatteryManager
 import androidx.compose.runtime.*
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
@@ -45,6 +43,9 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     var testing by mutableStateOf(false)
         private set
     var notice by mutableStateOf("")
+        private set
+    var failed by mutableStateOf(false)
+        private set
     var model by mutableStateOf(DEFAULT_MODEL)
         private set
     var instructions by mutableStateOf("")
@@ -59,6 +60,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         private set
 
     private var turn: Job? = null
+    private var selectedExplicitly = false
 
     init {
         viewModelScope.launch {
@@ -72,9 +74,17 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         }
         viewModelScope.launch {
             ready = runCatching { withContext(Dispatchers.IO) { vault.read() != null } }
-                .getOrElse { notice = "The saved key could not be opened. Replace it in Settings."; false }
+                .getOrElse { report("The saved key could not be opened. Replace it in Settings.", error = true); false }
         }
-        viewModelScope.launch { current.value = chats.first().firstOrNull()?.id }
+        viewModelScope.launch {
+            val initial = chats.first().firstOrNull()?.id
+            if (!selectedExplicitly && current.value == null) current.value = initial
+        }
+    }
+
+    fun report(text: String = "", error: Boolean = false) {
+        notice = text
+        failed = error
     }
 
     fun savePreferences(words: String, aloud: Boolean, system: Boolean) {
@@ -91,9 +101,10 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         val supplied = input.trim()
         if (testing || busy) return
         if (supplied.isNotEmpty() && (supplied.length !in 12..300 || supplied.any { it.code !in 33..126 })) {
-            notice = "Paste a valid Gemini API key."
+            report("Paste a valid Gemini API key.", error = true)
             return
         }
+        report()
         testing = true
         viewModelScope.launch {
             try {
@@ -103,12 +114,12 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 if (supplied.isNotEmpty()) withContext(Dispatchers.IO) { vault.save(key) }
                 preferences.edit { it[modelKey] = candidate }
                 ready = true
-                notice = "Gemini connected."
+                report("Gemini connected.")
                 onSaved()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                notice = e.safeMessage("Could not save the Gemini key.")
+                report(e.safeMessage("Could not save the Gemini key."), error = true)
             } finally {
                 testing = false
             }
@@ -122,14 +133,15 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
             try {
                 withContext(Dispatchers.IO) { vault.clear() }
                 ready = false
-                notice = "Gemini key removed."
+                report("Gemini key removed.")
             } catch (_: Exception) {
-                notice = "Could not remove the stored key."
+                report("Could not remove the stored key.", error = true)
             }
         }
     }
 
     fun open(id: String?) {
+        selectedExplicitly = true
         stop()
         current.value = id
     }
@@ -143,7 +155,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         val text = input.trim().take(8000)
         if (text.isBlank() || busy || testing || !ready) return
         busy = true
-        notice = ""
+        report()
         turn = viewModelScope.launch {
             try {
                 val key = loadKey()
@@ -182,12 +194,16 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                notice = e.safeMessage("This turn could not be completed.")
+                report(e.safeMessage("This turn could not be completed."), error = true)
             } finally {
                 review = null
                 busy = false
             }
         }
+    }
+
+    fun acknowledgePlayback(id: String) {
+        if (spoken?.first == id) spoken = null
     }
 
     fun stop() {
@@ -208,17 +224,9 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     private suspend fun perform(action: Action?): JSONObject {
         if (action == null) return resultOf("Unsupported action or invalid arguments.")
         if (action == Action.Battery) {
-            val status = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            val level = status?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-            val scale = status?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-            val charging = status?.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-            if (level < 0 || scale <= 0) return resultOf("Battery status is unavailable.")
-            return resultOf("Battery at " + (100 * level / scale) + "%, " + when (charging) {
-                BatteryManager.BATTERY_STATUS_CHARGING -> "charging."
-                BatteryManager.BATTERY_STATUS_FULL -> "full."
-                BatteryManager.BATTERY_STATUS_DISCHARGING, BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "not charging."
-                else -> "charging status unavailable."
-            })
+            val battery = batteryStatus(app)
+            return resultOf(battery.percent?.let { "Battery at $it%, ${battery.condition.lowercase()}." }
+                ?: "Battery status is unavailable.")
         }
         val reminder = (action as? Action.Remind)?.let {
             Reminder(UUID.randomUUID().toString(), it.title,
@@ -246,7 +254,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         } else {
             viewModelScope.launch {
                 val outcome = saveReminder(pending.reminder)
-                notice = outcome
+                report(outcome)
                 pending.reply.complete(resultOf(outcome))
             }
         }
@@ -261,12 +269,12 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     fun addReminder(title: String, minutes: Int, exact: Boolean) {
         val clean = title.trim().take(180)
         if (clean.isBlank() || minutes !in 1..10080) {
-            notice = "Enter a reminder and a delay of 1 to 10080 minutes."
+            report("Enter a reminder and a delay of 1 to 10080 minutes.", error = true)
             return
         }
         viewModelScope.launch {
-            notice = saveReminder(Reminder(UUID.randomUUID().toString(), clean,
-                System.currentTimeMillis() + minutes * 60_000L, exact))
+            report(saveReminder(Reminder(UUID.randomUUID().toString(), clean,
+                System.currentTimeMillis() + minutes * 60_000L, exact)))
         }
     }
 

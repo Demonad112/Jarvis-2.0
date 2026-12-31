@@ -6,17 +6,17 @@ JARVIS Android is a standalone phone assistant. It uses your Gemini API key for 
 
 1. Download the `jarvis-android-debug` artifact from the Android APK workflow and extract `app-debug.apk`, or build the APK below.
 2. Install the APK on Android 12 or newer. If prompted, allow installs from the app you used to open the file. With Android debugging enabled, you can also use `adb install -r app-debug.apk`.
-3. Open JARVIS, go to **Settings**, and paste a key from [Google AI Studio](https://aistudio.google.com/apikey). Leave the suggested Flash-Lite model selected and tap **Test and save**.
-4. Type a question or tap **Mic** and review the transcript before tapping **Send**. Use **Read aloud** on a reply or turn on automatic playback in Settings.
+3. Open JARVIS, tap **Connect Gemini** on the HUD, and paste a key from [Google AI Studio](https://aistudio.google.com/apikey). Leave the suggested Flash-Lite model selected and tap **Test and save** to return to the HUD.
+4. Tap **Start voice** on the HUD to send the recognized question. For editable dictation, open **Chat**, tap the microphone, review the text and tap Send. Use **Read aloud** on a reply or turn on automatic playback under **System → Settings**.
 
 The app stores the key using Android Keystore and sends it to Google only in the HTTPS API header. Gemini receives recent turns from the open chat and the tool details needed to answer your request. Chat history and reminders live on your phone. API access and cost depend on your Gemini project. Check [Gemini API terms](https://ai.google.dev/gemini-api/terms) before sending sensitive information.
 
 ## Phone actions
 
 - Ask for battery status, open Maps or Settings, or prepare text for Android's share sheet. Review the confirmation before JARVIS opens another app or schedules a reminder.
-- Open **Reminders → Notification access** before testing delivery. Exact timing is optional and uses Android's special **Alarms & reminders** access. Approximate delivery can be delayed by the OS.
-- On-device speech recognition and offline playback depend on the device's language packs and installed services. System speech recognition is opt-in and may use the installed provider's network service. The mic is used in the foreground.
-- **Stop** cancels the current model request and pending approval, and stops speech. A reminder already scheduled can be cancelled on the Reminders screen.
+- Open **System → Reminders → Notification access** before testing delivery. Exact timing is optional and uses Android's special **Alarms & reminders** access. Approximate delivery can be delayed by the OS.
+- On-device speech recognition and offline playback depend on the device's language packs and installed services. System speech recognition is opt-in and may use the installed provider's network service. The mic is used in the foreground. The HUD waveform uses microphone levels when the recognition service supplies them. The orb follows Android’s animation setting.
+- **Stop** cancels capture, the current model request or pending approval, and playback. A reminder already scheduled can be cancelled on the Reminders screen.
 
 ## Build
 
