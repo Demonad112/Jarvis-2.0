@@ -19612,7 +19612,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             f"QLineEdit {{ background: {C.PANEL2}; color: {C.TEXT}; border: 1px solid {C.BORDER}; "
             f"border-radius: 8px; padding: 13px 14px; selection-background-color: {C.PRI_GHO}; }}"
             f"QLineEdit:focus {{ border: 1px solid {C.PRI}; }}"
-            f"QPushButton {{ min-height: 42px; border-radius: 8px; font-weight: 600; }}"
+            f"QPushButton {{ min-height: 42px; padding: 0 16px; border-radius: 8px; font-weight: 600; }}"
         )
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(24, 24, 24, 24)

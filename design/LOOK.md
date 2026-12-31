@@ -71,6 +71,7 @@ Settings → Appearance: dark or light, any accent colour, window opacity (60–
 | Centrepiece | `HudCanvas` in `gui/app/main_window.py` (state, clocks, older styles), `gui/components/sphere.py` (painting) |
 | Ground and grid | `gui/components/ground.py` |
 | Gauges, load history, system details | `gui/panels/system_monitor/widgets.py`, filled by `MainWindow._update_metrics` |
+| Dialogs, settings pages, small windows | `gui/components/controls.py`: `controls_qss()` is one sheet for all their controls, `set_kind()` says what a button is, `card_qss()` is the surface |
 | Main layout | `MainWindow._build_header`, `_build_left_panel`, `_build_right_panel`, `_build_control_row`, `_build_input_row`, `_build_footer`; `_update_adaptive_chrome` fits them to the width |
 | Panels, their tabs, header buttons, tags, the computer-control pill, frame of the message field, chips | `gui/components/panel.py` |
 | Conversation | `MainWindow._refresh_chat` (HTML) and `_ChatBrowser`, which draws the marks (`mark:copy.svg?TEXT_DIM`) |
@@ -120,6 +121,12 @@ The whole window, with sample readings and a sample conversation, and the painti
 .\.venv\Scripts\python.exe design\preview_window.py --left 330
 .\.venv\Scripts\python.exe design\preview_look.py --time
 .\.venv\Scripts\python.exe design\preview_window.py --time
+```
+
+The menus, questions, settings pages and small windows, all or by name (`--list`):
+
+```powershell
+.\.venv\Scripts\python.exe design\preview_screens.py confirm settings-general
 ```
 
 `design/graphite/` holds the specification of the Graphite look, which is being built in phases. Its pictures are the target, not the present state.
