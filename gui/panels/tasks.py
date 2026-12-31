@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PyQt6.QtCore import Qt, pyqtSignal, QDateTime
 from core.system.opening import open_target, show_in_folder
-from gui.themes.tokens import C, current_theme_mode
+from gui.themes.tokens import C
 
 from PyQt6.QtWidgets import (
     QComboBox,
@@ -325,10 +325,6 @@ class TaskPanel(QWidget):
         idx = self.agent_filter.findData(current)
         self.agent_filter.setCurrentIndex(max(0, idx))
         self.agent_filter.blockSignals(False)
-
-    @staticmethod
-    def _is_light_theme():
-        return current_theme_mode() == "light"
 
     def apply_jarvis_theme(self):
         """ThemeManager hook for panel-specific and cached theme state."""

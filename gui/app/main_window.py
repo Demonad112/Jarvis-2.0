@@ -37,7 +37,6 @@ from PyQt6.QtCore import (
     QEvent,
     QIODevice,
     QLineF,
-    QLocale,
     QMimeData,
     QObject,
     QParallelAnimationGroup,
@@ -138,7 +137,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtWebChannel import QWebChannel
 from PyQt6.QtWebEngineWidgets import QWebEngineView
-from memory.translations import LANGUAGES, translate as _translate
+from gui.i18n import words as _words
 from core.runtime_paths import PATHS
 from core.system.process import kill_tree
 from core.user_data import update_json
@@ -339,9 +338,7 @@ from gui.themes.tokens import (
     Focus,
     Radius,
     Space,
-    current_theme_mode,
     apply_ui_accent,
-    apply_ui_theme,
     primary_fill,
     qcol,
 )
@@ -1480,7 +1477,6 @@ class HudCanvas(QWidget):
         # sets its own circle while it paints.
         cx, cy, r = Centrepiece.place(W, H)
         self._orb_hit_center, self._orb_hit_radius = (cx, cy), r * 1.25
-        language = getattr(self.window(), "_ui_language", None) or "en"
         window_width, origin = place_in_window(self)
         self._centrepiece.paint(
             p,
@@ -1493,8 +1489,8 @@ class HudCanvas(QWidget):
             turn=self._orb_rot,
             tilt=(self._pointer_tilt_x, self._pointer_tilt_y),
             name=self._assistant_name or "",
-            word=_translate(word, language),
-            hint=_translate(hint, language, key=self.talk_keys),
+            word=word,
+            hint=_words(hint, key=self.talk_keys),
             window_width=window_width,
             origin=origin,
             orb=None if self.hud_style == "graphite" else self._paint_older_style,
@@ -1871,9 +1867,9 @@ class _CameraPreview(QWidget):
 
 
 class SetupOverlay(QWidget):
-    done = pyqtSignal(str, str, str)
+    done = pyqtSignal(str, str)
 
-    def __init__(self, parent=None, language: str = "en"):
+    def __init__(self, parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(f"""
@@ -1915,33 +1911,6 @@ class SetupOverlay(QWidget):
             _lbl("Configure J.A.R.V.I.S. before first boot.", 9, color=C.PRI_DIM)
         )
         layout.addSpacing(6)
-
-        layout.addWidget(
-            _lbl(
-                "INTERFACE LANGUAGE",
-                8,
-                color=C.TEXT_DIM,
-                align=Qt.AlignmentFlag.AlignLeft,
-            )
-        )
-        self._language_combo = QComboBox()
-        self._language_combo.setMinimumHeight(32)
-        for code, name in LANGUAGES.items():
-            self._language_combo.addItem(name, code)
-        selected_language = self._language_combo.findData(language)
-        self._language_combo.setCurrentIndex(max(0, selected_language))
-        self._language_combo.setToolTip(
-            "Choose English, Russian, or Uzbek for JARVIS panels."
-        )
-        layout.addWidget(self._language_combo)
-        layout.addWidget(
-            _lbl(
-                "The selected language is applied throughout JARVIS after restart.",
-                7,
-                color=C.TEXT_DIM,
-                align=Qt.AlignmentFlag.AlignLeft,
-            )
-        )
 
         sep = QFrame()
         sep.setFrameShape(QFrame.Shape.HLine)
@@ -2062,66 +2031,45 @@ class SetupOverlay(QWidget):
                 + f" QLineEdit {{ border: 1px solid {C.RED}; }}"
             )
             return
-        self.done.emit(key, self._sel_os, self._language_combo.currentData())
+        self.done.emit(key, self._sel_os)
 
 
-class LanguagePickerOverlay(QWidget):
-    """First-run language choice for installations that predate localization."""
+class CountryPickerOverlay(QWidget):
+    """First-run choice for installations that have no country yet."""
 
     done = pyqtSignal(str)
 
-    def __init__(self, parent=None, language: str = "en"):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self.setObjectName("LanguagePickerOverlay")
+        self.setObjectName("CountryPickerOverlay")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(
-            f"QWidget#LanguagePickerOverlay {{ background:{C.PANEL}; "
+            f"QWidget#CountryPickerOverlay {{ background:{C.PANEL}; "
             f"border:1px solid {C.BORDER_B}; border-radius:10px; }}"
         )
         layout = QVBoxLayout(self)
         layout.setContentsMargins(22, 20, 22, 20)
         layout.setSpacing(12)
-        title = QLabel("Choose your language\nВыберите язык\nTilni tanlang")
+        title = QLabel("Country or region")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title.setFont(QFont(FONT_MONO, 11, QFont.Weight.Bold))
         title.setStyleSheet(f"color:{C.ACCENT_TEXT}; background:transparent;")
         layout.addWidget(title)
-        hint = QLabel(
-            "English · Русский · O‘zbekcha\n"
-            "The choice is saved and applied after restart."
-        )
-        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        hint.setWordWrap(True)
-        hint.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
-        layout.addWidget(hint)
-        self._language_combo = QComboBox()
-        self._language_combo.setMinimumHeight(34)
         from gui.components.country_options import country_options, detect_country_code
         from memory.config_manager import get_country_code
 
         self.country_combo = QComboBox()
         self.country_combo.setObjectName("country_code")
         self.country_combo.setMinimumHeight(34)
-        self.country_combo.addItem(
-            _translate("Select your country or region", language), ""
-        )
+        self.country_combo.addItem("Select your country or region", "")
         for code, name in country_options():
             self.country_combo.addItem(name, code)
         selected_country = get_country_code() or detect_country_code()
         self.country_combo.setCurrentIndex(
             max(0, self.country_combo.findData(selected_country))
         )
-        for code, name in LANGUAGES.items():
-            self._language_combo.addItem(name, code)
-        self._language_combo.setCurrentIndex(
-            max(0, self._language_combo.findData(language))
-        )
-        layout.addWidget(self._language_combo)
-        country_label = QLabel(_translate("Country or region", language))
-        country_label.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
-        layout.addWidget(country_label)
         layout.addWidget(self.country_combo)
-        button = QPushButton("Continue / Продолжить / Davom etish")
+        button = QPushButton("Continue")
         button.setMinimumHeight(36)
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.setStyleSheet(
@@ -2130,7 +2078,7 @@ class LanguagePickerOverlay(QWidget):
             f"QPushButton:hover {{ background:{C.PRI_GHO}; border-color:{C.PRI}; }}"
         )
         button.clicked.connect(
-            lambda: self.done.emit(self._language_combo.currentData())
+            lambda: self.done.emit(str(self.country_combo.currentData() or ""))
         )
         layout.addWidget(button)
 
@@ -2252,7 +2200,6 @@ class CustomizeOverlay(QWidget):
         ui_color=DEFAULT_UI_COLOR,
         voice="",
         ui_opacity=100,
-        language="en",
         parent=None,
         embedded: bool = False,
         appearance_only: bool = False,
@@ -2263,13 +2210,12 @@ class CustomizeOverlay(QWidget):
         self._initial_assistant_name = assistant_name
         self._initial_user_name = user_name
         self._initial_voice = voice
-        self._language = language if language in LANGUAGES else "en"
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(f"""
             CustomizeOverlay {{
                 background: {C.PANEL};
                 border: 1px solid {C.BORDER_B};
-                border-radius: 6px;
+                border-radius: {Radius.FIELD}px;
             }}
         """)
         lay = QVBoxLayout(self)
@@ -2279,18 +2225,20 @@ class CustomizeOverlay(QWidget):
         def _lbl(
             txt, fs=9, bold=False, color=C.ACCENT_TEXT, align=Qt.AlignmentFlag.AlignCenter
         ):
-            txt = _translate(txt, self._language)
             w = QLabel(txt)
             w.setAlignment(align)
             w.setFont(
-                QFont(FONT_MONO, fs, QFont.Weight.Bold if bold else QFont.Weight.Normal)
+                ui_font(
+                    TypeScale.ANSWER if fs > 11 else TypeScale.SECONDARY,
+                    Weights.DEMIBOLD if bold else Weights.REGULAR,
+                )
             )
             w.setStyleSheet(f"color: {color}; background: transparent;")
             return w
 
         _fs = (
             f"QLineEdit {{ background: {C.PANEL2}; color: {C.TEXT}; "
-            f"border: 1px solid {C.BORDER}; border-radius: 3px; padding: 4px 8px; }}"
+            f"border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; padding: 4px 8px; }}"
             f"QLineEdit:focus {{ border: 1px solid {C.PRI}; }}"
         )
 
@@ -2305,7 +2253,7 @@ class CustomizeOverlay(QWidget):
         )
         lay.addWidget(self._name_label)
         self._name_input = QLineEdit(assistant_name)
-        self._name_input.setFont(QFont(FONT_MONO, 10))
+        self._name_input.setFont(ui_font(TypeScale.SECTION))
         self._name_input.setFixedHeight(32)
         self._name_input.setStyleSheet(_fs)
         lay.addWidget(self._name_input)
@@ -2320,9 +2268,9 @@ class CustomizeOverlay(QWidget):
         lay.addWidget(self._user_label)
         self._user_input = QLineEdit(user_name)
         self._user_input.setPlaceholderText(
-            _translate("e.g.  Tony   (leave blank for auto)", self._language)
+            "e.g.  Tony   (leave blank for auto)"
         )
-        self._user_input.setFont(QFont(FONT_MONO, 10))
+        self._user_input.setFont(ui_font(TypeScale.SECTION))
         self._user_input.setFixedHeight(32)
         self._user_input.setStyleSheet(_fs)
         lay.addWidget(self._user_input)
@@ -2351,7 +2299,7 @@ class CustomizeOverlay(QWidget):
             b = QPushButton(_v)
             b.setCheckable(True)
             b.setFixedHeight(28)
-            b.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
+            b.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(lambda _=False, name=_v: self._on_voice_pick(name))
             self._voice_btns[_v] = b
@@ -2373,58 +2321,27 @@ class CustomizeOverlay(QWidget):
         lay.addSpacing(4)
         clr_hdr = QHBoxLayout()
         clr_hdr.addWidget(
-            _lbl("UI COLOUR", 8, color=C.TEXT_DIM, align=Qt.AlignmentFlag.AlignLeft)
+            _lbl("Accent colour", 8, color=C.TEXT_DIM, align=Qt.AlignmentFlag.AlignLeft)
         )
         clr_hdr.addStretch()
-        preset_qss = _ghost_qss() + (
-            f"QPushButton:focus {{ border:1px solid {C.FOCUS}; }}"
+        default_btn = QPushButton("Default")
+        default_btn.setObjectName("AppearanceDefaultPreset")
+        default_btn.setFixedHeight(30)
+        default_btn.setMinimumWidth(72)
+        default_btn.setFont(ui_font(TypeScale.SECONDARY, QFont.Weight.DemiBold))
+        default_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        default_btn.setToolTip("Back to the default accent")
+        default_btn.setAccessibleName(default_btn.toolTip())
+        default_btn.setStyleSheet(
+            _ghost_qss() + f"QPushButton:focus {{ border:1px solid {C.FOCUS}; }}"
         )
-
-        def preset(name: str, label: str, tip: str, chosen) -> QPushButton:
-            button = QPushButton(_translate(label, self._language).upper())
-            button.setObjectName(name)
-            button.setFixedHeight(30)
-            button.setMinimumWidth(72)
-            button.setFont(ui_font(TypeScale.SECONDARY, QFont.Weight.DemiBold))
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setToolTip(_translate(tip, self._language))
-            button.setAccessibleName(button.toolTip())
-            button.setStyleSheet(preset_qss)
-            button.clicked.connect(chosen)
-            clr_hdr.addWidget(button)
-            return button
-
-        self._theme_btns = {
-            "dark": preset(
-                "AppearanceDarkPreset",
-                "Dark",
-                "Dark theme. The accent stays.",
-                lambda: self._set_theme_mode("dark"),
-            ),
-            "light": preset(
-                "AppearanceLightPreset",
-                "Light",
-                "Light theme. The accent stays.",
-                lambda: self._set_theme_mode("light"),
-            ),
-        }
-        for button in self._theme_btns.values():
-            button.setCheckable(True)
-        preset(
-            "AppearanceDefaultPreset",
-            "DEFAULT",
-            "Back to the default accent",
-            lambda: self._set_color(DEFAULT_UI_COLOR),
-        )
+        default_btn.clicked.connect(lambda: self._set_color(DEFAULT_UI_COLOR))
+        clr_hdr.addWidget(default_btn)
         lay.addLayout(clr_hdr)
 
         self._initial_color = (ui_color or DEFAULT_UI_COLOR).strip().lower()
         self._sel_color = self._initial_color
-        self._initial_theme_mode = current_theme_mode()
-        self._theme_mode = self._initial_theme_mode
-        self._refresh_theme_btns()
         self.on_preview = None  # callable(hex) — live preview; MainWindow wires it
-        self.on_theme_preview = None  # callable(mode) — independent theme preview
         self._initial_opacity = max(60, min(100, int(ui_opacity)))
         self.on_opacity_preview = None
 
@@ -2439,9 +2356,9 @@ class CustomizeOverlay(QWidget):
 
         self._hex_input = QLineEdit(self._sel_color)
         self._hex_input.setPlaceholderText(
-            _translate("#8ccbdb   (custom hex colour)", self._language)
+            "#8ccbdb   (custom hex colour)"
         )
-        self._hex_input.setFont(QFont(FONT_MONO, 10))
+        self._hex_input.setFont(ui_font(TypeScale.SECTION))
         self._hex_input.setFixedHeight(28)
         self._hex_input.setStyleSheet(_fs)
         self._hex_input.textEdited.connect(self._on_hex_edited)
@@ -2450,7 +2367,7 @@ class CustomizeOverlay(QWidget):
         opacity_header = QHBoxLayout()
         opacity_header.addWidget(
             _lbl(
-                "INTERFACE OPACITY",
+                "Interface opacity",
                 8,
                 color=C.TEXT_DIM,
                 align=Qt.AlignmentFlag.AlignLeft,
@@ -2476,22 +2393,19 @@ class CustomizeOverlay(QWidget):
         self._opacity_slider.setRange(60, 100)
         self._opacity_slider.setValue(self._initial_opacity)
         self._opacity_slider.setToolTip(
-            _translate(
-                "Adjust the transparency of the main JARVIS window and its UI.",
-                self._language,
-            )
+            "Adjust the transparency of the main JARVIS window and its UI."
         )
         self._opacity_slider.setStyleSheet(f"""
             QSlider::groove:horizontal {{
-                height: 5px; background: {C.BORDER}; border-radius: 2px;
+                height: 5px; background: {C.BORDER}; border-radius: {Radius.FIELD}px;
             }}
             QSlider::sub-page:horizontal {{
-                background: {C.PRI_DIM}; border-radius: 2px;
+                background: {C.PRI_DIM}; border-radius: {Radius.FIELD}px;
             }}
             QSlider::handle:horizontal {{
                 width: 14px; margin: -5px 0;
                 background: {C.PRI}; border: 2px solid {C.PANEL};
-                border-radius: 7px;
+                border-radius: {Radius.FIELD}px;
             }}
         """)
         self._opacity_slider.valueChanged.connect(self._on_opacity_changed)
@@ -2505,31 +2419,19 @@ class CustomizeOverlay(QWidget):
         btn_row = QHBoxLayout()
         btn_row.setSpacing(8)
 
-        save_btn = QPushButton(_translate("▸  APPLY CHANGES", self._language))
+        save_btn = QPushButton("Apply changes")
         save_btn.setFixedHeight(34)
-        save_btn.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
+        save_btn.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
         save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        save_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: transparent; color: {C.ACCENT_TEXT};
-                border: 1px solid {C.PRI_DIM}; border-radius: 3px;
-            }}
-            QPushButton:hover {{ background: {C.PRI_GHO}; border: 1px solid {C.PRI}; }}
-        """)
+        set_kind(save_btn, "primary")
         save_btn.clicked.connect(self._save)
         btn_row.addWidget(save_btn)
 
-        cancel_btn = QPushButton(_translate("CANCEL", self._language))
+        cancel_btn = QPushButton("Cancel")
         cancel_btn.setFixedHeight(34)
-        cancel_btn.setFont(QFont(FONT_MONO, 9))
+        cancel_btn.setFont(ui_font(TypeScale.SECONDARY))
         cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        cancel_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: transparent; color: {C.TEXT_MED};
-                border: 1px solid {C.BORDER}; border-radius: 3px;
-            }}
-            QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
-        """)
+        set_kind(cancel_btn, "ghost")
         cancel_btn.clicked.connect(self._cancel)
         btn_row.addWidget(cancel_btn)
         lay.addLayout(btn_row)
@@ -2547,30 +2449,16 @@ class CustomizeOverlay(QWidget):
             if on:
                 b.setStyleSheet(f"""
                     QPushButton {{ background: {C.PRI_GHO}; color: {C.ACCENT_TEXT};
-                        border: 1px solid {C.PRI}; border-radius: 3px; }}
+                        border: 1px solid {C.PRI}; border-radius: {Radius.FIELD}px; }}
                 """)
             else:
                 b.setStyleSheet(f"""
                     QPushButton {{ background: transparent; color: {C.TEXT_MED};
-                        border: 1px solid {C.BORDER}; border-radius: 3px; }}
+                        border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; }}
                     QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
                 """)
 
     # ── colour flow ──────────────────────────────────────────────────────────
-    def _set_theme_mode(self, mode: str):
-        """Choose Dark or Light; the accent stays as it is."""
-        selected = str(mode or "").strip().lower()
-        if selected not in self._theme_btns:
-            return
-        self._theme_mode = selected
-        self._refresh_theme_btns()
-        if self.on_theme_preview:
-            self.on_theme_preview(selected)
-
-    def _refresh_theme_btns(self) -> None:
-        for mode, button in self._theme_btns.items():
-            button.setChecked(mode == self._theme_mode)
-
     def _set_color(self, hx: str, update_wheel: bool = True, preview: bool = True):
         """Updates the selected colour; hex box + wheel stay in sync, theme is live-previewed."""
         self._sel_color = hx.strip().lower()
@@ -2608,14 +2496,10 @@ class CustomizeOverlay(QWidget):
             self.on_opacity_preview(value)
 
     def _cancel(self):
-        if self.on_theme_preview and self._theme_mode != self._initial_theme_mode:
-            self.on_theme_preview(self._initial_theme_mode)
         if self.on_preview and self._sel_color != self._initial_color:
             self.on_preview(self._initial_color)
         if self.on_opacity_preview:
             self.on_opacity_preview(self._initial_opacity)
-        self._theme_mode = self._initial_theme_mode
-        self._refresh_theme_btns()
         if self._embedded:
             self._set_color(self._initial_color, update_wheel=True, preview=False)
             self._name_input.setText(self._initial_assistant_name)
@@ -2641,7 +2525,6 @@ class CustomizeOverlay(QWidget):
             self._initial_user_name = user
             self._initial_voice = self._sel_voice
             self._initial_color = self._sel_color
-            self._initial_theme_mode = self._theme_mode
             self._initial_opacity = self._opacity_slider.value()
         else:
             self.hide()
@@ -3352,10 +3235,7 @@ class MemoryOverlay(_HudOverlay):
     _OW = 560
 
     def _tr(self, text: str, **values) -> str:
-        """Translate a memory-panel label using the active interface locale."""
-        from memory.config_manager import get_ui_language
-
-        return _translate(text, get_ui_language(), **values)
+        return _words(text, **values)
 
     def __init__(self, parent=None, embedded: bool = False):
         super().__init__(parent)
@@ -3820,11 +3700,8 @@ class ProvidersOverlay(_HudOverlay):
             get_provider_mode,
             get_sidecar_first,
             get_sidecar_provider,
-            get_ui_language,
         )
         from providers import registry
-
-        self._ui_language = get_ui_language()
 
         self._registry = registry
         # Resolve credentials against the tab being edited, not the globally
@@ -4154,7 +4031,7 @@ class ProvidersOverlay(_HudOverlay):
 
     # ── pieces ───────────────────────────────────────────────────────────────
     def _tr(self, text: str, **values) -> str:
-        return _translate(text, self._ui_language, **values)
+        return _words(text, **values)
 
     def _mode_card(self, title: str, body: str, value: str) -> QPushButton:
         b = QPushButton()
@@ -8261,13 +8138,7 @@ class UpdatePanel(QWidget):
             self._auto_timer.start()
 
     def _tr(self, value: str, **values) -> str:
-        try:
-            from memory.config_manager import get_ui_language
-            from memory.translations import translate
-
-            return translate(value, get_ui_language(), **values)
-        except Exception:
-            return value.format(**values) if values else value
+        return _words(value, **values)
 
     def _set_status(self, message: str) -> None:
         self._status.setText(message)
@@ -8635,23 +8506,14 @@ class MainWindow(QMainWindow):
             self.setWindowFlags(self.windowFlags() | Qt.WindowType.FramelessWindowHint)
 
         # Load customization from config
-        from memory.config_manager import get_ui_language, migrate_qt_look
+        from memory.config_manager import migrate_qt_look
 
         migrate_qt_look()  # before the accent is read
         _cfg = _read_full_config()
 
-        configured_language = _cfg.get("ui_language")
-        self._language_missing = not (
-            isinstance(configured_language, str) and configured_language in LANGUAGES
-        )
         configured_country = str(_cfg.get("country_code") or "").strip().upper()
         self._country_missing = not (
             len(configured_country) == 2 and configured_country.isalpha()
-        )
-        self._ui_language = (
-            get_ui_language()
-            if not self._language_missing
-            else self._detect_ui_language()
         )
         self._assistant_name: str = (_cfg.get("assistant_name") or "JARVIS").strip()
         _display = self._assistant_name.upper()
@@ -9272,8 +9134,8 @@ class MainWindow(QMainWindow):
             # Run onboarding after the main window has been shown. QDialog.exec()
             # then owns a normal Qt event loop instead of covering an unshown parent.
             QTimer.singleShot(0, self._show_setup)
-        elif self._language_missing or self._country_missing:
-            QTimer.singleShot(0, self._show_initial_language_picker)
+        elif self._country_missing:
+            QTimer.singleShot(0, self._show_country_picker)
 
         sc_mute = QShortcut(QKeySequence("F4"), self)
         sc_mute.activated.connect(self._toggle_mute)
@@ -9302,77 +9164,43 @@ class MainWindow(QMainWindow):
             QApplication.instance().installEventFilter(self)
         QTimer.singleShot(0, self._refresh_cursor_assistant)
 
-    @staticmethod
-    def _detect_ui_language() -> str:
-        locale_name = QLocale.system().name().lower()
-        if locale_name.startswith("ru"):
-            return "ru"
-        if locale_name.startswith("uz"):
-            return "uz"
-        return "en"
-
     def _tr(self, text: str, **values) -> str:
-        return _translate(text, self._ui_language, **values)
+        return _words(text, **values)
 
-    def _show_initial_language_picker(self):
-        overlay = LanguagePickerOverlay(
-            self.centralWidget(), language=self._ui_language
-        )
-        width, height = 420, 310
+    def _show_country_picker(self):
+        """Ask for the country in an installation that has none yet."""
+        overlay = CountryPickerOverlay(self.centralWidget())
+        width, height = 420, 190
         overlay.setGeometry(
             (self.centralWidget().width() - width) // 2,
             (self.centralWidget().height() - height) // 2,
             width,
             height,
         )
-        overlay.done.connect(self._save_initial_language)
+        overlay.done.connect(self._save_initial_country)
         overlay.show()
         overlay.raise_()
-        self._language_picker = overlay
+        self._country_picker = overlay
 
-    def _save_initial_language(self, language: str):
-        try:
-            self._save_ui_language(language)
-            country = str(
-                getattr(self, "_language_picker", None).country_combo.currentData()
-                if getattr(self, "_language_picker", None) is not None
-                else ""
+    def _save_initial_country(self, country: str):
+        from memory.config_manager import save_country_code
+
+        title = self._tr("Country or region")
+        if not country:
+            QMessageBox.warning(
+                self,
+                title,
+                self._tr("Select your country or region before continuing."),
             )
-            from memory.config_manager import save_country_code
-
-            if not country:
-                QMessageBox.warning(
-                    self,
-                    "Country or region",
-                    _translate(
-                        "Select your country or region before continuing.",
-                        self._ui_language,
-                    ),
-                )
-                return
-            save_country_code(country)
-            self._country_missing = False
-        except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "Language", str(exc))
             return
-        if hasattr(self, "_language_picker"):
-            self._language_picker.close()
-            self._language_picker = None
-        QMessageBox.information(
-            self,
-            "Language saved",
-            _translate(
-                "Language saved. Restart JARVIS to apply it throughout the interface.",
-                self._ui_language,
-            ),
-        )
-
-    def _save_ui_language(self, language: str):
-        from memory.config_manager import save_ui_language
-
-        save_ui_language(language)
-        self._ui_language = language
-        self._language_missing = False
+        try:
+            save_country_code(country)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, title, str(exc))
+            return
+        self._country_missing = False
+        self._country_picker.close()
+        self._country_picker = None
 
     def _change_country(self, *_):
         combo = self.sender()
@@ -9388,60 +9216,6 @@ class MainWindow(QMainWindow):
             self._country_missing = not bool(country)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, self._tr("Country or region"), str(exc))
-
-    def _change_interface_language(self, *_):
-        combo = self.sender()
-        if not isinstance(combo, QComboBox):
-            combo = self._ui_language_combo
-        language = combo.currentData()
-        if not language or language == self._ui_language:
-            return
-        previous_language = self._ui_language
-        try:
-            self._save_ui_language(language)
-        except (ValueError, OSError) as exc:
-            combo.blockSignals(True)
-            combo.setCurrentIndex(max(0, combo.findData(self._ui_language)))
-            combo.blockSignals(False)
-            QMessageBox.warning(self, "Language", str(exc))
-            return
-        from gui.i18n import retranslate_widget_tree
-
-        retranslate_widget_tree(self, previous_language, language)
-        language_combos = [getattr(self, "_ui_language_combo", None)]
-        if self._settings_center is not None:
-            language_combos.append(
-                self._settings_center.findChild(QComboBox, "app_language")
-            )
-        for language_combo in language_combos:
-            if isinstance(language_combo, QComboBox):
-                language_combo.blockSignals(True)
-                language_combo.setCurrentIndex(
-                    max(0, language_combo.findData(language))
-                )
-                language_combo.blockSignals(False)
-        if self._settings_center is not None:
-            from gui.settings.categories.general import GeneralSettingsPage
-            from gui.settings.categories.audio import VoiceAudioPage
-            from gui.settings.categories.identity import AssistantIdentityPage
-            from gui.settings.categories.conversations import ConversationMemoryPage
-
-            for page in self._settings_center.findChildren(GeneralSettingsPage):
-                page.retranslate()
-            for page in self._settings_center.findChildren(VoiceAudioPage):
-                page.retranslate()
-            for page in self._settings_center.findChildren(AssistantIdentityPage):
-                page.retranslate()
-            for page in self._settings_center.findChildren(ConversationMemoryPage):
-                page.retranslate()
-        QMessageBox.information(
-            self,
-            _translate("Language", language),
-            _translate(
-                "Language saved. Translated interface text was updated.",
-                language,
-            ),
-        )
 
     def start_config_reload_monitor(self) -> None:
         """Watch external config replacements for the validated live subset."""
@@ -9473,40 +9247,6 @@ class MainWindow(QMainWindow):
                 "valid values."
             )
             return
-        if "ui_language" in result.changed_keys:
-            previous_language = self._ui_language
-            if isinstance(self, QWidget):
-                from gui.i18n import retranslate_widget_tree
-
-                retranslate_widget_tree(
-                    self, previous_language, result.snapshot.ui_language
-                )
-            self._ui_language = result.snapshot.ui_language
-            language_combos = [getattr(self, "_ui_language_combo", None)]
-            if self._settings_center is not None:
-                language_combos.append(
-                    self._settings_center.findChild(QComboBox, "app_language")
-                )
-                from gui.settings.categories.general import GeneralSettingsPage
-                from gui.settings.categories.audio import VoiceAudioPage
-                from gui.settings.categories.identity import AssistantIdentityPage
-                from gui.settings.categories.conversations import ConversationMemoryPage
-
-                for page in self._settings_center.findChildren(GeneralSettingsPage):
-                    page.retranslate()
-                for page in self._settings_center.findChildren(VoiceAudioPage):
-                    page.retranslate()
-                for page in self._settings_center.findChildren(AssistantIdentityPage):
-                    page.retranslate()
-                for page in self._settings_center.findChildren(ConversationMemoryPage):
-                    page.retranslate()
-            for combo in language_combos:
-                if isinstance(combo, QComboBox):
-                    combo.blockSignals(True)
-                    combo.setCurrentIndex(
-                        max(0, combo.findData(result.snapshot.ui_language))
-                    )
-                    combo.blockSignals(False)
         if "tasks_max_parallel" in result.changed_keys:
             self._log_sig.emit(
                 "[Config] Task parallelism changed; it applies when the task "
@@ -9739,7 +9479,7 @@ class MainWindow(QMainWindow):
         self._refresh_chat()
         self._refresh_cursor_assistant()
         # Task and reminder panels own palette-derived QSS; refresh them after
-        # the shared design system is applied so light mode never leaves stale dark widgets.
+        # the shared design system is applied so a new accent leaves no old one behind.
         for panel_name in ("_task_panel", "_reminders_panel"):
             panel = getattr(self, panel_name, None)
             refresh = getattr(panel, "refresh_theme", None)
@@ -12843,19 +12583,6 @@ class MainWindow(QMainWindow):
         self._ptt_btn.clicked.connect(self._toggle_ptt)
         self._refresh_talk_btns()
 
-        language_section = _section(
-            "Language",
-            "Choose the language used by JARVIS panels. Restart to apply everywhere.",
-        )
-        self._ui_language_combo = QComboBox()
-        for code, name in LANGUAGES.items():
-            self._ui_language_combo.addItem(name, code)
-        self._ui_language_combo.setCurrentIndex(
-            max(0, self._ui_language_combo.findData(self._ui_language))
-        )
-        self._ui_language_combo.setMinimumHeight(32)
-        language_section.addWidget(self._ui_language_combo)
-
         from memory.config_manager import (
             CURSOR_HOTKEYS,
             CURSOR_SIZES,
@@ -12894,11 +12621,6 @@ class MainWindow(QMainWindow):
                 selection-color:{C.ACCENT_TEXT}; outline:0; padding:4px;
             }}
         """
-        self._ui_language_combo.setStyleSheet(combo_style)
-        self._ui_language_combo.currentIndexChanged.connect(
-            self._change_interface_language
-        )
-
         self._cursor_enabled_check = QCheckBox(self._tr("Enable quick actions"))
         self._cursor_enabled_check.setChecked(cursor_cfg["enabled"])
         self._cursor_enabled_check.setToolTip(
@@ -13193,9 +12915,6 @@ class MainWindow(QMainWindow):
                 "morning_brief": self._toggle_brief,
                 "fullscreen": self._toggle_fullscreen,
             },
-            languages=LANGUAGES,
-            current_language=lambda: self._ui_language,
-            language_changed=self._change_interface_language,
             current_country=get_country_code,
             country_changed=self._change_country,
         )
@@ -13570,12 +13289,10 @@ class MainWindow(QMainWindow):
             cfg.get("ui_color", "") or DEFAULT_UI_COLOR,
             cfg.get("voice_name", ""),
             ui_opacity=get_ui_opacity(),
-            language=self._ui_language,
             embedded=True,
             appearance_only=True,
         )
         panel.on_preview = self._preview_ui_color
-        panel.on_theme_preview = self._preview_ui_theme
         panel.on_opacity_preview = self._preview_ui_opacity
         panel.saved.connect(self._apply_appearance_settings)
 
@@ -15015,45 +14732,24 @@ class MainWindow(QMainWindow):
         return panel
 
     def _terminal_theme(self) -> dict[str, str]:
-        light = current_theme_mode() == "light"
-        if light:
-            colors = {
-                "black": "#25313b",
-                "red": "#b42318",
-                "green": "#137333",
-                "yellow": "#815b00",
-                "blue": "#175caa",
-                "magenta": "#7a3e9d",
-                "cyan": "#087e8b",
-                "white": "#f0f3f6",
-                "brightBlack": "#52616d",
-                "brightRed": "#d92d20",
-                "brightGreen": "#16803c",
-                "brightYellow": "#946b00",
-                "brightBlue": "#2672c8",
-                "brightMagenta": "#8f50b5",
-                "brightCyan": "#098b9a",
-                "brightWhite": "#ffffff",
-            }
-        else:
-            colors = {
-                "black": "#07100b",
-                "red": "#ff4567",
-                "green": "#00d979",
-                "yellow": "#c9e800",
-                "blue": "#5da9ff",
-                "magenta": "#d579ff",
-                "cyan": "#42e4d2",
-                "white": "#c8ded2",
-                "brightBlack": "#52665a",
-                "brightRed": "#ff7188",
-                "brightGreen": "#55ffa3",
-                "brightYellow": "#eaff50",
-                "brightBlue": "#82bdff",
-                "brightMagenta": "#e3a0ff",
-                "brightCyan": "#80fff0",
-                "brightWhite": "#f1fff6",
-            }
+        colors = {
+            "black": "#07100b",
+            "red": "#ff4567",
+            "green": "#00d979",
+            "yellow": "#c9e800",
+            "blue": "#5da9ff",
+            "magenta": "#d579ff",
+            "cyan": "#42e4d2",
+            "white": "#c8ded2",
+            "brightBlack": "#52665a",
+            "brightRed": "#ff7188",
+            "brightGreen": "#55ffa3",
+            "brightYellow": "#eaff50",
+            "brightBlue": "#82bdff",
+            "brightMagenta": "#e3a0ff",
+            "brightCyan": "#80fff0",
+            "brightWhite": "#f1fff6",
+        }
         return {
             "background": C.DARK,
             "foreground": C.TEXT,
@@ -18006,17 +17702,14 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
     def _open_customize(self):
         self._show_settings_category("identity")
 
-    def _apply_theme_state(
-        self, *, accent: str | None = None, mode: str | None = None
-    ) -> bool:
-        """Apply a complete appearance state through the single theme controller."""
+    def _apply_theme_state(self, *, accent: str) -> bool:
+        """Apply an accent through the single theme controller."""
         callbacks = [self._apply_design_system]
         settings = getattr(self, "_settings_center", None)
         if settings is not None:
             callbacks.append(settings.refresh_theme)
         applied = ThemeManager.for_app().apply(
             accent=accent,
-            mode=mode,
             refresh_callbacks=callbacks,
         )
         if applied:
@@ -18026,10 +17719,6 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
     def _preview_ui_color(self, hex_color: str):
         """Live-preview a custom colour through the centralized theme controller."""
         self._apply_theme_state(accent=hex_color)
-
-    def _preview_ui_theme(self, mode: str):
-        """Show Dark or Light; the accent stays."""
-        self._apply_theme_state(mode=mode)
 
     def _preview_ui_opacity(self, opacity: int):
         value = max(60, min(100, int(opacity)))
@@ -19324,7 +19013,6 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
         dialog = OnboardingDialog(
             self,
-            language=self._ui_language,
             reconfigure=reconfigure,
         )
         dialog.completed.connect(self._on_setup_done)
@@ -19381,9 +19069,6 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 ),
             )
             return
-        language = str(payload.get("ui_language") or self._ui_language)
-        if language not in LANGUAGES:
-            language = "en"
 
         detected_os = {
             "Windows": "windows",
@@ -19402,7 +19087,6 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             updates.update(
                 {
                     "os_system": detected_os,
-                    "ui_language": language,
                     "country_code": str(payload.get("country_code") or "")
                     .strip()
                     .upper(),
@@ -19439,21 +19123,6 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         except Exception:
             pass
 
-        if not reconfigure:
-            previous_language = self._ui_language
-            self._ui_language = language
-            self._language_missing = False
-            if previous_language != language:
-                from gui.i18n import retranslate_widget_tree
-
-                retranslate_widget_tree(self, previous_language, language)
-                language_combo = getattr(self, "_ui_language_combo", None)
-                if isinstance(language_combo, QComboBox):
-                    blocked = language_combo.blockSignals(True)
-                    language_combo.setCurrentIndex(
-                        max(0, language_combo.findData(language))
-                    )
-                    language_combo.blockSignals(blocked)
         self._ready = True
         self._country_missing = False
         self._apply_state("LISTENING")

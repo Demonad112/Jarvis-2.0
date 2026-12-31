@@ -195,7 +195,7 @@ def _screens(window, module) -> dict:
     def onboarding(step):
         from gui.onboarding import OnboardingDialog
 
-        dialog = OnboardingDialog(window, language="en")
+        dialog = OnboardingDialog(window)
         dialog._step = step
         dialog._show_step()
         dialog.show()
@@ -340,7 +340,6 @@ def main() -> int:
     from gui.themes.typography import load_fonts
 
     load_fonts()
-    tokens.THEME_MODE = "dark"  # in memory only
     if not tokens.apply_ui_accent(args.accent or tokens.DEFAULT_UI_COLOR):
         parser.error(f"not a colour: {args.accent}")
     from gui.app import main_window as module
@@ -352,11 +351,9 @@ def main() -> int:
         patch.object(module._metrics, "snapshot", return_value=readings),
         patch.object(module, "_apply_windows_system_cursor"),
         patch.object(module, "_restore_windows_system_cursors"),
-        patch("memory.config_manager.get_ui_language", return_value="en"),
-        patch.object(window_type, "_detect_ui_language", return_value="en"),
         patch.object(window_type, "_check_config", return_value=True),
         patch.object(window_type, "_show_setup"),
-        patch.object(window_type, "_show_initial_language_picker"),
+        patch.object(window_type, "_show_country_picker"),
     ):
         window = window_type("")
         window.is_connected = lambda: True

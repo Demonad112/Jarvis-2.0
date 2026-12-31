@@ -119,26 +119,6 @@ def test_deleting_config_resets_only_supported_settings_to_defaults(tmp_path):
     assert result.snapshot == ConfigSnapshot()
 
 
-def test_main_window_applies_external_language_change(tmp_path):
-    path = tmp_path / "api_keys.json"
-    path.write_text(
-        '{"config_schema_version": 1, "ui_language": "en"}', encoding="utf-8"
-    )
-    logs = []
-    window = SimpleNamespace(
-        _config_snapshot_store=ConfigSnapshotStore(path),
-        _ui_language="en",
-        _settings_center=None,
-        _log_sig=SimpleNamespace(emit=logs.append),
-    )
-    _replace_contents(path, '{"config_schema_version": 1, "ui_language": "ru"}')
-
-    MainWindow._reload_external_config(window)
-
-    assert window._ui_language == "ru"
-    assert logs == []
-
-
 def test_main_window_reports_external_task_limit_restart_boundary(tmp_path):
     path = tmp_path / "api_keys.json"
     path.write_text(

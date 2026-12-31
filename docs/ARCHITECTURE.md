@@ -42,7 +42,7 @@ flowchart LR
 | `dashboard/` | The page for a paired phone |
 | `gui/`, `ui.py` | The previous window (Qt) |
 | `cli/` | The `jarvis` command |
-| `locales/` | Texts in English, Russian and Uzbek |
+| `locales/` | Texts in English, Russian and Uzbek, for the core and the new window |
 
 ## Two ways to talk
 

@@ -25,7 +25,7 @@ CATEGORIES = (
     SettingsCategory(
         "general",
         "General",
-        "Startup, language, and everyday behavior.",
+        "Startup, region, and everyday behavior.",
         (("Open setup options", "setup"), ("Open everyday controls", "controls")),
     ),
     SettingsCategory(
@@ -43,7 +43,7 @@ CATEGORIES = (
     SettingsCategory(
         "appearance",
         "Appearance & Personalization",
-        "Theme, accent color, opacity, and visual preferences.",
+        "Accent color, opacity, and visual preferences.",
         (("Customize appearance", "customize"),),
     ),
     SettingsCategory(
@@ -120,18 +120,10 @@ CATEGORIES = (
 
 ENTRIES = (
     SettingEntry(
-        "app_language",
-        "general",
-        "Interface language",
-        "Choose the language used by the JARVIS interface.",
-        ("locale", "translation"),
-        "controls",
-    ),
-    SettingEntry(
         "country_code",
         "general",
         "Country or region",
-        "Save your preferred country or region separately from interface language.",
+        "Save your preferred country or region.",
         ("country", "region", "locale", "location"),
         "controls",
     ),

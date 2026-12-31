@@ -84,19 +84,6 @@ def _button_qss(variant: str) -> str:
     )
 
 
-class _StyledButton(QPushButton):
-    """Builds its style again after a theme change: the fill of a primary
-    button is another token in the light theme, not only another value."""
-
-    def __init__(self, text: str, variant: str, parent: QWidget | None = None):
-        super().__init__(text, parent)
-        self._variant = str(variant).lower()
-        self.apply_jarvis_theme()
-
-    def apply_jarvis_theme(self) -> None:
-        self.setStyleSheet(_button_qss(self._variant))
-
-
 def styled_button(
     text: str,
     variant: str = "secondary",
@@ -112,7 +99,8 @@ def styled_button(
     Supported variants: primary, secondary, ghost, danger and success.
     Unknown variants safely fall back to secondary.
     """
-    button = _StyledButton(str(text), variant, parent)
+    button = QPushButton(str(text), parent)
+    button.setStyleSheet(_button_qss(str(variant).lower()))
     if icon is not None:
         button.setIcon(icon)
         button.setIconSize(QSize(16, 16))

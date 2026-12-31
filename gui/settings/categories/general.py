@@ -6,10 +6,10 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QCheckBox, QComboBox, QLabel, QVBoxLayout, QWidget
 
 from gui.components.settings import SettingRow, SettingsSection
+from gui.i18n import words
 from gui.themes.tokens import C, Radius, Space
 from gui.themes.typography import TypeScale, ui_font
 from gui.components.country_options import country_options
-from memory.translations import translate
 
 
 class GeneralSettingsPage(QWidget):
@@ -19,9 +19,6 @@ class GeneralSettingsPage(QWidget):
         self,
         state: dict[str, Callable[[], bool]],
         actions: dict[str, Callable[[], None]],
-        languages: dict[str, str],
-        current_language: Callable[[], str],
-        language_changed: Callable,
         countries: list[tuple[str, str]] | None = None,
         current_country: Callable[[], str] | None = None,
         country_changed: Callable | None = None,
@@ -67,29 +64,11 @@ class GeneralSettingsPage(QWidget):
             "fullscreen",
         )
 
-        language = SettingsSection(
-            "Language & region",
-            "Choose your interface language and preferred country or region in one place.",
+        region = SettingsSection(
+            "Region",
+            "Your preferred country or region.",
             translator=self._tr,
         )
-        self.language_combo = QComboBox()
-        self.language_combo.setObjectName("app_language")
-        self.language_combo.setAccessibleName(self._tr("Interface language"))
-        self.language_combo.setAccessibleDescription(
-            self._tr("Choose the interface language. Changes apply as you navigate.")
-        )
-        for code, name in languages.items():
-            self.language_combo.addItem(name, code)
-        self.language_combo.currentIndexChanged.connect(language_changed)
-        language.add_row(
-            SettingRow(
-                "Interface language",
-                "Choose a supported language. Changes apply as you navigate.",
-                self.language_combo,
-                translator=self._tr,
-            )
-        )
-        self._current_language = current_language
         self._current_country = current_country or (lambda: "")
         self.country_combo = QComboBox()
         self.country_combo.setObjectName("country_code")
@@ -102,15 +81,15 @@ class GeneralSettingsPage(QWidget):
         self.country_combo.setCurrentIndex(country_index if country_index >= 0 else 0)
         if country_changed is not None:
             self.country_combo.currentIndexChanged.connect(country_changed)
-        language.add_row(
+        region.add_row(
             SettingRow(
                 "Country or region",
-                "Your country or region is saved separately from your interface language. You can change it at any time.",
+                "You can change it at any time.",
                 self.country_combo,
                 translator=self._tr,
             )
         )
-        layout.addWidget(language)
+        layout.addWidget(region)
 
         shortcuts = SettingsSection(
             "Keyboard shortcuts",
@@ -137,22 +116,7 @@ class GeneralSettingsPage(QWidget):
 
     @staticmethod
     def _tr(text: str) -> str:
-        from memory.config_manager import get_ui_language
-
-        return translate(text, get_ui_language())
-
-    def retranslate(self) -> None:
-        """Refresh the visible General Settings copy after a language change."""
-        for section in self.findChildren(SettingsSection):
-            section.retranslate()
-        self.language_combo.setAccessibleDescription(
-            self._tr("Choose the interface language. Changes apply as you navigate.")
-        )
-        placeholder = self.country_combo.findData("")
-        if placeholder >= 0:
-            self.country_combo.setItemText(
-                placeholder, self._tr("Select your country or region")
-            )
+        return words(text)
 
     def _add_toggle(self, section, title, description, setting_id, state_id):
         control = QCheckBox()
@@ -210,8 +174,3 @@ class GeneralSettingsPage(QWidget):
                 self.country_combo.blockSignals(True)
                 self.country_combo.setCurrentIndex(country_index)
                 self.country_combo.blockSignals(False)
-        language_index = self.language_combo.findData(self._current_language())
-        if language_index >= 0 and language_index != self.language_combo.currentIndex():
-            self.language_combo.blockSignals(True)
-            self.language_combo.setCurrentIndex(language_index)
-            self.language_combo.blockSignals(False)

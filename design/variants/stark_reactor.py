@@ -13,15 +13,11 @@ DARK = (
     "#0c0d0f #15171a #202327 #2c3035 #33383e #40464d #5f676f #7e8790 "
     "#8fe3ff #4b97b3 #1c3a46 #e9edf0 #b5bdc4 #949da5 #ffffff"
 )
-LIGHT = (
-    "#dfe2e5 #f0f2f4 #e4e7ea #d3d8dc #c4cad0 #b3bac1 #8f989f #707a82 "
-    "#0b5a75 #44849a #cfe3ea #1c2226 #434c53 #525c64 #0a0e11"
-)
 COILS = 10
 
 
 def tokens(C):
-    kit.set_tokens(C, DARK, LIGHT)
+    kit.set_tokens(C, DARK)
 
 
 def setup(HudCanvas, styles):
@@ -32,11 +28,7 @@ def setup(HudCanvas, styles):
 def _metal(cx, cy, turn=0):
     """Turned steel: light and shade alternate round the axis."""
     steel = QConicalGradient(cx, cy, 60 + turn)
-    tones = (
-        ("#f4f6f8", "#aab2ba", "#e3e7ea", "#8d969f")
-        if kit.is_light()
-        else ("#8a939c", "#30353b", "#6a727a", "#1f2327")
-    )
+    tones = ("#8a939c", "#30353b", "#6a727a", "#1f2327")
     for i in range(8):
         steel.setColorAt(i / 8, QColor(tones[i % 4]))
     steel.setColorAt(1, QColor(tones[0]))
@@ -71,7 +63,7 @@ def paint(hud, p, cx, cy, r, W=0.0, H=0.0):
     R = r * 0.97
     hud._orb_hit_center, hud._orb_hit_radius = (cx, cy), R
     shine = QColor(C.PRI)
-    well = QColor("#c9d0d5" if kit.is_light() else "#07090b")
+    well = QColor("#07090b")
     hot = QColor("#ffffff")
 
     # The housing.

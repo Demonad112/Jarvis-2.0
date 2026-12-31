@@ -88,7 +88,7 @@ Files starting with `_` are helpers, not tools. Bundled plugins run in-process u
 - Only `core/system/` may ask which operating system this is.
 - No model requests from window code.
 - Network requests and external programs need a time limit.
-- Text for people goes into `locales/ui/` in English, Russian and Uzbek.
+- Text for people goes into `locales/ui/` in English, Russian and Uzbek. Only the Qt window (`gui/`, without `gui/stage*.py`) is in English alone, with its texts in the code.
 - A fixed bug gets a test.
 
 ## CI and releases

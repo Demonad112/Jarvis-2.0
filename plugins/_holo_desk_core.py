@@ -943,7 +943,7 @@ class NewsPanel(ListPanel):
         try:
             from core import i18n
 
-            lang = i18n.current()
+            lang = i18n.saved()  # of the news, not of the words round it
         except Exception:
             lang = ""
         country = briefing.country()

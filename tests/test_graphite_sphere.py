@@ -13,15 +13,13 @@ from PyQt6.QtGui import QColor, QImage, QPainter
 
 from gui.components.ground import paint_ground
 from gui.components.sphere import INNER, SHELL, STATES, Centrepiece, Palette
-from gui.themes.tokens import _DARK, _LIGHT
+from gui.themes.tokens import _DARK
 from tests.qt_app import qt_app
 
 W, H = 640, 650
 
 
-def palette(mode: str) -> Palette:
-    colours = {"dark": _DARK, "light": _LIGHT}[mode]
-    return Palette(*(colours[name.upper()] for name in Palette._fields))
+PALETTE = Palette(*(_DARK[name.upper()] for name in Palette._fields))
 
 
 @pytest.fixture(autouse=True)
@@ -29,10 +27,10 @@ def app():
     return qt_app()
 
 
-def picture(painter=None, state="listening", mode="dark", **values) -> QImage:
+def picture(painter=None, state="listening", **values) -> QImage:
     image = QImage(W, H, QImage.Format.Format_RGB32)
     p = QPainter(image)
-    (painter or Centrepiece()).paint(p, W, H, palette(mode), state, **values)
+    (painter or Centrepiece()).paint(p, W, H, PALETTE, state, **values)
     p.end()
     return image
 
@@ -52,7 +50,7 @@ def test_the_sphere_keeps_to_its_place(state):
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     cx, cy, r = Centrepiece.place(W, H)
     Centrepiece()._sphere(
-        p, cx, cy, r, palette("dark"), state, 1.0, 5.0, 1.0, (0.28, 0.16), 1.0
+        p, cx, cy, r, PALETTE, state, 1.0, 5.0, 1.0, (0.28, 0.16), 1.0
     )
     p.end()
     # The outermost specks of dust are a little further out than the rest.
@@ -66,13 +64,12 @@ def test_the_sphere_keeps_to_its_place(state):
     assert painted and max(painted) <= limit
 
 
-@pytest.mark.parametrize("mode", ["dark", "light"])
-def test_every_state_has_its_own_shape_without_colour(mode):
+def test_every_state_has_its_own_shape_without_colour():
     # A still picture without colour, as in low-resource mode.
     cx, cy, r = Centrepiece.place(W, H)
     box = QRectF(cx - 1.4 * r, cy - 1.4 * r, 2.8 * r, 2.8 * r).toRect()
     grey = {
-        state: picture(state=state, mode=mode)
+        state: picture(state=state)
         .copy(box)
         .scaled(56, 56, transformMode=Qt.TransformationMode.SmoothTransformation)
         .convertToFormat(QImage.Format.Format_Grayscale8)
@@ -112,7 +109,7 @@ def test_prepared_pictures_are_sharp_on_a_scaled_display():
     image.setDevicePixelRatio(1.5)
     painter = Centrepiece()
     p = QPainter(image)
-    painter.paint(p, W, H, palette("dark"), "listening")
+    painter.paint(p, W, H, PALETTE, "listening")
     p.end()
     assert painter._still.width() == 960
 

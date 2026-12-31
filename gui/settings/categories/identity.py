@@ -14,10 +14,9 @@ from PyQt6.QtWidgets import (
 )
 
 from gui.components.settings import SettingRow, SettingsSection
+from gui.i18n import words
 from gui.themes.tokens import C, Space
 from gui.themes.typography import TypeScale, ui_font
-from memory.config_manager import get_ui_language
-from memory.translations import translate
 
 
 class AssistantIdentityPage(QWidget):
@@ -36,7 +35,6 @@ class AssistantIdentityPage(QWidget):
         parent=None,
     ):
         super().__init__(parent)
-        self._feedback_source: tuple[str, dict[str, str], str] | None = None
         self._initial = (
             assistant_name,
             user_name,
@@ -194,36 +192,10 @@ class AssistantIdentityPage(QWidget):
         )
         layout.addWidget(actions)
         layout.addStretch(1)
-        self.retranslate()
 
     @staticmethod
     def _tr(text: str, **values: str) -> str:
-        return translate(text, get_ui_language(), **values)
-
-    def retranslate(self) -> None:
-        """Refresh static identity copy while retaining selected data values."""
-        for section in self.findChildren(SettingsSection):
-            section.retranslate()
-        for combo, labels in (
-            (
-                self.personality_combo,
-                ("Professional", "Friendly", "Technical", "Minimal"),
-            ),
-            (self.response_style_combo, ("Concise", "Balanced", "Detailed")),
-        ):
-            for index, label in enumerate(labels):
-                combo.setItemText(index, self._tr(label))
-        self.apply_button.setText(self._tr("Apply changes"))
-        self.cancel_button.setText(self._tr("Cancel"))
-        self.custom_instructions.setPlaceholderText(
-            self._tr(
-                "Example: Prefer practical examples. Explain technical trade-offs. Use metric units."
-            )
-        )
-        if self._feedback_source is not None:
-            source, values, color = self._feedback_source
-            self.feedback.setText(self._tr(source, **values))
-            self.feedback.setStyleSheet(f"color:{color};")
+        return words(text, **values)
 
     def apply(self):
         try:
@@ -279,7 +251,6 @@ class AssistantIdentityPage(QWidget):
         self._set_feedback("Unsaved edits were discarded.", C.TEXT_MED)
 
     def _set_feedback(self, source: str, color: str, **values: str) -> None:
-        self._feedback_source = source, values, color
         self.feedback.setText(self._tr(source, **values))
         self.feedback.setStyleSheet(f"color:{color};")
         self.feedback.show()

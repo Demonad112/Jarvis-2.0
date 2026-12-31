@@ -1,7 +1,7 @@
 """Render JARVIS's Qt centrepiece and colour tokens to PNG files.
 
     .venv\\Scripts\\python.exe design\\preview_look.py --out design\\out --name current
-    .venv\\Scripts\\python.exe design\\preview_look.py --accent "#ff8a3d" --mode light
+    .venv\\Scripts\\python.exe design\\preview_look.py --accent "#ff8a3d"
     .venv\\Scripts\\python.exe design\\preview_look.py --variant reactor_core --low
     .venv\\Scripts\\python.exe design\\preview_look.py --variant reactor_core --time
 
@@ -11,8 +11,7 @@ A variant is design/variants/<name>.py with any of
     paint(hud, p, cx, cy, r, W, H)         draw the centrepiece instead of the orb
     setup(HudCanvas, styles)               change the card, label or control styles
 so ideas can be compared before the app itself is changed.
-It uses a temporary profile and never calls apply_ui_theme(), which would save
-the theme of the real app. No window is shown.
+It uses a temporary profile. No window is shown.
 --time measures how long one picture takes to paint instead of drawing a sheet.
 """
 
@@ -95,7 +94,6 @@ def main() -> int:
     parser.add_argument("--style", default="graphite", help="e.g. helix")
     parser.add_argument("--low", action="store_true", help="as in Low-resource mode")
     parser.add_argument("--accent", default="", help="hex colour, e.g. #ff8a3d")
-    parser.add_argument("--mode", choices=("dark", "light"), default="dark")
     parser.add_argument("--time", action="store_true", help="measure painting")
     args = parser.parse_args()
 
@@ -118,7 +116,6 @@ def main() -> int:
     from gui.themes.typography import load_fonts
 
     load_fonts()
-    tokens.THEME_MODE = args.mode  # in memory only
     if not tokens.apply_ui_accent(args.accent or tokens.DEFAULT_UI_COLOR):
         parser.error(f"not a colour: {args.accent}")
 
