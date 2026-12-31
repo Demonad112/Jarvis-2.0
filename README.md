@@ -72,7 +72,7 @@ There is more in the [user guide](docs/user-guide.md), and 49 optional [plugins]
 | **Linux, X11** | From source, with the previous window. Some features need tools of the distribution |
 | **Linux, Wayland** | From source, with limits: Wayland does not let programs see or control each other |
 
-The tests run on all three systems, but a passed test is no promise about every real desktop.
+JARVIS is tested on Windows only. On macOS and Linux it may work, but nobody checks that.
 
 ## macOS, Linux and source
 

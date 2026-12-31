@@ -3,7 +3,6 @@ run-name: Release / ${{ github.ref_name }} / ${{ github.event_name }}
 
 # Every change on main becomes a release: all tests and, at the same time, one
 # installer with the window and the core; publication only when both succeeded.
-# macOS is tested too, but does not hold up a program for Windows.
 # Installed copies find it by themselves.
 # It can also be started by hand from the Actions tab.
 on:
@@ -37,20 +36,9 @@ permissions:
 
 jobs:
   tests:
-    name: Cross-platform test suite
+    name: Test suite
     if: github.event_name != 'pull_request'
     uses: ./.github/workflows/tests.yml
-    with:
-      macos: without
-
-  # GitHub often has no computer with macOS for a long time. The installer is for
-  # Windows, so this is shown, but publication does not wait for it.
-  macos:
-    name: macOS, shown only
-    if: github.event_name != 'pull_request'
-    uses: ./.github/workflows/tests.yml
-    with:
-      macos: only
 
   package:
     name: Build and validate Windows distribution

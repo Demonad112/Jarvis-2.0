@@ -34,7 +34,7 @@ It needs [Rust](https://rustup.rs) and the `.venv` from above. Close JARVIS firs
 cargo run --release --manifest-path desktop/Cargo.toml -p jarvis-desktop
 ```
 
-It is made for Windows first. It is built and tested on macOS and Linux too, but has not been tried there on real desktops.
+It is made for Windows first. It is not tested on macOS and Linux.
 
 ### Without a window
 
@@ -98,19 +98,18 @@ Devices, networks and services are imitated in many tests. A passed test does no
 
 | | |
 |---|---|
-| Python 3.14 | Windows, Ubuntu; also without Qt |
-| Python 3.13 | macOS on Intel; also without Qt |
-| Python 3.12 | Ubuntu |
-| PySide6 instead of PyQt6 | Ubuntu |
-| The window in Rust | Windows, Ubuntu, macOS |
+| Python 3.14 | Windows; also without Qt |
+| Python 3.12 | Windows |
+| PySide6 instead of PyQt6 | Windows |
+| The window in Rust | Windows |
 
-Started by hand (**Actions → Tests → Run workflow**) it covers Python 3.12, 3.13 and 3.14 on all three systems, and also Macs with Apple's own processor. GitHub often has none of these free, so they are not part of the usual run. What Rust has built is kept between runs. A branch without a pull request is not checked by itself.
+Nothing is tested on macOS or Linux. Started by hand (**Actions → Tests → Run workflow**) it also covers Python 3.13. What Rust has built is kept between runs. A branch without a pull request is not checked by itself.
 
 ## Releases
 
 `release.yml` makes a release from every change on `main`, except when only documents changed (`*.md`, `docs/`, `LICENSE`).
 
-1. The tests and the installer run at the same time. If one of them fails, nothing is published. Only macOS is an exception: it is tested and shown, but GitHub often has no computer for it, and the installer is for Windows.
+1. The tests and the installer run at the same time. If one of them fails, nothing is published.
 2. The version is the one in `pyproject.toml` when it was raised, otherwise the last released one plus a patch (`tools/release_version.py`).
 3. PyInstaller freezes the core, Cargo builds the window, and Velopack packs both into one installer. Before that, the window has to start the core and hear from it.
 4. **Re-run failed jobs** on the page of the run goes on with the installer that was already built.
