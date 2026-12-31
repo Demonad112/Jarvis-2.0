@@ -103,6 +103,25 @@ _CATALOG_URL = (
     "voices.json?download=true"
 )
 
+# Commercial-safe Piper voice presets aligned with memory/config_manager.py::VOICE_PRESETS.
+# `en_GB-alan` is intentionally excluded (license changed to All Rights Reserved
+# on Dec 1, 2026).
+PIPER_VOICE_PRESETS: dict[str, str] = {
+    "classic_jarvis": "en_GB-northern_english_male-medium",  # CC-BY-SA 4.0
+    "deep_analytical": "en_GB-aru-medium",                   # CC BY 4.0
+    "crisp_executive": "en_GB-cori-medium",                  # CC BY 4.0
+    "warm_conversational": "en_GB-alba-medium",              # CC BY 4.0
+    "fast_tactical": "en_US-joe-medium",                     # CC0
+}
+DEFAULT_PIPER_PRESET = "classic_jarvis"
+
+
+def preset_voice_for(preset_id: str | None = None) -> str:
+    """Return the commercial-safe Piper voice id for a JARVIS voice preset,
+    falling back to `classic_jarvis` when unset or unrecognised."""
+    key = preset_id.strip() if isinstance(preset_id, str) else ""
+    return PIPER_VOICE_PRESETS.get(key, PIPER_VOICE_PRESETS[DEFAULT_PIPER_PRESET])
+
 # Piper builds most voices at 22.05 kHz; the speaker is open at 24 kHz. The
 # model reports its own rate and that is what gets used - assuming 22050 would
 # play a 16 kHz voice nine percent slow and sound like a worse model rather than
