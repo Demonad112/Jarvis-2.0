@@ -1525,6 +1525,7 @@
     "Another question is waiting. Answer that one first.": "Another question is waiting. Answer that one first.",
     "Unknown sender": "Unknown sender",
     "(no subject)": "(no subject)",
-    "draft ready": "draft ready"
+    "draft ready": "draft ready",
+    "I had to start again. Whether {tools} finished is unknown; it was not done again.": "I had to start again. Whether {tools} finished is unknown; it was not done again."
   }
 }
