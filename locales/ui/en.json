@@ -2,6 +2,7 @@
   "language": "en",
   "language_name": "English",
   "translations": {
+    "RECENT CONVERSATION": "RECENT CONVERSATION",
     "Lecture recordings": "Lecture recordings",
     "Copy message": "Copy message",
     "Copy response": "Copy response",
@@ -368,7 +369,6 @@
     "Quick tools that follow your workflow.": "Quick tools that follow your workflow.",
     "Reads JARVIS responses aloud.": "Reads JARVIS responses aloud.",
     "Ready to check for updates": "Ready to check for updates",
-    "Recent conversation": "Recent conversation",
     "Recording in progress": "Recording in progress",
     "Reduce HUD animation to 2 FPS while keeping voice active. The window can be hidden to the system tray at any time.": "Reduce HUD animation to 2 FPS while keeping voice active. The window can be hidden to the system tray at any time.",
     "Refresh project files": "Refresh project files",

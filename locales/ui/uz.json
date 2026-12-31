@@ -2,6 +2,7 @@
   "language": "uz",
   "language_name": "O‘zbekcha",
   "translations": {
+    "RECENT CONVERSATION": "SO‘NGGI SUHBAT",
     "Lecture recordings": "Ma’ruza yozuvlari",
     "Copy message": "Xabarni nusxalash",
     "Copy response": "Javobni nusxalash",
@@ -222,7 +223,6 @@
     "COLLECTING TELEMETRY": "MA’LUMOT YIG‘ILMOQDA",
     "LOAD": "YUKLANISH",
     "GRAPHICS": "GRAFIKA",
-    "Recent conversation": "So‘nggi suhbat",
     "Clear chat": "Suhbatni tozalash",
     "Clear history": "Tarixni tozalash",
     "Conversation archive · Memory stores saved facts": "Suhbatlar arxivi · Xotira muhim ma’lumotlarni saqlaydi",

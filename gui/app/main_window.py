@@ -12106,7 +12106,7 @@ class MainWindow(QMainWindow):
         chat_lay.setSpacing(12)
         chat_tools = QHBoxLayout()
         chat_tools.setSpacing(5)
-        chat_title = QLabel(self._tr("Recent conversation"))
+        chat_title = QLabel(self._tr("RECENT CONVERSATION"))
         self._style_panel_title(chat_title)
         chat_tools.addWidget(chat_title)
         chat_tools.addStretch(1)
