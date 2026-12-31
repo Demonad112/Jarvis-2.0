@@ -425,6 +425,7 @@ class HudCanvas(QWidget):
         self._base_halo = 55.0
 
         self._low_resource_visuals = False
+        self.talk_keys = ""  # the keys to hold, while push-to-talk is on
         self._tmr = QTimer(self)
         self._tmr.setTimerType(Qt.TimerType.PreciseTimer)
         self._tmr.timeout.connect(self._step)
@@ -1345,7 +1346,10 @@ class HudCanvas(QWidget):
         if self.state in ("THINKING", "PROCESSING"):
             return "thinking", self.state, "Working on it. [ESC] interrupts"
         if self.state == "LISTENING":
-            return "listening", "LISTENING", "Listening... speak now or press [F4]"
+            hint = "Listening... speak now or press [F4]"
+            if self.talk_keys:  # the microphone is closed until they are held
+                hint = "Hold [{key}] to speak"
+            return "listening", "LISTENING", hint
         # Asleep, starting or idle: he does not listen, so nothing says he does.
         return "resting", self.state.replace("_", " "), ""
 
@@ -1400,7 +1404,7 @@ class HudCanvas(QWidget):
             tilt=(self._pointer_tilt_x, self._pointer_tilt_y),
             name=self._assistant_name or "",
             word=_translate(word, language),
-            hint=_translate(hint, language) if hint else "",
+            hint=_translate(hint, language, key=self.talk_keys),
             window_width=window_width,
             origin=origin,
             orb=None if self.hud_style == "graphite" else self._paint_older_style,
@@ -8764,6 +8768,7 @@ class MainWindow(QMainWindow):
 
         # Center column: HUD + resizable content panel via QSplitter
         self.hud = HudCanvas(face_path, _display)
+        self._show_talk_keys()
         self.hud.set_low_resource_visuals(self._background_mode)
         self.hud.muteToggleRequested.connect(self._toggle_mute)
         self.hud.setSizePolicy(
@@ -18253,6 +18258,14 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._wake_btn.setStyleSheet(_off)
             self._wake_sleep_btn.hide()
 
+    def _show_talk_keys(self):
+        """Let the hint below the centrepiece say which keys open the microphone."""
+        from core.hotkey import chord_label
+        from memory.config_manager import get_push_to_talk_enabled
+
+        self.hud.talk_keys = chord_label() if get_push_to_talk_enabled() else ""
+        self.hud.update()
+
     def _refresh_talk_btns(self):
         """Repaint the push-to-talk row from the saved setting."""
         if not hasattr(self, "_ptt_btn"):
@@ -18303,6 +18316,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 want = False
         self._apply_ptt_shortcut(want and scope != "global")
         self._refresh_talk_btns()
+        self._show_talk_keys()
 
     def _apply_ptt_shortcut(self, needed: bool):
         """Bind the chord inside the window when no global hook is available.

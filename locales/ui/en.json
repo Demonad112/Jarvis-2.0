@@ -1777,6 +1777,7 @@
     "INITIALISING": "INITIALISING",
     "IDLE": "IDLE",
     "Listening... speak now or press [F4]": "Listening... speak now or press [F4]",
+    "Hold [{key}] to speak": "Hold [{key}] to speak",
     "Working on it. [ESC] interrupts": "Working on it. [ESC] interrupts",
     "Speaking. [ESC] interrupts": "Speaking. [ESC] interrupts",
     "Press [F4] to turn the microphone on": "Press [F4] to turn the microphone on",

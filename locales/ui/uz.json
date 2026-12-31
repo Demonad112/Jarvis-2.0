@@ -1777,6 +1777,7 @@
     "INITIALISING": "ISHGA TUSHYAPMAN",
     "IDLE": "KUTYAPMAN",
     "Listening... speak now or press [F4]": "Tinglayapman... gapiring yoki [F4] ni bosing",
+    "Hold [{key}] to speak": "Gapirish uchun [{key}] ni bosib turing",
     "Working on it. [ESC] interrupts": "Ishlayapman. [ESC] — to‘xtatish",
     "Speaking. [ESC] interrupts": "Gapiryapman. [ESC] — to‘xtatish",
     "Press [F4] to turn the microphone on": "Mikrofonni yoqish uchun [F4] ni bosing",

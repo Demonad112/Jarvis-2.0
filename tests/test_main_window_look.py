@@ -234,13 +234,35 @@ def test_every_word_of_the_centrepiece_is_translated(hud):
     from memory.translations import translate
 
     states = ("LISTENING", "THINKING", "PROCESSING", "SPEAKING", "SLEEPING")
-    for muted in (False, True):
+    for muted, hud.talk_keys in ((False, ""), (False, "Ctrl+Space"), (True, "")):
         hud.muted = muted
         for state in (*states, "INITIALISING", "IDLE"):
             hud.set_activity_state(state)
             for text in filter(None, hud._shown_state()[1:]):
                 for language in ("ru", "uz"):
                     assert translate(text, language) != text, (language, text)
+
+
+def test_the_hint_names_the_keys_while_push_to_talk_is_on(window):
+    from core.hotkey import chord_label
+    from memory import config_manager
+
+    window._muted = window.hud.muted = False
+    window._apply_state("LISTENING")
+    hints = []
+    paint = window.hud._centrepiece.paint
+    with patch.object(
+        window.hud._centrepiece,
+        "paint",
+        lambda *a, **k: (hints.append(k["hint"]), paint(*a, **k)),
+    ):
+        assert not config_manager.get_push_to_talk_enabled()
+        window._toggle_ptt()
+        window.hud.grab()
+        window._toggle_ptt()
+        window.hud.grab()
+    assert hints[0] == f"Hold [{chord_label()}] to speak"
+    assert "speak now" in hints[-1]
 
 
 def test_a_quiet_change_of_state_is_drawn_in_low_resource_mode(app, hud):
