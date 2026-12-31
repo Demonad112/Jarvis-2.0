@@ -629,6 +629,20 @@ def test_connected_and_external_tools_are_wrapped_as_untrusted(world):
     assert ext_out.endswith("<<<END UNTRUSTED>>>")
 
 
+def test_mail_channel_keeps_structured_gmail_results_for_its_consumer():
+    tool = Tool(
+        "gmail/search_threads",
+        lambda _args: None,
+        source="connected",
+        reads="gmail",
+    )
+    result = '{"threads":[]}'
+
+    assert (
+        tool_gateway._wrap_untrusted_if_needed(tool, Caller("mail"), result) == result
+    )
+
+
 def test_untrusted_wrapping_is_idempotent_and_preserves_status_header(world):
     from core import outcome
 

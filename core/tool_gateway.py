@@ -158,8 +158,10 @@ def _wrap_untrusted_if_needed(tool: Tool, caller: Caller, result: Any) -> Any:
 
     Preserves leading machine status lines (e.g. `status=done ...`) and control
     markers (`[CONFIRMATION_PENDING]`) while wrapping any external body text.
+    The card and mail channels retain structured results for their consumers,
+    which handle external content at the point it is displayed or sent to a model.
     """
-    if caller.channel == "card" or not isinstance(result, str) or not result:
+    if caller.channel in {"card", "mail"} or not isinstance(result, str) or not result:
         return result
     if not (tool.external or tool.source == "connected" or tool.name in _WRAP_EXTERNAL_TOOLS):
         return result

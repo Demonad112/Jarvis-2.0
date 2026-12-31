@@ -204,7 +204,12 @@ def test_only_known_tools_and_only_reading_runs_by_itself(
         "search_threads",
         "create_draft",
     ]
-    assert service.call_tool(GMAIL, "search_threads", {}) == "ok"
+    result = service.call_tool(GMAIL, "search_threads", {})
+    assert result.startswith("<<<UNTRUSTED source=")
+    assert result.endswith("<<<END UNTRUSTED>>>")
+    from core import outcome
+
+    assert outcome.unwrap(result) == "ok"
     assert not asked
     assert service.call_tool(GMAIL, "create_draft", {}) == "[CONFIRMATION_PENDING]"
     assert len(asked) == 1
