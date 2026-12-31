@@ -27,6 +27,7 @@ STAY_AT = 0.35  # it is still going on
 GAP_SECONDS = 0.5  # the microphone was held back (muted, JARVIS speaking)
 
 END = None  # in the output: the sound has ended
+VOICE_ID_VERIFY_SECONDS = 0.7  # voiced onset buffer for speaker verification
 
 
 class SileroDetector:
@@ -73,9 +74,18 @@ def load_detector() -> SileroDetector | None:
 class SpeechGate:
     """Takes 16 kHz int16 mono blocks, gives back the ones worth sending."""
 
-    def __init__(self, detector, *, hang_seconds: float = HANG_SECONDS) -> None:
+    def __init__(
+        self,
+        detector,
+        *,
+        hang_seconds: float = HANG_SECONDS,
+        voice_verifier=None,
+        verify_seconds: float = VOICE_ID_VERIFY_SECONDS,
+    ) -> None:
         self._detector = detector
         self._hang = int(hang_seconds * SAMPLE_RATE)
+        self._voice_verifier = voice_verifier
+        self._verify_target = max(1, int(round(verify_seconds * SAMPLE_RATE)))
         self.failed = False
         self._last_at: float | None = None
         self._pre: deque[bytes] = deque()
@@ -83,6 +93,13 @@ class SpeechGate:
         self._rest = np.zeros(0, dtype=np.float32)
         self._open = False
         self._quiet = 0
+        self._verifying = False
+        self._verify_buf: list[bytes] = []
+        self._verify_samples = 0
+
+    def set_voice_verifier(self, verifier) -> None:
+        """Attach or clear an optional speaker verifier callable."""
+        self._voice_verifier = verifier
 
     def push(self, data: bytes, at: float) -> list[bytes | None]:
         """What to send now: blocks in order, `END` where the sound ends."""
@@ -112,6 +129,9 @@ class SpeechGate:
         self._rest = self._rest[:0]
         self._open = False
         self._quiet = 0
+        self._verifying = False
+        self._verify_buf.clear()
+        self._verify_samples = 0
 
     def _judge(self, data: bytes) -> list[bytes | None]:
         samples = np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
@@ -125,6 +145,27 @@ class SpeechGate:
             ),
             default=0.0,
         )
+        if self._verifying:
+            self._verify_buf.append(data)
+            self._verify_samples += len(samples)
+            self._quiet = 0 if voice >= STAY_AT else self._quiet + len(samples)
+            ended_early = self._quiet >= self._hang
+            if self._verify_samples >= self._verify_target or ended_early:
+                pcm = b"".join(self._verify_buf)
+                accepted = self._check_voice(pcm)
+                buffered = list(self._verify_buf)
+                self._verify_buf.clear()
+                self._verify_samples = 0
+                self._verifying = False
+                if not accepted:
+                    self._reset()
+                    return []
+                if ended_early:
+                    self._open = False
+                    return [*buffered, END]
+                self._open = True
+                return buffered
+            return []
         if self._open:
             self._quiet = 0 if voice >= STAY_AT else self._quiet + len(samples)
             if self._quiet < self._hang:
@@ -132,14 +173,39 @@ class SpeechGate:
             self._open = False
             return [data, END]
         if voice >= OPEN_AT:
-            self._open = True
             self._quiet = 0
             out = [*self._pre, data]
             self._pre.clear()
             self._pre_samples = 0
+            if self._voice_verifier is not None:
+                self._verify_buf = out
+                self._verify_samples = sum(len(b) // 2 for b in out)
+                if self._verify_samples >= self._verify_target:
+                    accepted = self._check_voice(b"".join(self._verify_buf))
+                    buffered = list(self._verify_buf)
+                    self._verify_buf.clear()
+                    self._verify_samples = 0
+                    if not accepted:
+                        self._reset()
+                        return []
+                    self._open = True
+                    return buffered
+                self._verifying = True
+                return []
+            self._open = True
             return out
         self._pre.append(data)
         self._pre_samples += len(data) // 2
         while self._pre_samples - len(self._pre[0]) // 2 >= PRE_ROLL_SECONDS * SAMPLE_RATE:
             self._pre_samples -= len(self._pre.popleft()) // 2
         return []
+
+    def _check_voice(self, pcm: bytes) -> bool:
+        verifier = self._voice_verifier
+        if verifier is None:
+            return True
+        try:
+            res = verifier(pcm)
+            return bool(getattr(res, "accepted", res))
+        except Exception:
+            return True

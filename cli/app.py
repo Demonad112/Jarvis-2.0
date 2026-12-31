@@ -69,6 +69,32 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     commands.add_parser("classic", help="Open the previous window of JARVIS.")
+    voice = commands.add_parser(
+        "voice",
+        help="Enroll, test, or clear your local Voice ID voiceprint.",
+    )
+    voice_actions = voice.add_subparsers(dest="voice_action", required=True)
+    enroll_p = voice_actions.add_parser(
+        "enroll", help="Record short phrases and save a local voiceprint centroid."
+    )
+    enroll_p.add_argument(
+        "--seconds",
+        type=float,
+        default=3.2,
+        help="Seconds to record per enrollment phrase (default: 3.2).",
+    )
+    test_p = voice_actions.add_parser(
+        "test", help="Record a short clip and check similarity against your voiceprint."
+    )
+    test_p.add_argument(
+        "--seconds",
+        type=float,
+        default=2.5,
+        help="Seconds to record for the test clip (default: 2.5).",
+    )
+    voice_actions.add_parser(
+        "clear", help="Remove the saved voiceprint from this profile."
+    )
 
     clap = commands.add_parser(
         "clap",
@@ -202,6 +228,9 @@ def dispatch(argv: list[str] | None = None) -> int | None:
 
     if args.command == "classic":
         return None
+
+    if args.command == "voice":
+        return _handle_voice_command(args)
 
     if args.command == "doctor":
         from cli.commands.doctor import run_doctor
@@ -348,3 +377,68 @@ def dispatch(argv: list[str] | None = None) -> int | None:
         return 0
 
     return 0
+
+
+def _record_mic_clip(seconds: float, sample_rate: int = 16_000):
+    import numpy as np
+    import sounddevice as sd
+
+    frames = max(1600, int(round(seconds * sample_rate)))
+    audio = sd.rec(frames, samplerate=sample_rate, channels=1, dtype="int16")
+    sd.wait()
+    return np.asarray(audio, dtype=np.int16).ravel()
+
+
+def _handle_voice_command(args) -> int:
+    from core import voice_id
+    from memory import config_manager as cfg
+
+    if args.voice_action == "clear":
+        removed = voice_id.clear_voiceprint()
+        print("Voiceprint removed." if removed else "No voiceprint was enrolled.")
+        return 0
+
+    try:
+        model_path = voice_id.download_model()
+        encoder = voice_id.OnnxSpeakerEncoder(model_path)
+    except Exception as exc:
+        print(f"[VoiceID] Could not prepare speaker model: {type(exc).__name__}: {exc}")
+        return 1
+
+    if args.voice_action == "enroll":
+        clips = []
+        phrases = voice_id.ENROLLMENT_PHRASES
+        print(
+            f"Enrolling Voice ID ({len(phrases)} phrases). "
+            "Only the embedding vector is saved; raw audio is never stored."
+        )
+        for idx, phrase in enumerate(phrases, start=1):
+            input(f"[{idx}/{len(phrases)}] Press Enter, then say: {phrase!r} ")
+            print("Recording...")
+            clips.append(_record_mic_clip(args.seconds))
+            print("Captured.")
+        thr = voice_id.threshold_for(cfg.get_voice_id_sensitivity())
+        vp = voice_id.enroll_samples(clips, encoder, threshold=thr)
+        print(
+            f"Voiceprint saved ({len(vp.embedding)}-dim centroid, model={vp.model_id}). "
+            "Enable 'Only answer my voice' in Settings to activate."
+        )
+        return 0
+
+    if args.voice_action == "test":
+        if not voice_id.is_enrolled():
+            print("No voiceprint enrolled yet. Run 'jarvis voice enroll' first.")
+            return 1
+        input("Press Enter, then speak a short sentence to test Voice ID: ")
+        print("Recording...")
+        clip = _record_mic_clip(args.seconds)
+        verifier = voice_id.VoiceVerifier(
+            encoder=encoder, sensitivity=cfg.get_voice_id_sensitivity()
+        )
+        result = verifier.verify(clip)
+        score = f"{result.score:.3f}" if result.score is not None else "n/a"
+        status = "MATCH" if result.accepted else "REJECTED"
+        print(f"Voice ID result: {status} (similarity={score}, reason={result.reason})")
+        return 0 if result.accepted else 2
+
+    return 1

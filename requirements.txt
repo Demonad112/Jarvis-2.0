@@ -94,6 +94,7 @@ plyer                        # reminder — the notification itself
 # ── Windows-only (pip skips these automatically on macOS / Linux) ─────────────
 comtypes;   sys_platform == "win32"
 pycaw;      sys_platform == "win32"
+pyaudiowpatch>=0.2.12.6; sys_platform == "win32"
 pywin32;    sys_platform == "win32"
 wmi;        sys_platform == "win32"
 winrt-Windows.UI.Notifications.Management>=4!10.0.28000.2705,<5!0; sys_platform == "win32"

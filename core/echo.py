@@ -113,6 +113,15 @@ def band_energies(pcm, sr: int) -> np.ndarray:
     return out
 
 
+# ── System-audio loopback rejection (same-PC speakers: Spotify, YouTube, etc.) ─
+_SYS_REF_MIN_RMS = 0.004
+_SYS_MIC_MIN_RMS = 0.002
+_SYS_MIN_DELAY_MS = 0.0
+_SYS_MAX_DELAY_MS = 120.0
+_SYS_CORR_THRESHOLD = 0.35
+_SYS_MAX_RESIDUAL = 0.55
+
+
 class EchoGuard:
     """Classifies microphone blocks while the assistant is speaking.
 
@@ -131,6 +140,7 @@ class EchoGuard:
         self._floor = 0.10  # typical echo residual here; learned
         self._run = 0  # consecutive blocks called speech
         self._head = 0.13  # near-worst echo residual here; learned
+        self._last_sys_corr = 0.0
 
     # ── diagnostics, for the log and for tests ──────────────────────────────
 
@@ -289,3 +299,117 @@ class EchoGuard:
             return False
         except Exception:
             return False  # any doubt: do not interrupt
+
+    @property
+    def last_system_correlation(self) -> float:
+        """Normalized cross-correlation of the latest mic frame vs system loopback."""
+        return self._last_sys_corr
+
+    def is_system_audio(
+        self,
+        mic_pcm,
+        system_ref_pcm,
+        sr: int = 16_000,
+        *,
+        corr_threshold: float = _SYS_CORR_THRESHOLD,
+        max_residual: float = _SYS_MAX_RESIDUAL,
+    ) -> bool:
+        """True when ``mic_pcm`` is explained by same-PC speaker playback.
+
+        Returns False (pass through to speech gate) when system audio is silent,
+        unavailable, or when near-field user speech dominates the microphone.
+        """
+        try:
+            corr, residual = correlates_with_reference(mic_pcm, system_ref_pcm, sr)
+            self._last_sys_corr = corr
+            return corr >= corr_threshold and residual <= max_residual
+        except Exception:
+            self._last_sys_corr = 0.0
+            return False
+
+
+
+
+def _to_mono_float32(pcm) -> np.ndarray:
+    """Convert int16 or float32 PCM (1D or 2D) to 1D float32 in [-1, 1]."""
+    arr = np.asarray(pcm)
+    if arr.size == 0:
+        return np.zeros(0, dtype=np.float32)
+    if arr.ndim == 2:
+        arr = arr.mean(axis=1)
+    else:
+        arr = arr.ravel()
+    if np.issubdtype(arr.dtype, np.integer):
+        out = arr.astype(np.float32) / 32768.0
+    else:
+        out = arr.astype(np.float32)
+    return out
+
+
+def correlates_with_reference(
+    mic_pcm,
+    ref_pcm,
+    sr: int = 16_000,
+    *,
+    min_delay_ms: float = _SYS_MIN_DELAY_MS,
+    max_delay_ms: float = _SYS_MAX_DELAY_MS,
+) -> tuple[float, float]:
+    """Compare a microphone frame against a recent system-audio loopback buffer.
+
+    Returns ``(best_norm_xcorr, band_residual_ratio)`` across the
+    ``[min_delay_ms, max_delay_ms]`` acoustic delay window.
+    """
+    mic = _to_mono_float32(mic_pcm)
+    ref = _to_mono_float32(ref_pcm)
+    m = int(mic.size)
+    r = int(ref.size)
+    if m < 64 or r < m:
+        return 0.0, 1.0
+
+    mic = mic - float(mic.mean())
+    mic_energy = float(np.dot(mic, mic))
+    mic_rms = float(np.sqrt(mic_energy / m))
+    if mic_rms < _SYS_MIC_MIN_RMS:
+        return 0.0, 1.0
+
+    max_lag = min(r - m, max(0, int(round(max_delay_ms * sr / 1000.0))))
+    min_lag = min(max_lag, max(0, int(round(min_delay_ms * sr / 1000.0))))
+
+    win_start = r - m - max_lag
+    win_end = r - min_lag
+    window = ref[win_start:win_end]
+    w = int(window.size)
+    if w < m:
+        return 0.0, 1.0
+
+    window = window - float(window.mean())
+    if float(np.sqrt(float(np.dot(window, window)) / w)) < _SYS_REF_MIN_RMS:
+        return 0.0, 1.0
+
+    n_valid = w - m + 1
+    n_fft = 1 << (w + m - 1).bit_length()
+    cc = np.fft.irfft(
+        np.fft.rfft(window, n=n_fft) * np.conj(np.fft.rfft(mic, n=n_fft)),
+        n=n_fft,
+    )[:n_valid]
+
+    cs = np.concatenate(([0.0], np.cumsum(window.astype(np.float64) ** 2)))
+    win_energy = cs[m:] - cs[:-m]
+    denom = np.sqrt(mic_energy * np.maximum(win_energy, 1e-12))
+    norm_corr = np.abs(cc) / denom
+
+    best_idx = int(np.argmax(norm_corr))
+    best_corr = float(min(1.0, max(0.0, norm_corr[best_idx])))
+
+    aligned_ref = window[best_idx : best_idx + m]
+    mic_bands = band_energies(mic, sr)
+    ref_bands = band_energies(aligned_ref, sr)
+    total = float(mic_bands.sum())
+    ref_dot = float(np.dot(ref_bands, ref_bands))
+    if total <= 1e-9 or ref_dot <= 1e-12:
+        return best_corr, 1.0
+
+    alpha = max(0.0, float(np.dot(mic_bands, ref_bands)) / ref_dot)
+    residual = np.maximum(mic_bands - alpha * ref_bands, 0.0)
+    residual_ratio = float(residual.sum()) / total
+    return best_corr, residual_ratio

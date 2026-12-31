@@ -969,6 +969,63 @@ def save_speech_gate_enabled(enabled: bool) -> None:
     _save_flag("speech_gate", enabled)
 
 
+VOICE_ID_SENSITIVITIES = ("low", "medium", "strict")
+
+
+def get_ignore_system_audio() -> bool:
+    """Whether same-PC speaker audio (Spotify/YouTube) is rejected via loopback."""
+    data = load_api_keys()
+    if "ignore_system_audio" in data:
+        return bool(data["ignore_system_audio"])
+    from core.system import audio_loopback
+
+    return audio_loopback.is_supported()
+
+
+def save_ignore_system_audio(enabled: bool) -> None:
+    _save_flag("ignore_system_audio", enabled)
+
+
+def get_duck_media_on_listen() -> bool:
+    """Whether other apps' audio is lowered while JARVIS is listening."""
+    return bool(load_api_keys().get("duck_media_on_listen", False))
+
+
+def save_duck_media_on_listen(enabled: bool) -> None:
+    _save_flag("duck_media_on_listen", enabled)
+
+
+def get_instant_commands_enabled() -> bool:
+    """Whether unambiguous local commands run without an LLM round trip."""
+    return bool(load_api_keys().get("instant_commands", True))
+
+
+def save_instant_commands_enabled(enabled: bool) -> None:
+    _save_flag("instant_commands", enabled)
+
+
+def get_voice_id_enabled() -> bool:
+    """Whether microphone speech must match the enrolled owner's voiceprint."""
+    return bool(load_api_keys().get("voice_id", False))
+
+
+def save_voice_id_enabled(enabled: bool) -> None:
+    _save_flag("voice_id", enabled)
+
+
+def get_voice_id_sensitivity() -> str:
+    """Speaker verification strictness: low, medium, or strict."""
+    raw = str(load_api_keys().get("voice_id_sensitivity", "medium") or "medium").strip().lower()
+    return raw if raw in VOICE_ID_SENSITIVITIES else "medium"
+
+
+def save_voice_id_sensitivity(level: str) -> None:
+    norm = str(level or "medium").strip().lower()
+    if norm not in VOICE_ID_SENSITIVITIES:
+        raise ValueError(f"Unsupported voice_id_sensitivity: {level!r}")
+    update_config(voice_id_sensitivity=norm)
+
+
 def get_remarks_enabled() -> bool:
     """Whether JARVIS may start small talk of its own after a long silence."""
     return bool(load_api_keys().get("remarks_of_its_own", False))

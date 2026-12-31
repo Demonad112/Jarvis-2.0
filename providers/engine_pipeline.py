@@ -195,6 +195,7 @@ class PipelineEngine:
         # on, so push-to-talk keeps behaving exactly as it does today.
         self.auto_turn = False
         self._on_turn_end = None  # set by main.py: what to do on a flush
+        self._instant_handler = None  # optional post-STT fast-path (via ToolGateway)
         self._vad_floor = _VAD_ABSOLUTE_MIN
         self._vad_speech_ms = 0.0
         self._vad_quiet_ms = 0.0
@@ -938,6 +939,15 @@ class PipelineEngine:
             # It also clears main.py's stall watchdog immediately, so a local
             # model taking its time never looks like a dead connection.
             await self._emit(Msg.heard(text))
+            if self._instant_handler is not None:
+                try:
+                    reply = await asyncio.to_thread(self._instant_handler, text)
+                except Exception:
+                    reply = None
+                if reply:
+                    await self._emit(Msg.said(reply))
+                    await self._emit(Msg.turn_done())
+                    return text
             await self.send_client_content(
                 turns={"role": "user", "parts": [{"text": text}]}
             )

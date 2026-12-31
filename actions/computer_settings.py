@@ -663,6 +663,9 @@ ACTION_MAP: dict[str, callable] = {
     "screen_off": screen_off,
     "pause_video": pause_video,
     "play_pause": pause_video,
+    "media_play_pause": media_play_pause,
+    "media_next": media_next,
+    "media_prev": media_previous,
     "close_app": close_app,
     "close_window": close_window,
     "full_screen": full_screen,
@@ -797,6 +800,7 @@ _ALIASES = {
 
 _VALUE_ACTIONS = {
     "volume_set",
+    "brightness_set",
     "type_text",
     "press_key",
     "reload_n",
@@ -965,6 +969,35 @@ def computer_settings(
         except Exception as e:
             return outcome.failed(
                 "computer_settings", f"the volume could not be set: {e}", wanted=action
+            )
+
+    if action == "brightness_set":
+        try:
+            target = max(0, min(100, int(value if value is not None else 50)))
+            before = brightness_get()
+            brightness_set(target)
+            if before is not None:
+                push_undo(
+                    f"brightness {before}% → {target}%",
+                    lambda b=before: (brightness_set(b), f"Back to {b}%.")[1],
+                )
+            now = brightness_get()
+            if now is None:
+                return outcome.unverified(
+                    "computer_settings",
+                    "this system does not report its brightness, so the new "
+                    "level could not be read back",
+                    wanted=action,
+                    asked=target,
+                )
+            return outcome.done(
+                "computer_settings", wanted=action, brightness=now, verified=True
+            )
+        except Exception as e:
+            return outcome.failed(
+                "computer_settings",
+                f"the brightness could not be set: {e}",
+                wanted=action,
             )
 
     from core import tool_policy

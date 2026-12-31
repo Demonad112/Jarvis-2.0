@@ -187,7 +187,12 @@ from memory.config_manager import (
     get_proactive_audio_enabled,
     get_push_to_talk_enabled,
     get_read_answers,
+    get_duck_media_on_listen,
+    get_ignore_system_audio,
+    get_instant_commands_enabled,
     get_speech_gate_enabled,
+    get_voice_id_enabled,
+    get_voice_id_sensitivity,
     get_thinking_enabled,
     get_turn_tuning,
     get_voice,
@@ -231,7 +236,8 @@ from core import mic_check
 from core.action_loader import discover_actions
 from core.echo import EchoGuard
 from core.viseme import VisemeStream
-from core import speech_gate
+from core import instant_commands, speech_gate, voice_id
+from core.system import audio_ducking, audio_loopback
 from core.wake_word import (
     WakeWordDetector,
     is_ready as wake_is_ready,
@@ -1122,6 +1128,8 @@ class JarvisLive:
         if not self.ui.muted:
             self.ui.set_state("LISTENING")
         self.ui.write_log(f"SYS: Awake — {reason}.")
+        if get_duck_media_on_listen():
+            audio_ducking.duck()
         if reason == "double clap":  # nobody claps for a window they do not see
             self.ui.restore_window()
 
@@ -1129,6 +1137,7 @@ class JarvisLive:
         if not self._awake:
             return
         self._awake = False
+        audio_ducking.restore()
         self.set_speaking(False)
         self.ui.set_state("SLEEPING")
         self.ui.write_log(f"SYS: Sleeping — {reason}. Say 'Hey Jarvis' to wake me.")
@@ -1377,6 +1386,19 @@ class JarvisLive:
             error,
         )
 
+    def _try_instant_command(self, text: str) -> str | None:
+        """Run an unambiguous local command strictly through ToolGateway, or None."""
+        if not get_instant_commands_enabled():
+            return None
+        fast = instant_commands.match(text, assistant_name=self._asst_name)
+        if fast is None:
+            return None
+        caller = Caller("conversation", confirm_gate.current_session())
+        handled, reply = instant_commands.dispatch(
+            fast, self._tools, caller=caller, translate=i18n.t
+        )
+        return reply if handled else None
+
     def _on_text_command(
         self, text: str, chat_id: str | None = None, *, typed: bool = True
     ):
@@ -1401,6 +1423,19 @@ class JarvisLive:
             told = self.stop_everything()
             self.ui.write_chat_log(f"{self._asst_name}: {told}", target_chat_id)
             return
+        if (
+            typed
+            and not user_text.startswith("[")
+            and not (self._wake_enabled and not self._awake)
+            and get_instant_commands_enabled()
+        ):
+            fast_reply = self._try_instant_command(user_text)
+            if fast_reply is not None:
+                self.ui.write_chat_log(f"You: {user_text}", target_chat_id)
+                self.ui.write_chat_log(
+                    f"{self._asst_name}: {fast_reply}", target_chat_id
+                )
+                return
         self._stopped = False
         about_project = ""
         if not user_text.startswith("["):  # not a message that JARVIS wrote itself
@@ -1537,6 +1572,8 @@ class JarvisLive:
             if self._wake_enabled and not self._awake:
                 self._awake = True
                 self._last_user_speech = time.monotonic()
+            if get_duck_media_on_listen():
+                audio_ducking.duck()
         # Releasing the key ends the turn. On Live the server works that out from
         # the audio; a local pipeline has no server, so the release IS the
         # signal — which is also why it is the more reliable of the two ways to
@@ -1662,6 +1699,7 @@ class JarvisLive:
                     break
             if drained:
                 print(f"[JARVIS] ✋ Interrupted — {drained} audio chunks discarded")
+        audio_ducking.restore()
         self.set_speaking(False)
         # The words we were about to mouth are never going to be spoken now.
         self._visemes.reset()
@@ -2891,14 +2929,48 @@ class JarvisLive:
             detector, hang_seconds=max(speech_gate.HANG_SECONDS, pause)
         )
         gating = get_speech_gate_enabled()
+        ignore_sys = get_ignore_system_audio()
+        voice_id_on = get_voice_id_enabled()
         gating_read = time.monotonic()
+
+        loopback = audio_loopback.SystemLoopbackCapture(sample_rate=SEND_SAMPLE_RATE)
+        if ignore_sys:
+            loopback.start()
+
+        verifier = voice_id.VoiceVerifier(
+            sensitivity=get_voice_id_sensitivity(),
+            on_unenrolled_warning=lambda: self.ui.write_log(
+                "SYS: " + i18n.t(
+                    "Voice ID is enabled, but no voiceprint is enrolled yet. Run 'jarvis voice enroll'."
+                )
+            ),
+        )
+        gate.set_voice_verifier(verifier.verify if voice_id_on else None)
 
         def _send_microphone(message, captured_at):
             """Drop silence before it is queued. Runs on the loop, not in the
             audio callback."""
-            nonlocal gating, gating_read
+            nonlocal gating, ignore_sys, voice_id_on, gating_read
             if captured_at - gating_read >= 2.0:
-                gating, gating_read = get_speech_gate_enabled(), captured_at
+                gating = get_speech_gate_enabled()
+                new_ignore = get_ignore_system_audio()
+                if new_ignore != ignore_sys:
+                    ignore_sys = new_ignore
+                    if ignore_sys:
+                        loopback.start()
+                    else:
+                        loopback.stop()
+                new_vid = get_voice_id_enabled()
+                verifier.set_sensitivity(get_voice_id_sensitivity())
+                if new_vid != voice_id_on:
+                    voice_id_on = new_vid
+                    gate.set_voice_verifier(verifier.verify if voice_id_on else None)
+                gating_read = captured_at
+            if (
+                self._live.pipeline is not None
+                and self._live.pipeline._instant_handler is None
+            ):
+                self._live.pipeline._instant_handler = self._try_instant_command
             # Push to talk says itself what is meant, and a local pipeline finds
             # the end of speech in the silence.
             if not gating or self._ptt_enabled or self._live.pipeline is not None:
@@ -2990,6 +3062,17 @@ class JarvisLive:
             elif self._echo._hist:
                 self._echo.reset()
 
+            #  Same-PC speaker rejection (Spotify, YouTube, etc.) ─
+            if ignore_sys and loopback.running:
+                try:
+                    sys_ref = loopback.read_reference(SEND_SAMPLE_RATE // 2)
+                    if sys_ref.size >= len(indata) and self._echo.is_system_audio(
+                        indata, sys_ref, SEND_SAMPLE_RATE
+                    ):
+                        return
+                except Exception:
+                    pass
+
             #  Push-to-talk ─
             # When it is on the microphone is closed by default and the chord
             # opens it, which is the whole point: nothing leaves the machine
@@ -3062,6 +3145,8 @@ class JarvisLive:
         except Exception as e:
             print(f"[JARVIS] ❌ Mic: {e}")
             raise
+        finally:
+            loopback.stop()
 
     async def _watch_microphone(self, watch, name: str) -> None:
         """Keep the stream open, and say so when the microphone is switched off."""
@@ -3286,6 +3371,7 @@ class JarvisLive:
                                 self._live.message_sent()
 
                         if sc.turn_complete:
+                            audio_ducking.restore()
                             # A completed, possibly silent turn is not a stuck
                             # socket. The warning below records the empty reply;
                             # cancel the timeout armed by its input transcript.

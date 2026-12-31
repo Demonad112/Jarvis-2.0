@@ -96,7 +96,7 @@ speech_hiddenimports.append("onnxruntime")
 hiddenimports = ["PyQt6.QtNetwork", "main", *playwright_hiddenimports, *speech_hiddenimports]
 # Named only in strings, see core/lazyimport.py.
 hiddenimports += ["cv2", "psutil", "pyautogui", "pyperclip"]
-for package in ("core", "jarvis_core", "memory", "cli", "actions", "plugins", "providers", "google.genai", "sounddevice"):
+for package in ("core", "jarvis_core", "memory", "cli", "actions", "plugins", "providers", "google.genai", "sounddevice", "pyaudiowpatch"):
     try:
         hiddenimports += runtime_submodules(package)
     except (ImportError, ModuleNotFoundError):
