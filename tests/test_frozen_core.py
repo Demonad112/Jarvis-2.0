@@ -25,13 +25,16 @@ def _ui(chat_file, resume=None):
 
 def test_a_blocked_loop_sends_no_sign_of_life(tmp_path):
     ui = _ui(tmp_path / "chats.json")
-    beats = []
-    ui._gateway.emit = lambda event: beats.append(time.monotonic())
+    beats, stuck = [], []
+    # Not monotonic(): on Windows before Python 3.13 it only moves every 15.6 ms.
+    ui._gateway.emit = lambda event: beats.append(time.perf_counter())
 
     async def main():
         task = asyncio.create_task(ui.keep_alive(0.02))
         await asyncio.sleep(0.1)
+        stuck.append(time.perf_counter())
         time.sleep(0.3)  # the loop is stuck
+        stuck.append(time.perf_counter())
         await asyncio.sleep(0.1)
         task.cancel()
 
@@ -39,7 +42,9 @@ def test_a_blocked_loop_sends_no_sign_of_life(tmp_path):
         asyncio.run(main())
     finally:
         ui.close()
-    assert max(b - a for a, b in zip(beats, beats[1:])) >= 0.3
+    began, ended = stuck
+    assert beats[0] < began and beats[-1] > ended  # alive before and after
+    assert not [beat for beat in beats if began < beat < ended]
 
 
 def test_a_restart_reopens_the_chat_and_keeps_what_was_closed(tmp_path):
