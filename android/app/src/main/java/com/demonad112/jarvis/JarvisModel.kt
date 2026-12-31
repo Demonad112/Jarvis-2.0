@@ -28,6 +28,9 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     private val wordsKey = stringPreferencesKey("instructions")
     private val speechKey = booleanPreferencesKey("read_aloud")
     private val onlineSpeechKey = booleanPreferencesKey("system_recognition")
+    private val backgroundKey = stringPreferencesKey("f2_background")
+    private val motionKey = stringPreferencesKey("f2_voice_motion")
+    private val approvalKey = stringPreferencesKey("f2_approval_placement")
 
     val chats = dao.chats()
     val reminders = dao.reminders()
@@ -54,6 +57,12 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         private set
     var systemSpeech by mutableStateOf(false)
         private set
+    var background by mutableStateOf(HudBackground.Titanium)
+        private set
+    var voiceMotion by mutableStateOf(VoiceMotion.Calm)
+        private set
+    var approvalPlacement by mutableStateOf(ApprovalPlacement.Center)
+        private set
     var review by mutableStateOf<Review?>(null)
         private set
     var spoken by mutableStateOf<Pair<String, String>?>(null)
@@ -70,6 +79,9 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     instructions = it[wordsKey].orEmpty()
                     readAloud = it[speechKey] ?: false
                     systemSpeech = it[onlineSpeechKey] ?: false
+                    background = HudBackground.fromId(it[backgroundKey])
+                    voiceMotion = VoiceMotion.fromId(it[motionKey])
+                    approvalPlacement = ApprovalPlacement.fromId(it[approvalKey])
                 }
         }
         viewModelScope.launch {
@@ -93,6 +105,23 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 it[wordsKey] = words.trim().take(1200)
                 it[speechKey] = aloud
                 it[onlineSpeechKey] = system
+            }
+        }
+    }
+
+    fun saveAppearance(
+        bg: HudBackground = background,
+        motion: VoiceMotion = voiceMotion,
+        approval: ApprovalPlacement = approvalPlacement
+    ) {
+        background = bg
+        voiceMotion = motion
+        approvalPlacement = approval
+        viewModelScope.launch {
+            preferences.edit {
+                it[backgroundKey] = bg.id
+                it[motionKey] = motion.id
+                it[approvalKey] = approval.id
             }
         }
     }

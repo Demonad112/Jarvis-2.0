@@ -13,9 +13,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -37,12 +41,12 @@ private enum class Screen(val title: String) {
 
 private val Scheme = darkColorScheme(
     primary = Ice, onPrimary = Color(0xFF0B2430),
-    secondary = Amber, onSecondary = Color(0xFF2A1A08),
-    background = Graphite, onBackground = Color(0xFFF0F6FA),
-    surface = Color(0xFF141F29), surfaceVariant = Color(0xFF1D303B),
-    onSurface = Color(0xFFF0F6FA), onSurfaceVariant = Quiet,
-    outline = Color(0xFF758C9A), outlineVariant = Rail,
-    error = Color(0xFFFFB7AD)
+    secondary = Amber, onSecondary = Color(0xFF1B150C),
+    background = Graphite, onBackground = F2Text,
+    surface = Color(0xFF151B22), surfaceVariant = Color(0xFF202B35),
+    onSurface = F2Text, onSurfaceVariant = Quiet,
+    outline = F2Line, outlineVariant = Rail,
+    error = F2Rose
 )
 
 class MainActivity : ComponentActivity() {
@@ -205,13 +209,44 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        Box(Modifier.fillMaxSize().graphiteField(screen == Screen.HUD).windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = if (screen == Screen.HUD) 540.dp else 720.dp).fillMaxSize()
-                .padding(horizontal = 15.dp).padding(top = 8.dp)) {
+        val pending = vm.review
+        val reviewCopy = pending?.let {
+            val reminder = it.reminder
+            val title = if (reminder != null) "Schedule reminder?" else "Open on this phone?"
+            val detail = when (val action = it.action) {
+                is Action.Remind -> action.title + "\n" + formatDue(requireNotNull(reminder).due) +
+                    if (reminder.exact) "\nExact notification" else "\nApproximate notification"
+                is Action.Maps -> "Open Maps for " + action.query
+                Action.SettingsScreen -> "Open Android settings"
+                is Action.Draft -> action.text
+                Action.Battery -> "Read battery status"
+            }
+            title to detail
+        }
+        val showInlineReview = pending != null && screen == Screen.CHAT && vm.approvalPlacement == ApprovalPlacement.Inline
+
+        Box(
+            Modifier.fillMaxSize().f2Background(vm.background, screen == Screen.HUD)
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
+                Modifier.widthIn(max = if (screen == Screen.HUD) 540.dp else 720.dp).fillMaxSize()
+                    .padding(horizontal = 14.dp).padding(top = 8.dp, bottom = 6.dp)
+            ) {
                 if (screen == Screen.HUD) {
-                    HudHeader(system = { navigate(Screen.SYSTEM) }, chat = { navigate(Screen.CHAT) })
+                    HudHeader(
+                        connected = vm.ready,
+                        system = { navigate(Screen.SYSTEM) },
+                        chat = { navigate(Screen.CHAT) }
+                    )
                     HudScreen(
-                        state, vm.ready, active, vm.notice, { voice.amplitude },
+                        state = state,
+                        connected = vm.ready,
+                        active = active,
+                        notice = vm.notice,
+                        motion = vm.voiceMotion,
+                        amplitude = { voice.amplitude },
                         primary = { if (vm.ready) requestVoice(Screen.HUD) else connect() },
                         stop = ::stopTurn,
                         modifier = Modifier.weight(1f)
@@ -220,14 +255,22 @@ class MainActivity : ComponentActivity() {
                     val title = if (screen == Screen.SETTINGS && setupFromHud) "Connect Gemini" else screen.title
                     DetailHeader(title, back = ::back, stop = if (active) ::stopTurn else null)
                     if (vm.notice.isNotBlank()) StatusNotice(vm.notice, vm.failed)
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                     when (screen) {
                         Screen.CHAT -> {
                             val lines by vm.lines.collectAsState(initial = emptyList())
                             ChatScreen(
-                                lines = lines, draft = draft,
-                                updateDraft = { draft = it.take(8000) }, ready = vm.ready,
-                                state = state, active = active, connect = ::connect,
+                                lines = lines,
+                                draft = draft,
+                                updateDraft = { draft = it.take(8000) },
+                                ready = vm.ready,
+                                state = state,
+                                active = active,
+                                inlineReview = if (showInlineReview) reviewCopy else null,
+                                onApprove = { pending?.let { vm.approve(it, ::launch) } },
+                                onDecline = { pending?.let { vm.reject(it) } },
+                                onStopTurn = ::stopTurn,
+                                connect = ::connect,
                                 dictate = { requestVoice(Screen.CHAT) },
                                 send = {
                                     voice.stopPlayback()
@@ -238,9 +281,14 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         Screen.SYSTEM -> SystemScreen(
-                            rememberBatteryStatus(this@MainActivity), vm.ready, vm.model, micAllowed,
-                            voice.offlineRecognition, voice.systemRecognition && vm.systemSpeech,
-                            voice.canSpeak, vm.alarms.notifications(),
+                            telemetry = rememberDeviceTelemetry(this@MainActivity),
+                            ready = vm.ready,
+                            model = vm.model,
+                            micAllowed = micAllowed,
+                            offlineSpeech = voice.offlineRecognition,
+                            systemSpeech = voice.systemRecognition && vm.systemSpeech,
+                            speechOutput = voice.canSpeak,
+                            notifications = vm.alarms.notifications(),
                             openHistory = { navigate(Screen.HISTORY) },
                             openReminders = { navigate(Screen.REMINDERS) },
                             openSettings = { navigate(Screen.SETTINGS) }
@@ -257,97 +305,174 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-        }
-        vm.review?.let { pending ->
-            val reminder = pending.reminder
-            val detail = when (val action = pending.action) {
-                is Action.Remind -> action.title + "\n" + formatDue(requireNotNull(reminder).due) +
-                    if (reminder.exact) "\nExact notification" else "\nApproximate notification"
-                is Action.Maps -> "Open Maps for " + action.query
-                Action.SettingsScreen -> "Open Android settings"
-                is Action.Draft -> action.text
-                Action.Battery -> "Read battery status"
+
+            if (pending != null && reviewCopy != null && !showInlineReview) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color(0xA6060B10))
+                        .clickable { vm.reject(pending) }
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    F2ApprovalCard(
+                        title = reviewCopy.first,
+                        detail = reviewCopy.second,
+                        onApprove = { vm.approve(pending, ::launch) },
+                        onDecline = { vm.reject(pending) },
+                        onStopTurn = ::stopTurn,
+                        modifier = Modifier.widthIn(max = 400.dp).clickable(enabled = false) {}
+                    )
+                }
             }
-            AlertDialog(onDismissRequest = { vm.reject(pending) },
-                title = { Text(if (reminder != null) "Schedule reminder?" else "Open on this phone?") },
-                text = { LazyColumn { item { Text(detail) } } },
-                confirmButton = { TextButton(onClick = { vm.approve(pending, ::launch) }) { Text("Approve") } },
-                dismissButton = {
-                    TextButton(onClick = ::stopTurn) { Text("Stop turn") }
-                    TextButton(onClick = { vm.reject(pending) }) { Text("Decline") }
-                })
         }
     }
 
     @Composable
     private fun HistoryScreen(open: (String?) -> Unit) {
         val chats by vm.chats.collectAsState(initial = emptyList())
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-            item { Button(onClick = { open(null) }) { Text("New chat") } }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+            item {
+                Button(
+                    onClick = { open(null) },
+                    shape = RoundedCornerShape(9.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = Color(0xFF1B150C))
+                ) { Text("New chat", fontWeight = FontWeight.SemiBold) }
+            }
             if (chats.isEmpty()) item { Text("Your saved conversations will appear here.", color = Quiet) }
             items(chats, key = { it.id }) { chat ->
                 var deleting by remember { mutableStateOf(false) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(modifier = Modifier.weight(1f), onClick = { open(chat.id) }) { Text(chat.title) }
-                    TextButton(onClick = { deleting = true }) { Text("Delete") }
+                Row(
+                    Modifier.fillMaxWidth().glass().padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(modifier = Modifier.weight(1f), onClick = { open(chat.id) }) {
+                        Text(chat.title, Modifier.fillMaxWidth(), color = F2Text)
+                    }
+                    TextButton(onClick = { deleting = true }) { Text("Delete", color = F2Rose) }
                 }
-                HorizontalDivider()
-                if (deleting) AlertDialog(onDismissRequest = { deleting = false },
-                    title = { Text("Delete this chat?") }, text = { Text(chat.title) },
-                    confirmButton = { TextButton(onClick = { vm.delete(chat.id); deleting = false }) { Text("Delete") } },
-                    dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } })
+                if (deleting) AlertDialog(
+                    onDismissRequest = { deleting = false },
+                    title = { Text("Delete this chat?") },
+                    text = { Text(chat.title) },
+                    confirmButton = { TextButton(onClick = { vm.delete(chat.id); deleting = false }) { Text("Delete", color = F2Rose) } },
+                    dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } }
+                )
             }
         }
     }
+
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun SettingsScreen() {
         var apiKey by remember { mutableStateOf("") }
         var model by remember(vm.model) { mutableStateOf(vm.model) }
         var words by rememberSaveable(vm.instructions) { mutableStateOf(vm.instructions) }
         var menu by remember { mutableStateOf(false) }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
             item {
-                Text("Gemini receives the active conversation. Enter your own AI Studio key.")
-                TextButton(onClick = { launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))) }) {
-                    Text("Open Google AI Studio")
-                }
-                OutlinedTextField(apiKey, { apiKey = it.take(300) }, Modifier.fillMaxWidth(),
-                    label = { Text(if (vm.ready) "Replace API key" else "Gemini API key") },
-                    visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                Box {
-                    TextButton(onClick = { menu = true }) { Text(model) }
-                    DropdownMenu(menu, { menu = false }) {
-                        MODELS.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = {
-                            model = option; menu = false
-                        }) }
+                Column(Modifier.fillMaxWidth().glass().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Gemini connection", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = F2Text)
+                    Text("Gemini receives the active conversation. Enter your own AI Studio key.", color = F2Secondary, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))) }) {
+                        Text("Open Google AI Studio", color = Ice)
                     }
-                }
-                Row {
-                    Button(enabled = !vm.testing && !vm.busy && (apiKey.isNotBlank() || vm.ready),
-                        onClick = { vm.verifyKey(apiKey, model) { apiKey = "" } }) {
-                        Text(if (vm.testing) "Checking…" else "Test and save")
+                    OutlinedTextField(
+                        apiKey, { apiKey = it.take(300) }, Modifier.fillMaxWidth(),
+                        label = { Text(if (vm.ready) "Replace API key" else "Gemini API key") },
+                        visualTransformation = PasswordVisualTransformation(), singleLine = true
+                    )
+                    Box {
+                        TextButton(onClick = { menu = true }) { Text("Model: $model", color = Ice) }
+                        DropdownMenu(menu, { menu = false }) {
+                            MODELS.forEach { option ->
+                                DropdownMenuItem(text = { Text(option) }, onClick = {
+                                    model = option; menu = false
+                                })
+                            }
+                        }
                     }
-                    if (vm.ready) TextButton(enabled = !vm.testing, onClick = { vm.removeKey(); apiKey = "" }) {
-                        Text("Remove key")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            enabled = !vm.testing && !vm.busy && (apiKey.isNotBlank() || vm.ready),
+                            shape = RoundedCornerShape(9.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = Color(0xFF1B150C)),
+                            onClick = { vm.verifyKey(apiKey, model) { apiKey = "" } }
+                        ) {
+                            Text(if (vm.testing) "Checking…" else "Test and save", fontWeight = FontWeight.SemiBold)
+                        }
+                        if (vm.ready) TextButton(enabled = !vm.testing, onClick = { vm.removeKey(); apiKey = "" }) {
+                            Text("Remove key", color = F2Rose)
+                        }
                     }
                 }
             }
             item {
-                OutlinedTextField(words, { words = it.take(1200) }, Modifier.fillMaxWidth(),
-                    label = { Text("Assistant instructions") }, maxLines = 5)
-                TextButton(onClick = { vm.savePreferences(words, vm.readAloud, vm.systemSpeech) }) {
-                    Text("Save instructions")
+                Column(Modifier.fillMaxWidth().glass().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Appearance (F2)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = F2Text)
+                    Text("Background finish", style = MaterialTheme.typography.labelMedium, color = F2Secondary)
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HudBackground.entries.forEach { option ->
+                            FilterChip(
+                                selected = vm.background == option,
+                                onClick = { vm.saveAppearance(bg = option) },
+                                label = { Text(option.label) }
+                            )
+                        }
+                    }
+                    Text("Voice motion", style = MaterialTheme.typography.labelMedium, color = F2Secondary)
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VoiceMotion.entries.forEach { option ->
+                            FilterChip(
+                                selected = vm.voiceMotion == option,
+                                onClick = { vm.saveAppearance(motion = option) },
+                                label = { Text(option.label) }
+                            )
+                        }
+                    }
+                    Text("Approval prompt", style = MaterialTheme.typography.labelMedium, color = F2Secondary)
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ApprovalPlacement.entries.forEach { option ->
+                            FilterChip(
+                                selected = vm.approvalPlacement == option,
+                                onClick = { vm.saveAppearance(approval = option) },
+                                label = { Text(option.label) }
+                            )
+                        }
+                    }
                 }
-                Preference("Read replies aloud", vm.readAloud) { vm.savePreferences(vm.instructions, it, vm.systemSpeech) }
-                Preference("Allow system speech recognition", vm.systemSpeech) {
-                    vm.savePreferences(vm.instructions, vm.readAloud, it)
-                }
-                Text("System speech recognition may send audio to your recognition provider.",
-                    style = MaterialTheme.typography.bodySmall)
             }
             item {
-                TextButton(onClick = ::openAppSettings) { Text("Android app permissions") }
-                TextButton(onClick = ::enableNotifications) { Text("Notification access") }
+                Column(Modifier.fillMaxWidth().glass().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Assistant & voice", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = F2Text)
+                    OutlinedTextField(
+                        words, { words = it.take(1200) }, Modifier.fillMaxWidth(),
+                        label = { Text("Assistant instructions") }, maxLines = 5
+                    )
+                    TextButton(onClick = { vm.savePreferences(words, vm.readAloud, vm.systemSpeech) }) {
+                        Text("Save instructions", color = Ice)
+                    }
+                    Preference("Read replies aloud", vm.readAloud) { vm.savePreferences(vm.instructions, it, vm.systemSpeech) }
+                    Preference("Allow system speech recognition", vm.systemSpeech) {
+                        vm.savePreferences(vm.instructions, vm.readAloud, it)
+                    }
+                    Text(
+                        "System speech recognition may send audio to your recognition provider.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Quiet
+                    )
+                }
+            }
+            item {
+                Column(Modifier.fillMaxWidth().glass().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    TextButton(onClick = ::openAppSettings, modifier = Modifier.fillMaxWidth()) {
+                        Text("Android app permissions", Modifier.fillMaxWidth(), color = F2Text)
+                    }
+                    HorizontalDivider(color = Color(0xFF2F3A44))
+                    TextButton(onClick = ::enableNotifications, modifier = Modifier.fillMaxWidth()) {
+                        Text("Notification access", Modifier.fillMaxWidth(), color = F2Text)
+                    }
+                }
             }
         }
     }
@@ -358,38 +483,51 @@ class MainActivity : ComponentActivity() {
         var title by rememberSaveable { mutableStateOf("") }
         var delay by rememberSaveable { mutableStateOf("") }
         var exact by rememberSaveable { mutableStateOf(false) }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
             item {
-                OutlinedTextField(title, { title = it.take(180) }, Modifier.fillMaxWidth(),
-                    label = { Text("Reminder") }, singleLine = true)
-                OutlinedTextField(delay, { delay = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(),
-                    label = { Text("Minutes from now") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true)
-                Preference("Exact notification", exact) { enabled ->
-                    exact = enabled
-                    if (enabled && !vm.alarms.exactAccess()) launch(
-                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + packageName)))
-                }
-                Row {
-                    Button(onClick = { vm.addReminder(title, delay.toIntOrNull() ?: 0, exact) }) { Text("Schedule") }
-                    TextButton(onClick = ::enableNotifications) { Text("Notification access") }
+                Column(Modifier.fillMaxWidth().glass().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        title, { title = it.take(180) }, Modifier.fillMaxWidth(),
+                        label = { Text("Reminder") }, singleLine = true
+                    )
+                    OutlinedTextField(
+                        delay, { delay = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(),
+                        label = { Text("Minutes from now") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true
+                    )
+                    Preference("Exact notification", exact) { enabled ->
+                        exact = enabled
+                        if (enabled && !vm.alarms.exactAccess()) launch(
+                            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + packageName))
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { vm.addReminder(title, delay.toIntOrNull() ?: 0, exact) },
+                            shape = RoundedCornerShape(9.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = Color(0xFF1B150C))
+                        ) { Text("Schedule", fontWeight = FontWeight.SemiBold) }
+                        TextButton(onClick = ::enableNotifications) { Text("Notification access", color = Ice) }
+                    }
                 }
             }
             items(reminders, key = { it.id }) { reminder ->
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(reminder.title)
-                        Text(formatDue(reminder.due))
-                        Text(when {
+                Column(Modifier.fillMaxWidth().glass().padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(reminder.title, style = MaterialTheme.typography.titleMedium, color = F2Text)
+                    Text(formatDue(reminder.due), style = MaterialTheme.typography.bodySmall, color = F2Secondary)
+                    Text(
+                        when {
                             reminder.fired -> "Finished"
                             !vm.alarms.notifications() -> "Notifications disabled"
                             reminder.exact && !vm.alarms.exactAccess() -> "Needs exact alarm access"
                             reminder.exact -> "Exact"
                             else -> "Approximate"
-                        })
-                        TextButton(onClick = { vm.removeReminder(reminder.id) }) {
-                            Text(if (reminder.fired) "Remove" else "Cancel reminder")
-                        }
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (reminder.fired) F2Green else Amber
+                    )
+                    TextButton(onClick = { vm.removeReminder(reminder.id) }) {
+                        Text(if (reminder.fired) "Remove" else "Cancel reminder", color = F2Rose)
                     }
                 }
             }
@@ -400,7 +538,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun Preference(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
+        Text(label, Modifier.weight(1f), color = F2Text)
         Switch(checked, onChange)
     }
 }
