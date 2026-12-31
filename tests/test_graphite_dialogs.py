@@ -9,7 +9,7 @@ import pytest
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QApplication, QCheckBox, QPushButton, QWidget
 
-from gui.app.main_window import CommandPalette, ConfirmBanner, MiniOrb
+from gui.app.main_window import CommandPalette, ConfirmBanner
 from gui.components.controls import controls_qss, dialog_qss, set_kind
 from gui.components.settings import SettingRow, SettingsSection
 from gui.themes.tokens import C
@@ -33,7 +33,7 @@ def owner():
             for name in (
                 "_tap_wake_manual _toggle_mute _open_customize _open_audio_devices "
                 "_open_providers _open_plugin_manager _open_memory_panel _open_remote "
-                "_restore_full_window _do_interrupt _on_file_selected"
+                "_do_interrupt"
             ).split()
         },
     )
@@ -75,16 +75,3 @@ def test_the_kind_of_a_button_wins_over_the_answer_of_enter(app):
 
 def test_the_sheets_keep_to_values_a_theme_switch_can_replace():
     assert "rgba(" not in controls_qss() + dialog_qss()
-
-
-def test_the_mini_orb_shows_the_microphone(app):
-    mini = MiniOrb(owner())
-    try:
-        assert mini.mic.toolTip() == "Mute microphone"
-        mini.owner._muted = True
-        mini._tick()
-        assert mini.mic.toolTip() == "Unmute microphone"
-        assert mini.mic.tone == "MUTED_C_TEXT"
-    finally:
-        mini._timer.stop()
-        mini.deleteLater()

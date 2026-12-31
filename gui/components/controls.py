@@ -63,14 +63,6 @@ def part_qss(selector: str) -> str:
     )
 
 
-def float_qss(selector: str, line: str = "BORDER_B", radius: int = Radius.LG) -> str:
-    """A solid surface that floats over the window or over other programs."""
-    return (
-        f"{selector} {{ background:{C.PANEL}; border:1px solid {getattr(C, line)};"
-        f" border-radius:{radius}px; }}"
-    )
-
-
 def note_qss(selector: str = "QLabel") -> str:
     """A quiet box with a hint in it."""
     return (

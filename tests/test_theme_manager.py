@@ -12,7 +12,7 @@ from PyQt6.QtGui import QPalette
 from PyQt6.QtWidgets import QWidget
 
 from gui.themes.manager import ThemeManager
-from gui.components.widgets import Badge, BusySpinner, Toast, styled_button
+from gui.components.widgets import Badge, BusySpinner, styled_button
 from gui.panels.system_monitor.widgets import MetricGauge
 
 from gui.themes.tokens import (
@@ -180,18 +180,16 @@ def test_kit_widgets_follow_a_new_accent():
     manager = ThemeManager.for_app(app)
     manager.apply(accent=DEFAULT_UI_COLOR)
     button = styled_button("Go", "primary")
-    badge, toast = Badge("Late", "warning"), Toast("Saved", "success", duration=0)
+    badge = Badge("Late", "warning")
     try:
         assert f"background:{C.PRI}; color:{C.ON_PRI}" in button.styleSheet()
         manager.apply(accent="#2764ff")
         assert C.PRI == "#2764ff"
         assert f"background:{C.PRI}; color:{C.ON_PRI}" in button.styleSheet()
         assert C.ACC2_TEXT in badge.styleSheet()
-        assert C.GREEN in toast.styleSheet() and C.PANEL3 in toast.styleSheet()
-        assert C.TEXT in toast.message_label.styleSheet()
     finally:
         manager.apply(accent=DEFAULT_UI_COLOR)
-        for widget in (button, badge, toast):
+        for widget in (button, badge):
             widget.close()
 
 
