@@ -165,11 +165,11 @@ ORDINARY = "sunflower"  # no pattern can tell
     [
         step(password=ORDINARY),
         step(userPassword=ORDINARY),
-        step(login={"user": "addy", "pass": ORDINARY}),
+        step(login={"user": "alex", "pass": ORDINARY}),
         step(headers=[{"X-Auth-Token": ORDINARY}]),
         step(пароль=ORDINARY),
         step(pin=4821),
-        step(url=f"https://addy:{ORDINARY}@example.com/"),
+        step(url=f"https://alex:{ORDINARY}@example.com/"),
         step(url=f"https://example.com/?a=1&token={ORDINARY}"),
         step(note="the key is sk-abcdefghijklmnopqrstuvwx1234"),
         step(note="use Tr0ub4dor&3 there"),
@@ -207,7 +207,7 @@ def test_what_is_long_or_good_for_one_run_is_not_saved():
 
 def test_ordinary_values_stay():
     args = {
-        "path": "C:/Users/addy/Documents/Report_2026-12.xlsx",
+        "path": "C:/Users/alex/Documents/Report_2026-12.xlsx",
         "url": "https://example.com/reports/monthly?year=2026",
         "receiver": "ana@example.com",
         "key": "enter",
