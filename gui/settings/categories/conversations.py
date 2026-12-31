@@ -13,17 +13,15 @@ from PyQt6.QtWidgets import (
 )
 
 from gui.components.settings import SettingRow, SettingsSection
+from gui.i18n import words
 from gui.themes.tokens import C, Space
 from memory.config_manager import get_conversation_memory, save_conversation_memory
 from memory import conversations
-from memory.config_manager import get_ui_language
-from memory.translations import translate
 
 
 class ConversationMemoryPage(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._status_source: tuple[str, dict[str, object]] | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(Space.LG)
@@ -37,7 +35,6 @@ class ConversationMemoryPage(QWidget):
         )
         self.enabled = QCheckBox(self._tr("Store new conversations locally"))
         self.enabled.setObjectName("conversation_memory_enabled")
-        self.enabled.setAccessibleName(self._tr("Store new conversations locally"))
         self.enabled.setChecked(get_conversation_memory()["enabled"])
         self.enabled.toggled.connect(self._toggle)
         privacy.add_row(
@@ -48,6 +45,8 @@ class ConversationMemoryPage(QWidget):
                 translator=self._tr,
             )
         )
+        # The row has given it its own title.
+        self.enabled.setAccessibleName(self._tr("Store new conversations locally"))
 
         self.days = QSpinBox()
         self.days.setObjectName("conversation_memory_retention")
@@ -91,26 +90,12 @@ class ConversationMemoryPage(QWidget):
         layout.addWidget(management)
         self.refresh()
         layout.addStretch(1)
-        self.retranslate()
 
     @staticmethod
     def _tr(text: str, **values: object) -> str:
-        return translate(text, get_ui_language(), **values)
-
-    def retranslate(self) -> None:
-        """Refresh static copy and dynamic status without losing status values."""
-        for section in self.findChildren(SettingsSection):
-            section.retranslate()
-        self.enabled.setText(self._tr("Store new conversations locally"))
-        self.enabled.setAccessibleName(self._tr("Store new conversations locally"))
-        self.days.setSuffix(self._tr(" days"))
-        self.delete_button.setText(self._tr("Delete all conversation history"))
-        if self._status_source is not None:
-            source, values = self._status_source
-            self.status.setText(self._tr(source, **values))
+        return words(text, **values)
 
     def _set_status(self, source: str, **values: object) -> None:
-        self._status_source = source, values
         self.status.setText(self._tr(source, **values))
 
     def _toggle(self, enabled: bool) -> None:

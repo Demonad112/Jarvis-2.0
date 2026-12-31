@@ -13,17 +13,13 @@ DARK = (
     "#0a0a0d #101015 #1b1b22 #272730 #2f2f3a #3b3b48 #5b5b6d #7a7a8f "
     "#c9d6ff #7d8ab8 #2a3050 #ececf4 #b9b9c9 #9696a8 #ffffff"
 )
-LIGHT = (
-    "#e6e6ec #f7f7fa #ececf1 #dddde5 #cdcdd8 #bcbcc9 #9797a8 #777789 "
-    "#3a4a8c #6a78ad #dbe0f5 #1c1c26 #474755 #575766 #0a0a12"
-)
 ROWS, STEPS = 40, 44
 EYE = -0.13
 MOUTH = 0.50
 
 
 def tokens(C):
-    kit.set_tokens(C, DARK, LIGHT)
+    kit.set_tokens(C, DARK)
 
 
 def setup(HudCanvas, styles):

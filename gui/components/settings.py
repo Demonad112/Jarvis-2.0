@@ -47,8 +47,6 @@ class SettingRow(QFrame):
         translator=None,
     ):
         super().__init__(parent)
-        self._source_title = title
-        self._source_description = description
         self._translator = translator or (lambda text: text)
         self.setObjectName("SettingRow")
         self.setStyleSheet(_row_style())
@@ -89,16 +87,6 @@ class SettingRow(QFrame):
     def refresh_theme(self) -> None:
         self.setStyleSheet(_row_style())
 
-    def retranslate(self) -> None:
-        """Refresh the row copy and accessibility text for the current locale."""
-        title = self._translator(self._source_title)
-        description = self._translator(self._source_description)
-        self.title_label.setText(title)
-        self.description_label.setText(description)
-        if self.control is not None:
-            self.control.setAccessibleName(title)
-            self.control.setAccessibleDescription(description)
-
 
 class SettingsSection(QFrame):
     """A titled settings group with consistent spacing and row alignment."""
@@ -107,8 +95,6 @@ class SettingsSection(QFrame):
         self, title: str, description: str = "", parent=None, *, translator=None
     ):
         super().__init__(parent)
-        self._source_title = title
-        self._source_description = description
         self._translator = translator or (lambda text: text)
         self.setObjectName("SettingsSection")
         self._glass_opacity = 100
@@ -142,10 +128,3 @@ class SettingsSection(QFrame):
         self.description_label.setStyleSheet(f"color:{C.TEXT_MED};")
         for row in self.findChildren(SettingRow):
             row.refresh_theme()
-
-    def retranslate(self) -> None:
-        """Refresh this section and its rows for the current locale."""
-        self.title_label.setText(self._translator(self._source_title))
-        self.description_label.setText(self._translator(self._source_description))
-        for row in self.findChildren(SettingRow):
-            row.retranslate()

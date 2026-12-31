@@ -1,6 +1,6 @@
 """First-run onboarding for JARVIS.
 
-The wizard keeps language, consent, optional computer capabilities, and Gemini
+The wizard keeps the country, consent, optional computer capabilities, and Gemini
 credential setup in one explicit flow. Network validation runs off the UI thread.
 """
 
@@ -33,7 +33,7 @@ from PyQt6.QtWidgets import (
 )
 
 from core import agreement
-from memory.translations import LANGUAGES, translate
+from gui.i18n import words
 from gui.themes.tokens import C
 from gui.components.country_options import country_options, detect_country_code
 from memory.config_manager import get_country_code
@@ -158,12 +158,10 @@ class OnboardingDialog(QDialog):
         self,
         parent: QWidget | None = None,
         *,
-        language: str = "en",
         reconfigure: bool = False,
     ):
         super().__init__(parent)
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
-        self._language = language if language in LANGUAGES else "en"
         self._country_code = get_country_code() or detect_country_code()
         self._reconfigure = bool(reconfigure)
         self._step = 3 if self._reconfigure else 0
@@ -296,7 +294,7 @@ class OnboardingDialog(QDialog):
         )
         root.addWidget(self._stack, 1)
 
-        self._build_language_page()
+        self._build_country_page()
         self._build_agreement_page()
         self._build_permissions_page()
         self._build_api_page()
@@ -319,12 +317,11 @@ class OnboardingDialog(QDialog):
 
         self._agreement_check.stateChanged.connect(self._update_navigation)
         self._cloud_voice_check.stateChanged.connect(self._update_navigation)
-        self._language_combo.currentIndexChanged.connect(self._language_changed)
-        self._retranslate()
+        self._fill_words()
         self._show_step()
 
     def _t(self, text: str, **values) -> str:
-        return translate(text, self._language, **values)
+        return words(text, **values)
 
     def _page(self, title: str, description: str) -> tuple[QWidget, QVBoxLayout]:
         page = QWidget()
@@ -355,24 +352,12 @@ class OnboardingDialog(QDialog):
         self._stack.addWidget(scroll)
         return page, layout
 
-    def _build_language_page(self) -> None:
+    def _build_country_page(self) -> None:
         _, layout = self._page(
-            "Choose your interface language",
-            "JARVIS selected this language from your operating system. You can change it now; it will be used throughout JARVIS.",
+            "Country or region",
+            "You can change it at any time in Settings.",
         )
-        self._language_combo = QComboBox()
-        for code, name in LANGUAGES.items():
-            self._language_combo.addItem(name, code)
-        self._language_combo.setCurrentIndex(
-            max(0, self._language_combo.findData(self._language))
-        )
-        self._language_combo.setAccessibleName(self._t("Interface language"))
         layout.addSpacing(12)
-        layout.addWidget(self._language_combo)
-
-        country_label = QLabel()
-        self._labels["Country or region"] = country_label
-        layout.addWidget(country_label)
         self._country_combo = QComboBox()
         self._country_combo.setObjectName("country_code")
         self._country_combo.setAccessibleName(self._t("Country or region"))
@@ -484,7 +469,7 @@ class OnboardingDialog(QDialog):
             + "</div>"
         )
 
-    def _retranslate(self) -> None:
+    def _fill_words(self) -> None:
         self.setWindowTitle(self._t("JARVIS — Setup"))
         self._title_bar._title_label.setText(self._t("J.A.R.V.I.S.  /  INITIALIZATION"))
         self._title_bar.findChild(QPushButton, "OnboardingClose").setToolTip(
@@ -535,15 +520,6 @@ class OnboardingDialog(QDialog):
                     "Your key will be checked with Google's API before it is saved."
                 )
             )
-
-    def _language_changed(self, _index: int) -> None:
-        language = self._language_combo.currentData()
-        if language in LANGUAGES:
-            self._language = language
-            self._country_error.clear()
-            self._country_error.hide()
-            self._retranslate()
-            self._show_step()
 
     def _show_step(self) -> None:
         self._stack.setCurrentIndex(self._step)
@@ -628,7 +604,6 @@ class OnboardingDialog(QDialog):
         self._api_status.setStyleSheet(f"color:{C.GREEN_TEXT};")
         payload = {
             "gemini_api_key": self._api_input.text().strip(),
-            "ui_language": self._language,
             "country_code": str(self._country_combo.currentData() or ""),
             "computer_control": next(
                 key for key, item in self._computer_choices.items() if item.isChecked()

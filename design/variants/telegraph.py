@@ -12,10 +12,6 @@ DARK = (
     "#08171a #0c1f23 #143036 #1d4047 #1f434a #2a535b #46757d #5f9199 "
     "#eadfc6 #a39a80 #2f4a47 #e4e6da #a9c0bf #8aa8a9 #fbf7ea"
 )
-LIGHT = (
-    "#dfe7e4 #f1f5f2 #e3ebe7 #d0ddd8 #bfcfca #aec1bb #86a09b #6a8782 "
-    "#17474f #4b757b #c6dad6 #12302f #35534f #48645f #051e20"
-)
 PLATES = ("muted", "listening", "thinking", "speaking")
 NAMES = {"muted": "Muted", "listening": "Listening", "thinking": "Thinking",
          "speaking": "Speaking"}
@@ -24,7 +20,7 @@ EACH, GAP = 45.0, 1.6
 
 
 def tokens(C):
-    kit.set_tokens(C, DARK, LIGHT)
+    kit.set_tokens(C, DARK)
 
 
 def setup(HudCanvas, styles):

@@ -7,7 +7,6 @@ import re
 from PyQt6.QtCore import QRectF, Qt
 from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 
-from gui.themes import tokens
 from gui.themes.tokens import C
 
 WORDS = {
@@ -42,10 +41,6 @@ def level(hud) -> float:
     return 0.0 if hud.muted else max(0.0, min(1.0, hud._amp_disp))
 
 
-def is_light() -> bool:
-    return tokens.THEME_MODE == "light"
-
-
 def alpha(color, value) -> QColor:
     color = QColor(color)
     color.setAlpha(max(0, min(255, int(value))))
@@ -60,12 +55,12 @@ def font(families, pixels, weight=QFont.Weight.Normal) -> QFont:
     return f
 
 
-def set_tokens(C, dark: str, light: str) -> None:
+def set_tokens(C, colours: str) -> None:
     names = (
         "BG PANEL PANEL2 PANEL3 BORDER BORDER_A BORDER_B BORDER_H "
         "PRI PRI_DIM PRI_GHO TEXT TEXT_MED TEXT_DIM WHITE"
     ).split()
-    for name, value in zip(names, (light if is_light() else dark).split(), strict=True):
+    for name, value in zip(names, colours.split(), strict=True):
         setattr(C, name, value)
     C.DARK = C.BAR_BG = C.BG
     C.ACCENT = C.INFO = C.PRI

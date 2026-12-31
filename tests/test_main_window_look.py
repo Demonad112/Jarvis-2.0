@@ -25,7 +25,6 @@ from PyQt6.QtWidgets import QApplication, QLabel, QToolTip, QWidget
 import ui
 from gui.app import main_window as implementation
 from gui.components.sphere import Centrepiece
-from gui.i18n import retranslate_widget_tree
 from gui.panels.system_monitor.widgets import (
     DetailRows,
     MetricGauge,
@@ -34,7 +33,7 @@ from gui.panels.system_monitor.widgets import (
     level_text,
 )
 from gui.themes.manager import ThemeManager
-from gui.themes.tokens import C, _DARK, _LIGHT, contrast
+from gui.themes.tokens import C, _DARK, contrast
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -48,10 +47,6 @@ def app():
 def window(app):
     with (
         patch.object(implementation, "_read_full_config", return_value={}),
-        patch("memory.config_manager.get_ui_language", return_value="en"),
-        patch.object(
-            implementation.MainWindow, "_detect_ui_language", return_value="en"
-        ),
         patch.object(implementation, "HAVE_VIDEO", False),
         patch.object(implementation, "_apply_windows_system_cursor"),
         patch.object(implementation, "_restore_windows_system_cursors"),
@@ -209,19 +204,6 @@ def test_a_ring_says_what_is_missing_and_reads_out_what_is_there(app):
     assert gauge.accessibleDescription() == "12% 3.1 / 8 GB"
 
 
-def test_painted_words_follow_a_live_switch_of_the_language(window):
-    gauge, chart = window._gauge_gpu, window._trend_chart
-    gauge.set_unavailable()
-    retranslate_widget_tree(window._left_panel, "en", "ru")
-    assert gauge._line_below() == "НЕТ ДАННЫХ"
-    assert gauge.accessibleDescription() == "N/A НЕТ ДАННЫХ"
-    assert window._gauge_mem._label == window._gauge_mem.accessibleName() == "ПАМ"
-    assert (chart._title, chart._memory_label) == ("ИСТОРИЯ ЗАГРУЗКИ", "ПАМ")
-    assert chart._times == ("60 с", "30 с", "Сейчас")
-    retranslate_widget_tree(window._left_panel, "ru", "en")
-    assert gauge._line_below() == "NO READING" and chart._times[2] == "Now"
-
-
 def test_tooltips_in_the_system_page_have_a_background(window):
     window.show()
     details = window._detail_rows
@@ -306,8 +288,8 @@ def test_tooltips_use_the_theme(app):
     assert palette.color(QPalette.ColorRole.ToolTipText).name() == C.TEXT.lower()
 
 
-@pytest.mark.parametrize("palette", (_DARK, _LIGHT), ids=("dark", "light"))
-def test_dim_text_can_be_read_on_every_panel(palette):
+def test_dim_text_can_be_read_on_every_panel():
+    palette = _DARK
     words = [name for name in palette if name.endswith("_TEXT")]
     for word in ("TEXT", "TEXT_MED", "TEXT_DIM", "WHITE", *words):
         for ground in ("BG", "DARK", "PANEL", "PANEL_HI", "PANEL2", "PANEL3"):
@@ -371,19 +353,6 @@ def test_the_sphere_only_claims_to_listen_when_it_does(hud, state, shape):
     assert hud._shown_state()[:2] == (shape, state)
     hud.muted = True
     assert hud._shown_state()[0] == "muted"
-
-
-def test_every_word_of_the_centrepiece_is_translated(hud):
-    from memory.translations import translate
-
-    states = ("LISTENING", "THINKING", "PROCESSING", "SPEAKING", "SLEEPING")
-    for muted, hud.talk_keys in ((False, ""), (False, "Ctrl+Space"), (True, "")):
-        hud.muted = muted
-        for state in (*states, "INITIALISING", "IDLE"):
-            hud.set_activity_state(state)
-            for text in filter(None, hud._shown_state()[1:]):
-                for language in ("ru", "uz"):
-                    assert translate(text, language) != text, (language, text)
 
 
 def test_the_hint_names_the_keys_while_push_to_talk_is_on(window):

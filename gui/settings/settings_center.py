@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
 
 from gui.components.settings import SettingRow, SettingsSection
 from gui.settings.registry import CATEGORIES, ENTRIES, SettingEntry, search_entries
+from gui.i18n import words
 from gui.themes.styles import glass_rgba
 from gui.themes.tokens import C, Radius, Space
 from gui.themes.typography import TypeScale, ui_font
@@ -130,10 +131,7 @@ class SettingsCenter(QDialog):
     closed = pyqtSignal()
 
     def _tr(self, text: str, **values) -> str:
-        from memory.config_manager import get_ui_language
-        from memory.translations import translate
-
-        return translate(text, get_ui_language(), **values)
+        return words(text, **values)
 
     def __init__(self, parent=None, page_builders: dict[str, object] | None = None):
         super().__init__(parent)

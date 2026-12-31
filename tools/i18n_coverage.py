@@ -1,4 +1,7 @@
-"""Report literal GUI strings passed through the localization helpers.
+"""Report texts of the interface that a catalog lacks.
+
+Only the stage (``gui/stage*.py``) is read for them: it is drawn beside the window
+of the installer, in its language. The Qt window is in English only.
 
 Run with `python -m tools.i18n_coverage`; pass `--strict` to return a failing
 exit code while untranslated call sites remain.
@@ -23,15 +26,13 @@ _HELPERS = {
     "translate",
     "in_language",
 }
-_TRANSLATABLE_SETTINGS = {"SettingRow", "SettingsSection"}
-_TRANSLATABLE_HELPERS = _TRANSLATABLE_SETTINGS | {"_add_toggle"}
 
 
-def scan_gui(root: Path) -> tuple[dict[str, list[str]], int]:
+def scan_stage(root: Path) -> tuple[dict[str, list[str]], int]:
     """Map literal helper phrases to call sites and count all such call sites."""
     found: dict[str, list[str]] = {}
     callsite_count = 0
-    for path in sorted((root / "gui").rglob("*.py")):
+    for path in sorted((root / "gui").glob("stage*.py")):
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         except (OSError, UnicodeError, SyntaxError):
@@ -65,23 +66,6 @@ def scan_gui(root: Path) -> tuple[dict[str, list[str]], int]:
                     found.setdefault(value, []).append(
                         f"{path.as_posix()}:{node.lineno}"
                     )
-            elif (
-                (
-                    name in _TRANSLATABLE_SETTINGS
-                    and any(keyword.arg == "translator" for keyword in node.keywords)
-                )
-                or name == "_add_toggle"
-            ):
-                for argument in node.args[:2]:
-                    if (
-                        isinstance(argument, ast.Constant)
-                        and isinstance(argument.value, str)
-                        and argument.value
-                    ):
-                        callsite_count += 1
-                        found.setdefault(argument.value, []).append(
-                            f"{path.as_posix()}:{node.lineno}"
-                        )
     return found, callsite_count
 
 
@@ -120,7 +104,7 @@ def main() -> int:
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parents[1]
-    found, callsite_count = scan_gui(root)
+    found, callsite_count = scan_stage(root)
     source = set(_TRANSLATIONS.get("en", {}))
     missing = sorted(set(found) - source)
     locale_report = locale_diagnostics()

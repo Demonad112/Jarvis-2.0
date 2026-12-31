@@ -20,7 +20,6 @@ from PyQt6.QtWidgets import QApplication, QToolTip, QWidget
 from gui.themes.tokens import (
     C,
     apply_ui_accent,
-    apply_ui_theme,
     current_palette,
     primary_fill,
 )
@@ -132,7 +131,6 @@ class ThemeManager(QObject):
         self,
         *,
         accent: str | None = None,
-        mode: str | None = None,
         refresh_callbacks: Iterable[Callable[[], object]] = (),
     ) -> bool:
         """Apply one atomic theme transition and refresh all theme-aware UI."""
@@ -141,24 +139,9 @@ class ThemeManager(QObject):
             or not re.fullmatch(r"#[0-9a-fA-F]{6}", accent.strip())
         ):
             return False
-        if mode is not None and str(mode).strip().lower() not in {
-            "dark",
-            "light",
-            "black",
-            "white",
-        }:
-            return False
-
-        selected_mode = str(mode or "").strip().lower() if mode is not None else None
-        if selected_mode == "black":
-            selected_mode = "dark"
-        elif selected_mode == "white":
-            selected_mode = "light"
 
         self._applying = True
         try:
-            if selected_mode is not None and not apply_ui_theme(selected_mode):
-                return False
             if accent is not None and not apply_ui_accent(accent):
                 return False
             for widget, (source, source_palette) in list(self._sources.items()):

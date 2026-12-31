@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from gui.i18n import words
 from gui.themes.tokens import C
 
 
@@ -324,11 +325,7 @@ class ContextPanel(QWidget):
 
     @staticmethod
     def _tr(text: str) -> str:
-        # Use the shared localization API: it owns language fallback and keeps
-        # missing translations from breaking widget construction.
-        from core.i18n import t
-
-        return t(text)
+        return words(text)
 
     @staticmethod
     def _preview(value: str, limit: int = 150) -> str:

@@ -21,7 +21,6 @@ from PyQt6.QtWidgets import (
 from gui.components.settings import SettingRow, SettingsSection
 from gui.panels.context import ContextPanel
 from gui.onboarding import OnboardingDialog
-from memory.translations import translate, translate_from
 from gui.settings.categories.general import GeneralSettingsPage
 from gui.settings.categories.identity import AssistantIdentityPage
 from gui.settings.registry import CATEGORIES, ENTRIES, search_entries
@@ -44,8 +43,6 @@ from gui.themes.tokens import (
     Radius,
     Space,
     apply_ui_accent,
-    apply_ui_theme,
-    current_theme_mode,
 )
 from gui.themes.typography import FONT_MONO, FONT_UI, TypeScale, mono_font, ui_font
 from tests.qt_app import qt_app
@@ -61,69 +58,6 @@ class SettingsComponentTests(unittest.TestCase):
 
         self.assertIn(f"color:{C.TEXT}", _row_style())
         self.assertNotIn(f"color:{C.WHITE}", _row_style())
-
-    def test_general_settings_retranslate_visible_copy_and_accessibility(self):
-        state = {
-            "autostart": lambda: False,
-            "morning_brief": lambda: False,
-            "fullscreen": lambda: False,
-        }
-        with patch("memory.config_manager.get_ui_language", return_value="en"):
-            page = GeneralSettingsPage(
-                state=state,
-                actions={},
-                languages={"en": "English", "ru": "Русский"},
-                current_language=lambda: "en",
-                language_changed=lambda *_: None,
-                current_country=lambda: "",
-            )
-        auto_start = next(
-            row
-            for row in page.findChildren(SettingRow)
-            if row._source_title == "Auto-start"
-        )
-        self.assertEqual(auto_start.title_label.text(), "Auto-start")
-        with patch("memory.config_manager.get_ui_language", return_value="ru"):
-            page.retranslate()
-        self.assertEqual(auto_start.title_label.text(), "Автозапуск")
-        self.assertEqual(auto_start.control.accessibleName(), "Автозапуск")
-        self.assertEqual(page.country_combo.itemText(0), "Выберите страну или регион")
-
-    def test_voice_audio_settings_retranslate_section_rows_and_accessibility(self):
-        from gui.settings.categories.audio import VoiceAudioPage
-
-        with patch("gui.settings.categories.audio.get_ui_language", return_value="en"):
-            page = VoiceAudioPage(
-                QWidget(), wake_threshold=0.5, threshold_changed=lambda _value: 1.0
-            )
-        try:
-            section = next(
-                item
-                for item in page.findChildren(SettingsSection)
-                if item._source_title == "Wake word sensitivity"
-            )
-            row = next(
-                item
-                for item in section.findChildren(SettingRow)
-                if item._source_title == "Detection threshold"
-            )
-            self.assertEqual(section.title_label.text(), "Wake word sensitivity")
-            page._apply_threshold(page.threshold_combo.currentIndex())
-            self.assertEqual(page.threshold_error.text(), "Sensitivity saved and applied.")
-            with patch("gui.settings.categories.audio.get_ui_language", return_value="ru"):
-                page.retranslate()
-            self.assertEqual(
-                section.title_label.text(), translate("Wake word sensitivity", "ru")
-            )
-            self.assertEqual(row.title_label.text(), translate("Detection threshold", "ru"))
-            self.assertEqual(
-                row.control.accessibleName(), translate("Detection threshold", "ru")
-            )
-            self.assertEqual(
-                page.threshold_error.text(), translate("Sensitivity saved and applied.", "ru")
-            )
-        finally:
-            page.close()
 
     def test_tray_mode_close_requires_explicit_full_exit_confirmation(self):
         owner = QMainWindow()
@@ -173,18 +107,6 @@ class SettingsComponentTests(unittest.TestCase):
         finally:
             canvas._tmr.stop()
             canvas.close()
-
-    def test_low_resource_settings_are_translated(self):
-        self.assertEqual(translate("Low-resource mode", "ru"), "Режим низкой нагрузки")
-        self.assertEqual(translate("Low-resource mode", "uz"), "Kam resursli rejim")
-        self.assertEqual(
-            translate("Remote control security", "ru"),
-            "Безопасность удалённого управления",
-        )
-        self.assertEqual(
-            translate("Remote control security", "uz"),
-            "Masofadan boshqarish xavfsizligi",
-        )
 
     def test_country_and_gemini_key_settings_are_searchable(self):
         country = search_entries("country region")
@@ -624,16 +546,10 @@ class SettingsComponentTests(unittest.TestCase):
             _expanded_chat_turns=set(),
             _tr=lambda value: value,
         )
-        original_mode = current_theme_mode()
         original_accent = C.ACCENT
         try:
-            for mode, accent in (
-                ("dark", DEFAULT_UI_COLOR),
-                ("light", DEFAULT_UI_COLOR),
-                ("light", "#ff003b"),
-            ):
-                with self.subTest(mode=mode, accent=accent):
-                    self.assertTrue(apply_ui_theme(mode))
+            for accent in (DEFAULT_UI_COLOR, "#ff003b"):
+                with self.subTest(accent=accent):
                     self.assertTrue(apply_ui_accent(accent))
                     MainWindow._refresh_chat(owner)
                     self.assertIn(f"background:{C.PANEL3}", view.html)
@@ -649,7 +565,6 @@ class SettingsComponentTests(unittest.TestCase):
                 view.html,
             )
         finally:
-            apply_ui_theme(original_mode)
             apply_ui_accent(original_accent)
 
     def test_advanced_telemetry_waits_until_both_columns_fit(self):
@@ -706,17 +621,12 @@ class SettingsComponentTests(unittest.TestCase):
                 ),
             )
 
-    def test_appearance_presets_have_readable_touch_targets(self):
+    def test_appearance_preset_has_a_readable_touch_target(self):
         panel = CustomizeOverlay(embedded=True, appearance_only=True)
-        for object_name in (
-            "AppearanceDarkPreset",
-            "AppearanceLightPreset",
-            "AppearanceDefaultPreset",
-        ):
-            button = panel.findChild(QPushButton, object_name)
-            self.assertIsNotNone(button)
-            self.assertGreaterEqual(button.height(), 28)
-            self.assertTrue(button.accessibleName())
+        button = panel.findChild(QPushButton, "AppearanceDefaultPreset")
+        self.assertIsNotNone(button)
+        self.assertGreaterEqual(button.height(), 28)
+        self.assertTrue(button.accessibleName())
         panel.close()
 
     def test_category_pages_are_built_on_first_visit_and_cached(self):
@@ -793,7 +703,6 @@ class SettingsComponentTests(unittest.TestCase):
         # The old test instantiated ProvidersOverlay(embedded=True) directly,
         # skipping the production page builder which originally left it floating.
         owner = QMainWindow()
-        owner._ui_language = "en"
         owner._settings_center = None
         owner._tr = MainWindow._tr.__get__(owner, MainWindow)
         owner._embed_settings_panels = MainWindow._embed_settings_panels.__get__(
@@ -908,9 +817,6 @@ class SettingsComponentTests(unittest.TestCase):
                 "fullscreen": lambda: False,
             },
             actions={},
-            languages={"en": "English"},
-            current_language=lambda: "en",
-            language_changed=lambda *_: None,
             current_country=lambda: "UZ",
         )
         try:
@@ -923,7 +829,6 @@ class SettingsComponentTests(unittest.TestCase):
 
     def test_general_toggles_reflect_owner_state_after_handler(self):
         values = {"autostart": False, "morning_brief": True, "fullscreen": False}
-        language = {"value": "en"}
 
         def toggle(key):
             values[key] = not values[key]
@@ -931,11 +836,6 @@ class SettingsComponentTests(unittest.TestCase):
         page = GeneralSettingsPage(
             state={key: lambda key=key: values[key] for key in values},
             actions={key: lambda key=key: toggle(key) for key in values},
-            languages={"en": "English", "ru": "Русский"},
-            current_language=lambda: language["value"],
-            language_changed=lambda: language.update(
-                value=page.language_combo.currentData()
-            ),
         )
         auto_start = page.findChild(QCheckBox, "autostart")
         auto_start.setChecked(True)
@@ -948,9 +848,6 @@ class SettingsComponentTests(unittest.TestCase):
         fullscreen.setChecked(True)
         self.assertFalse(fullscreen.isChecked())
         self.assertFalse(page.error_label.isHidden())
-
-        page.language_combo.setCurrentIndex(1)
-        self.assertEqual(language["value"], "ru")
 
     def test_identity_apply_and_cancel_preserve_explicit_transaction(self):
         saved = []
@@ -1009,144 +906,6 @@ class SettingsComponentTests(unittest.TestCase):
         self.assertFalse(failed.apply())
         self.assertFalse(failed.feedback.isHidden())
 
-    def test_identity_settings_retranslate_choices_placeholder_and_feedback(self):
-        with patch("gui.settings.categories.identity.get_ui_language", return_value="en"):
-            page = AssistantIdentityPage(
-                assistant_name="JARVIS",
-                user_name="",
-                voice="Charon",
-                voices=("Charon",),
-                apply_changes=lambda *_: True,
-            )
-        try:
-            self.assertEqual(page.personality_combo.itemText(0), "Professional")
-            self.assertTrue(page.apply())
-            with patch(
-                "gui.settings.categories.identity.get_ui_language", return_value="ru"
-            ):
-                page.retranslate()
-            self.assertEqual(
-                page.personality_combo.itemText(0), translate("Professional", "ru")
-            )
-            self.assertEqual(
-                page.custom_instructions.placeholderText(),
-                translate(
-                    "Example: Prefer practical examples. Explain technical trade-offs. Use metric units.",
-                    "ru",
-                ),
-            )
-            self.assertEqual(
-                page.feedback.text(),
-                translate(
-                    "Profile saved. Behavior preferences apply to the next live session; voice changes reconnect the session.",
-                    "ru",
-                ),
-            )
-            self.assertEqual(page.apply_button.text(), translate("Apply changes", "ru"))
-        finally:
-            page.close()
-
-    def test_conversation_settings_retranslate_dynamic_status(self):
-        from gui.settings.categories.conversations import ConversationMemoryPage
-
-        stats = {
-            "exchanges": 3,
-            "days_with_conversations": 2,
-            "dropped_writes": 1,
-            "first": "2026-12-01",
-            "last": "2026-12-02",
-        }
-        with (
-            patch(
-                "gui.settings.categories.conversations.get_conversation_memory",
-                return_value={"enabled": True, "days": 90},
-            ),
-            patch(
-                "gui.settings.categories.conversations.conversations.stats",
-                return_value=stats,
-            ),
-            patch(
-                "gui.settings.categories.conversations.get_ui_language",
-                return_value="en",
-            ),
-        ):
-            page = ConversationMemoryPage()
-        try:
-            self.assertIn("3 recall exchanges", page.status.text())
-            self.assertEqual(page.enabled.text(), "Store new conversations locally")
-            with patch(
-                "gui.settings.categories.conversations.get_ui_language",
-                return_value="ru",
-            ):
-                page.retranslate()
-            self.assertEqual(
-                page.enabled.text(), translate("Store new conversations locally", "ru")
-            )
-            self.assertEqual(page.days.suffix(), translate(" days", "ru"))
-            self.assertEqual(
-                page.status.text(),
-                translate(
-                    "{exchanges} recall exchanges across {days} days; dropped writes: {dropped}. First: {first}; last: {last}.",
-                    "ru",
-                    **{
-                        "exchanges": 3,
-                        "days": 2,
-                        "dropped": 1,
-                        "first": "2026-12-01",
-                        "last": "2026-12-02",
-                    },
-                ),
-            )
-        finally:
-            page.close()
-
-    def test_retranslate_widget_tree_updates_catalogued_live_widgets_and_preserves_state(self):
-        from PyQt6.QtGui import QAction
-        from PyQt6.QtWidgets import QListWidget, QMenu, QTabWidget
-        from gui.i18n import retranslate_widget_tree
-
-        root = QWidget()
-        root.setWindowTitle("Settings")
-        label = QLabel("Settings", root)
-        button = QPushButton("Cancel", root)
-        button.setAccessibleDescription("Apply changes")
-        edit = QLineEdit(root)
-        edit.setPlaceholderText("Apply changes")
-        combo = QComboBox(root)
-        combo.addItem("Settings", "settings")
-        combo.addItem("Cancel", "cancel")
-        combo.setCurrentIndex(1)
-        combo_events = []
-        combo.currentIndexChanged.connect(combo_events.append)
-        tabs = QTabWidget(root)
-        tabs.addTab(QWidget(), "Settings")
-        listing = QListWidget(root)
-        listing.addItem("Settings")
-        action = QAction("Cancel", root)
-        root.addAction(action)
-        menu = QMenu("Settings", root)
-
-        retranslate_widget_tree(root, "en", "ru")
-        self.assertEqual(label.text(), translate("Settings", "ru"))
-        self.assertEqual(button.text(), translate("Cancel", "ru"))
-        self.assertEqual(
-            button.accessibleDescription(), translate("Apply changes", "ru")
-        )
-        self.assertEqual(edit.placeholderText(), translate("Apply changes", "ru"))
-        self.assertEqual(combo.currentData(), "cancel")
-        self.assertEqual(combo.currentText(), translate("Cancel", "ru"))
-        self.assertEqual(combo_events, [])
-        self.assertEqual(tabs.tabText(0), translate("Settings", "ru"))
-        self.assertEqual(listing.item(0).text(), translate("Settings", "ru"))
-        self.assertEqual(action.text(), translate("Cancel", "ru"))
-        self.assertEqual(menu.title(), translate("Settings", "ru"))
-        self.assertEqual(root.windowTitle(), translate("Settings", "ru"))
-
-        retranslate_widget_tree(root, "ru", "en")
-        self.assertEqual(button.text(), "Cancel")
-        self.assertEqual(combo.currentData(), "cancel")
-        self.assertEqual(tabs.tabText(0), "Settings")
-
     def test_embedded_audio_panel_keeps_apply_live_without_legacy_close_button(self):
         with (
             patch("core.audio_devices.list_devices", return_value=[]),
@@ -1170,7 +929,7 @@ class SettingsComponentTests(unittest.TestCase):
             panel.close()
 
     def test_onboarding_uses_frameless_jarvis_theme(self):
-        dialog = OnboardingDialog(language="en")
+        dialog = OnboardingDialog()
         self.assertTrue(dialog.windowFlags() & Qt.WindowType.FramelessWindowHint)
         self.assertEqual(dialog._title_bar.height(), 34)
         self.assertIn("QCheckBox::indicator", dialog.styleSheet())
@@ -1192,7 +951,7 @@ class SettingsComponentTests(unittest.TestCase):
         terminal.dispose()
 
     def test_onboarding_requires_country_selection(self):
-        dialog = OnboardingDialog(language="en")
+        dialog = OnboardingDialog()
         try:
             dialog._step = 0
             dialog._country_combo.setCurrentIndex(0)
@@ -1206,7 +965,7 @@ class SettingsComponentTests(unittest.TestCase):
             dialog.reject()
 
     def test_onboarding_requires_terms_and_cloud_voice_consent(self):
-        dialog = OnboardingDialog(language="en")
+        dialog = OnboardingDialog()
         self.assertEqual(dialog._stack.count(), 4)
 
         dialog._step = 1
@@ -1218,47 +977,7 @@ class SettingsComponentTests(unittest.TestCase):
         dialog._cloud_voice_check.setChecked(True)
         self.assertTrue(dialog._next_btn.isEnabled())
 
-        dialog._language_combo.setCurrentIndex(dialog._language_combo.findData("ru"))
-        self.assertEqual(
-            dialog._labels["Choose your interface language"].text(),
-            "Выберите язык интерфейса",
-        )
         dialog.reject()
-
-    def test_onboarding_and_settings_strings_have_ru_and_uz_translations(self):
-        keys = (
-            "Terms of use and privacy",
-            "Choose what JARVIS may access",
-            "Connect Google Gemini",
-            "I consent to sending voice audio to Google Gemini.",
-            "AI providers",
-            "Runtime mode",
-            "Language & region",
-            "Country or region",
-            "Gemini API key",
-            "Show connection details",
-        )
-        for key in keys:
-            with self.subTest(key=key):
-                self.assertNotEqual(translate(key, "ru"), key)
-                self.assertNotEqual(translate(key, "uz"), key)
-
-    def test_translate_from_converts_already_rendered_text(self):
-        self.assertEqual(
-            translate_from("Выберите язык интерфейса", "ru", "uz"),
-            "Interfeys tilini tanlang",
-        )
-        self.assertEqual(
-            translate_from("Выберите язык интерфейса", "ru", "en"),
-            "Choose your interface language",
-        )
-
-    def test_settings_navigation_uses_selected_locale(self):
-        with patch("memory.config_manager.get_ui_language", return_value="ru"):
-            center = SettingsCenter()
-        self.assertEqual(center._category_rows["integrations"].text(), "AI-провайдеры")
-        self.assertEqual(center.search.placeholderText(), "Поиск настроек")
-        center.close()
 
     def test_update_settings_panel_exposes_only_primary_update_controls(self):
         settings = {

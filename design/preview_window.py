@@ -1,11 +1,10 @@
 r"""Render the whole Qt window with sample data to a PNG file.
 
     .venv\Scripts\python.exe design\preview_window.py --state listening
-    .venv\Scripts\python.exe design\preview_window.py --state muted --mode light
-    .venv\Scripts\python.exe design\preview_window.py --lang ru --size 1000x760
+    .venv\Scripts\python.exe design\preview_window.py --state muted
+    .venv\Scripts\python.exe design\preview_window.py --size 1000x760
 
-It uses a temporary profile, sample readings and a sample conversation, and it
-never calls apply_ui_theme(), which would save the theme of the real app.
+It uses a temporary profile, sample readings and a sample conversation.
 No window is shown. preview_look.py is the one for the centrepiece alone.
 --time measures how long the window takes to repaint its centrepiece.
 """
@@ -91,10 +90,8 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=ROOT / "design" / "out")
     parser.add_argument("--name", default="", help="file name; window-<state> if empty")
     parser.add_argument("--state", choices=tuple(LEVELS), default="listening")
-    parser.add_argument("--mode", choices=("dark", "light"), default="dark")
     parser.add_argument("--accent", default="", help="hex colour, e.g. #ff8a3d")
     parser.add_argument("--style", default="", help="centrepiece, e.g. helix")
-    parser.add_argument("--lang", choices=("en", "ru", "uz"), default="en")
     parser.add_argument("--size", type=_size, default=(1440, 810))
     parser.add_argument("--left", type=int, default=0, help="width of the left panel")
     parser.add_argument("--time", action="store_true", help="measure painting")
@@ -113,7 +110,6 @@ def main() -> int:
     from gui.themes.typography import load_fonts
 
     load_fonts()
-    tokens.THEME_MODE = args.mode  # in memory only
     if not tokens.apply_ui_accent(args.accent or tokens.DEFAULT_UI_COLOR):
         parser.error(f"not a colour: {args.accent}")
 
@@ -127,11 +123,9 @@ def main() -> int:
         patch.object(implementation._metrics, "snapshot", return_value=readings),
         patch.object(implementation, "_apply_windows_system_cursor"),
         patch.object(implementation, "_restore_windows_system_cursors"),
-        patch("memory.config_manager.get_ui_language", return_value=args.lang),
-        patch.object(window_type, "_detect_ui_language", return_value=args.lang),
         patch.object(window_type, "_check_config", return_value=True),
         patch.object(window_type, "_show_setup"),
-        patch.object(window_type, "_show_initial_language_picker"),
+        patch.object(window_type, "_show_country_picker"),
     ):
         window = window_type("")
         window.is_connected = lambda: True
