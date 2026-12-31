@@ -55,5 +55,56 @@ adb shell input text 'What%sis%smy%sbattery%slevel'
 wait_for 'What is my battery level'
 grep -F 'Send message' "$captures/ui.xml"
 adb exec-out screencap -p > "$captures/JARVIS-Chat-Keyboard.png"
+# Seed example conversation rows in the disposable emulator's existing Room database.
+# No user data or Gemini key is needed to exercise the installed app's rendering.
+adb shell am force-stop "$app_id"
+fixture=$(mktemp -d)
+trap 'rm -rf "$fixture"' EXIT
+for suffix in "" "-wal" "-shm"; do
+    if adb shell "run-as $app_id test -f databases/jarvis.db$suffix"; then
+        adb exec-out run-as "$app_id" cat "databases/jarvis.db$suffix" > "$fixture/jarvis.db$suffix"
+    fi
+done
+python3 - "$fixture/jarvis.db" <<'PYTHON'
+import sqlite3
+import sys
+
+with sqlite3.connect(sys.argv[1]) as db:
+    db.execute("INSERT INTO Chat (id, title, created) VALUES ('smoke-chat', 'Daily check-in', 1)")
+    db.executemany(
+        "INSERT INTO Line (chatId, role, text) VALUES ('smoke-chat', ?, ?)",
+        [
+            ("user", "What is my battery level?"),
+            ("model", "Your battery is at 78% and charging."),
+            ("user", "Remind me to stretch in 20 minutes."),
+            ("model", "Approve the reminder on your phone to schedule it."),
+        ],
+    )
+    db.commit()
+    db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+PYTHON
+adb shell -T "run-as $app_id sh -c 'cat > databases/jarvis.db'" < "$fixture/jarvis.db"
+adb shell run-as "$app_id" rm -f databases/jarvis.db-wal databases/jarvis.db-shm
+adb shell settings put global animator_duration_scale 0
+adb shell am start -W -n "$app_id/.MainActivity"
+wait_for 'Connect Gemini'
+tap 'System'
+wait_for 'Battery'
+grep -F 'Notification' "$captures/ui.xml" >/dev/null
+adb shell input keyevent 4
+wait_for 'Connect Gemini'
+tap 'Chat'
+wait_for 'Approve the reminder'
+grep -F 'Read aloud' "$captures/ui.xml" >/dev/null
+adb exec-out screencap -p > "$captures/JARVIS-Chat-Example.png"
+
+adb shell input keyevent 4
+adb shell settings put system font_scale 1.6
+wait_for 'System'
+tap 'Chat'
+wait_for 'Dictate message'
+grep -F 'Send message' "$captures/ui.xml" >/dev/null
+adb shell settings put system font_scale 1.0
+adb shell settings put global animator_duration_scale 1
 adb shell rm /sdcard/jarvis-smoke.xml
 rm "$captures/ui.xml"
