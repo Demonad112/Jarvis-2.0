@@ -409,9 +409,6 @@ def window(file, monkeypatch):
         _append_activity = said.append
         yes = True
 
-        def _tr(self, text, **values):
-            return text.format(**values)
-
         def _confirm_computer_on(self):
             return self.yes
 

@@ -34,7 +34,6 @@ from PyQt6.QtWidgets import (
 
 from core import agreement
 from gui.components.controls import controls_qss, surface
-from gui.i18n import words
 from gui.themes.tokens import C, primary_fill
 from gui.components.country_options import country_options, detect_country_code
 from memory.config_manager import get_country_code
@@ -277,7 +276,7 @@ class OnboardingDialog(QDialog):
         self._show_step()
 
     def _t(self, text: str, **values) -> str:
-        return words(text, **values)
+        return (text.format(**values) if values else text)
 
     def _page(self, title: str, description: str) -> tuple[QWidget, QVBoxLayout]:
         page = QWidget()

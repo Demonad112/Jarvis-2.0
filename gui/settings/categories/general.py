@@ -6,7 +6,6 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QCheckBox, QComboBox, QLabel, QVBoxLayout, QWidget
 
 from gui.components.settings import SettingRow, SettingsSection
-from gui.i18n import words
 from gui.themes.tokens import C, Radius, Space
 from gui.themes.typography import TypeScale, ui_font
 from gui.components.country_options import country_options
@@ -39,7 +38,6 @@ class GeneralSettingsPage(QWidget):
         basics = SettingsSection(
             "Application behavior",
             "Startup and everyday application preferences.",
-            translator=self._tr,
         )
         layout.addWidget(basics)
         self._add_toggle(
@@ -67,13 +65,12 @@ class GeneralSettingsPage(QWidget):
         region = SettingsSection(
             "Region",
             "Your preferred country or region.",
-            translator=self._tr,
         )
         self._current_country = current_country or (lambda: "")
         self.country_combo = QComboBox()
         self.country_combo.setObjectName("country_code")
-        self.country_combo.setAccessibleName(self._tr("Country or region"))
-        self.country_combo.addItem(self._tr("Select your country or region"), "")
+        self.country_combo.setAccessibleName("Country or region")
+        self.country_combo.addItem("Select your country or region", "")
         for code, name in countries or country_options():
             self.country_combo.addItem(name, code)
         selected_country = (current_country() if current_country else "") or ""
@@ -86,7 +83,6 @@ class GeneralSettingsPage(QWidget):
                 "Country or region",
                 "You can change it at any time.",
                 self.country_combo,
-                translator=self._tr,
             )
         )
         layout.addWidget(region)
@@ -94,7 +90,6 @@ class GeneralSettingsPage(QWidget):
         shortcuts = SettingsSection(
             "Keyboard shortcuts",
             "Available throughout the main JARVIS window.",
-            translator=self._tr,
         )
         for name, shortcut in (
             ("Mute microphone", "F4"),
@@ -109,14 +104,10 @@ class GeneralSettingsPage(QWidget):
             value.setStyleSheet(
                 f"color:{C.TEXT}; background:{C.PANEL2}; border:1px solid {C.BORDER}; border-radius:{Radius.SM}px; padding:5px 9px;"
             )
-            shortcuts.add_row(SettingRow(name, "", value, translator=self._tr))
+            shortcuts.add_row(SettingRow(name, "", value))
         layout.addWidget(shortcuts)
         layout.addStretch(1)
         self.refresh_state()
-
-    @staticmethod
-    def _tr(text: str) -> str:
-        return words(text)
 
     def _add_toggle(self, section, title, description, setting_id, state_id):
         control = QCheckBox()
@@ -129,9 +120,7 @@ class GeneralSettingsPage(QWidget):
                 key, action
             )
         )
-        section.add_row(
-            SettingRow(title, description, control, translator=self._tr)
-        )
+        section.add_row(SettingRow(title, description, control))
 
     def _apply_toggle(self, state_id: str, action_id: str):
         control = self.findChild(QCheckBox, action_id)

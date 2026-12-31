@@ -491,9 +491,6 @@ class CursorAssistantUiTests(unittest.TestCase):
             def _noop(self, *_args):
                 pass
 
-            def _tr(self, text, **_values):
-                return text
-
             _toggle_fullscreen = _noop
             _toggle_brief = _noop
             _toggle_wake_word = _noop
@@ -721,9 +718,6 @@ class CursorAssistantUiTests(unittest.TestCase):
                 self._settings_center = None
                 self.hud = HudCanvas("", "JARVIS")
                 self._muted = False
-
-            def _tr(self, text, **_kwargs):
-                return text
 
             _toggle_side_panel = lambda self, _idx: None
             _toggle_content_panel = lambda self: None

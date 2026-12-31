@@ -28,7 +28,6 @@ from PyQt6.QtWidgets import (
 from gui.components.controls import card_qss, controls_qss, surface
 from gui.components.settings import SettingRow, SettingsSection
 from gui.settings.registry import CATEGORIES, ENTRIES, SettingEntry, search_entries
-from gui.i18n import words
 from gui.themes.styles import glass_rgba
 from gui.themes.tokens import C, Radius, Space
 from gui.themes.typography import TypeScale, ui_font
@@ -107,9 +106,6 @@ class SettingsCenter(QDialog):
     action_requested = pyqtSignal(str)
     closed = pyqtSignal()
 
-    def _tr(self, text: str, **values) -> str:
-        return words(text, **values)
-
     def __init__(self, parent=None, page_builders: dict[str, object] | None = None):
         super().__init__(parent)
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
@@ -148,7 +144,7 @@ class SettingsCenter(QDialog):
         title_bar.setObjectName("SettingsTitleBar")
         title_layout = QHBoxLayout(title_bar)
         title_layout.setContentsMargins(Space.LG, Space.XS, Space.SM, Space.XS)
-        title = QLabel(self._tr("Settings"))
+        title = QLabel("Settings")
         title.setObjectName("SettingsWindowTitle")
         title.setFont(ui_font(TypeScale.SECTION, QFont.Weight.DemiBold))
         title_layout.addWidget(title)
@@ -188,24 +184,20 @@ class SettingsCenter(QDialog):
         side.setContentsMargins(Space.MD, Space.MD, Space.MD, Space.MD)
         side.setSpacing(Space.SM)
         self.search = QLineEdit()
-        self.search.setPlaceholderText(self._tr("Search settings"))
+        self.search.setPlaceholderText("Search settings")
         self.search.setClearButtonEnabled(True)
-        self.search.setToolTip(
-            self._tr("Search by setting, category, description, or keyword")
-        )
-        self.search.setAccessibleName(self._tr("Search settings"))
+        self.search.setToolTip("Search by setting, category, description, or keyword")
+        self.search.setAccessibleName("Search settings")
         side.addWidget(self.search)
         self.navigation = QListWidget()
         self.navigation.setObjectName("SettingsNavigation")
         self.navigation.setAccessibleName("Settings categories and results")
         side.addWidget(self.navigation, 1)
-        reset_all = QPushButton(self._tr("Restore all defaults"))
+        reset_all = QPushButton("Restore all defaults")
         reset_all.setObjectName("RestoreAllDefaultsButton")
-        reset_all.setAccessibleName(self._tr("Restore all settings to defaults"))
+        reset_all.setAccessibleName("Restore all settings to defaults")
         reset_all.setToolTip(
-            self._tr(
-                "Back up the current configuration, then restore JARVIS settings to defaults."
-            )
+            "Back up the current configuration, then restore JARVIS settings to defaults."
         )
         reset_all.clicked.connect(
             lambda: self.action_requested.emit("restore_all_defaults")
@@ -298,10 +290,10 @@ class SettingsCenter(QDialog):
             page_layout.setContentsMargins(Space.XL, Space.XL, Space.XL, Space.XL)
             page_layout.setSpacing(Space.LG)
 
-            title = QLabel(self._tr(category.title))
+            title = QLabel(category.title)
             title.setFont(ui_font(TypeScale.TITLE, QFont.Weight.DemiBold))
             page_layout.addWidget(title)
-            description = QLabel(self._tr(category.description))
+            description = QLabel(category.description)
             description.setFont(ui_font(TypeScale.BODY))
             description.setWordWrap(True)
             description.setStyleSheet(f"color:{C.TEXT_MED};")
@@ -352,8 +344,8 @@ class SettingsCenter(QDialog):
             scroll.setWidget(page)
             self.pages.addWidget(scroll)
             self._category_pages[category.id] = scroll
-            item = QListWidgetItem(self._tr(category.title))
-            item.setToolTip(self._tr(category.description))
+            item = QListWidgetItem(category.title)
+            item.setToolTip(category.description)
             item.setData(Qt.ItemDataRole.UserRole, ("category", category.id))
             self.navigation.addItem(item)
             self._category_rows[category.id] = item
@@ -362,8 +354,8 @@ class SettingsCenter(QDialog):
         self.navigation.clear()
         self._category_rows.clear()
         for category in CATEGORIES:
-            item = QListWidgetItem(self._tr(category.title))
-            item.setToolTip(self._tr(category.description))
+            item = QListWidgetItem(category.title)
+            item.setToolTip(category.description)
             item.setData(Qt.ItemDataRole.UserRole, ("category", category.id))
             self.navigation.addItem(item)
             self._category_rows[category.id] = item
@@ -379,14 +371,12 @@ class SettingsCenter(QDialog):
             return
         for index, entry in enumerate(self._search_entries):
             category = next(item for item in CATEGORIES if item.id == entry.category_id)
-            result = QListWidgetItem(
-                f"{self._tr(entry.title)}  ·  {self._tr(category.title)}"
-            )
-            result.setToolTip(self._tr(entry.description))
+            result = QListWidgetItem(f"{entry.title}  ·  {category.title}")
+            result.setToolTip(entry.description)
             result.setData(Qt.ItemDataRole.UserRole, ("result", index))
             self.navigation.addItem(result)
         if not self._search_entries:
-            self.navigation.addItem(QListWidgetItem(self._tr("No matching settings")))
+            self.navigation.addItem(QListWidgetItem("No matching settings"))
         elif self.navigation.count():
             self.navigation.setCurrentRow(0)
 
@@ -487,13 +477,11 @@ class SettingsCenter(QDialog):
         row_layout.setSpacing(Space.MD)
 
         labels = QVBoxLayout()
-        heading = QLabel(self._tr("Runtime mode"))
+        heading = QLabel("Runtime mode")
         heading.setFont(ui_font(TypeScale.BODY, QFont.Weight.DemiBold))
         detail = QLabel(
-            self._tr(
-                "Auto prefers Online and falls back to Offline only when the local "
-                "AI model and its configured dependencies are ready."
-            )
+            "Auto prefers Online and falls back to Offline only when the local "
+            "AI model and its configured dependencies are ready."
         )
         detail.setWordWrap(True)
         detail.setStyleSheet(f"color:{C.TEXT_MED};")
@@ -507,7 +495,7 @@ class SettingsCenter(QDialog):
         selector.setUsesScrollButtons(False)
         selector.setDrawBase(False)
         for label in ("Online", "Offline", "Auto"):
-            selector.addTab(self._tr(label))
+            selector.addTab(label)
         current = get_provider_selection()
         selector.setCurrentIndex({"online": 0, "offline": 1, "auto": 2}.get(current, 0))
         row_layout.addWidget(selector)
@@ -533,16 +521,15 @@ class SettingsCenter(QDialog):
             if selection in ("online", "offline") and profile_tabs:
                 profile_tabs[0].setCurrentIndex(0 if selection == "online" else 1)
             status.setText(
-                self._tr(
+                (
                     "Automatic switching is enabled. Offline is selected only when "
                     "its local profile passes readiness checks."
                 )
                 if selection == "auto"
-                else self._tr(
+                else (
                     "{mode} mode is selected. The profile tabs below remain available "
-                    "for editing either configuration.",
-                    mode=self._tr(selection.title()),
-                )
+                    "for editing either configuration."
+                ).format(mode=selection.title())
             )
             self._fit_provider_content(content)
 

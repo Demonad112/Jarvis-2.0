@@ -6,7 +6,6 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QVBoxLayout, QWidget, QPushButton, QComboBox, QLabel
 
 from gui.components.settings import SettingRow, SettingsSection
-from gui.i18n import words
 from gui.themes.tokens import Space
 
 
@@ -36,7 +35,6 @@ class VoiceAudioPage(QWidget):
             activation = SettingsSection(
                 "Voice activation",
                 "Wake word and push-to-talk settings remain connected to the existing Controls handlers.",
-                translator=self._tr,
             )
             controls = QPushButton("Wake word and push-to-talk controls")
             controls.setObjectName("voice_activation_controls")
@@ -48,14 +46,12 @@ class VoiceAudioPage(QWidget):
                     "Wake word and push-to-talk",
                     "Open the existing controls for microphone activation behavior.",
                     controls,
-                    translator=self._tr,
                 )
             )
             layout.addWidget(activation)
         sensitivity = SettingsSection(
             "Wake word sensitivity",
             "Higher values reduce false activations; lower values make detection more sensitive. The detector runs locally.",
-            translator=self._tr,
         )
         self.threshold_combo = QComboBox()
         self.threshold_combo.setObjectName("wake_word_threshold")
@@ -73,12 +69,9 @@ class VoiceAudioPage(QWidget):
                 "Detection threshold",
                 "Adjust wake-word detection sensitivity.",
                 self.threshold_combo,
-                translator=self._tr,
             )
         )
-        sensitivity.add_row(
-            SettingRow("Status", "", self.threshold_error, translator=self._tr)
-        )
+        sensitivity.add_row(SettingRow("Status", "", self.threshold_error))
         layout.addWidget(sensitivity)
         layout.addStretch(1)
 
@@ -94,8 +87,5 @@ class VoiceAudioPage(QWidget):
             self._set_status("Could not apply sensitivity: {error}", error=str(exc))
             self.threshold_error.show()
 
-    def _tr(self, text: str, **values: str) -> str:
-        return words(text, **values)
-
     def _set_status(self, source: str, **values: str) -> None:
-        self.threshold_error.setText(self._tr(source, **values))
+        self.threshold_error.setText((source.format(**values) if values else source))

@@ -76,6 +76,7 @@ Settings → Appearance: any accent colour, window opacity (60–100%). An accen
 | Panels, their tabs, header buttons, tags, the computer-control pill, frame of the message field, chips | `gui/components/panel.py` |
 | Conversation | `MainWindow._refresh_chat` (HTML) and `_ChatBrowser`, which draws the marks (`mark:copy.svg?TEXT_DIM`) |
 | Mini window | `MiniOrb`, `_MiniOrbPaint` |
+| Words | In the code, in English. The Qt window reads no catalog. |
 | Icons | `assets/icons/*.svg`, tinted in code |
 
 ### The centrepiece
@@ -128,7 +129,7 @@ The menus, questions, settings pages and small windows, all or by name (`--list`
 .\.venv\Scripts\python.exe design\preview_screens.py confirm settings-general
 ```
 
-`design/graphite/` holds the specification of the Graphite look, which is being built in phases. Its pictures are the target, not the present state.
+`design/graphite/` holds the specification the Graphite look was built from (phases 0 to 9). Its pictures were the target; where the window differs, `HANDOFF.md` says how and why.
 
 ## Check after a change
 

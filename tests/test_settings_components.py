@@ -61,7 +61,6 @@ class SettingsComponentTests(unittest.TestCase):
 
     def test_tray_mode_close_requires_explicit_full_exit_confirmation(self):
         owner = QMainWindow()
-        owner._tr = lambda value, **_kwargs: value
         try:
             with patch(
                 "gui.app.main_window.QMessageBox.question",
@@ -207,7 +206,6 @@ class SettingsComponentTests(unittest.TestCase):
 
     def test_security_page_exposes_enforced_safeguards_not_todo_placeholders(self):
         owner = QMainWindow()
-        owner._tr = lambda text, **values: text
         owner._save_computer_control_choice = lambda *_: None
         owner._save_computer_control_minutes = lambda *_: None
         owner._show_computer_control = lambda *_: None
@@ -706,7 +704,6 @@ class SettingsComponentTests(unittest.TestCase):
         # skipping the production page builder which originally left it floating.
         owner = QMainWindow()
         owner._settings_center = None
-        owner._tr = MainWindow._tr.__get__(owner, MainWindow)
         owner._embed_settings_panels = MainWindow._embed_settings_panels.__get__(
             owner, MainWindow
         )

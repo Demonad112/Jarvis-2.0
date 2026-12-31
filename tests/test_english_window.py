@@ -86,7 +86,6 @@ def test_the_setup_asks_for_no_language_and_keeps_the_saved_one(config):
     window = SimpleNamespace(
         _apply_state=lambda _state: None,
         _log=SimpleNamespace(append_log=lambda _text: None),
-        _tr=lambda text, **_: text,
     )
     implementation.MainWindow._on_setup_done(window, given[0])
     assert window._ready

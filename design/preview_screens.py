@@ -376,6 +376,10 @@ def main() -> int:
         base_wait(600)
         for name in args.names or screens:
             try:
+                # An open palette would cover the screens that come after it.
+                palette = getattr(window, "_command_palette", None)
+                if palette is not None:
+                    palette.hide()
                 widget = screens[name]()
                 base_wait(150)
                 target = args.out / f"screen-{name}.png"

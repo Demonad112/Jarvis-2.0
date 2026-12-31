@@ -6,8 +6,7 @@ source tree and from the PyInstaller resource root, and `core.i18n` is the way i
 the core, actions and plugins.
 
 The Qt window (`gui/`) is in English only since 2026-12-31. Its texts stand in the
-code, and `gui/i18n.py` only fills their placeholders. It neither shows nor changes the
-saved interface language. Texts that the core writes into it are kept in English by
+code, and it neither shows nor changes the saved interface language. Texts that the core writes into it are kept in English by
 `core.i18n.keep_to`, which `main.py` calls before it opens the window; what JARVIS
 speaks still follows the saved language.
 
