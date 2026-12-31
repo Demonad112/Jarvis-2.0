@@ -73,31 +73,6 @@ def test_listener_defaults_to_excluding_its_own_pid(monkeypatch, tmp_path):
     assert listener.jarvis_running() is False
 
 
-def test_main_window_clap_button_starts_the_current_listener(
-    monkeypatch,
-):
-    from types import SimpleNamespace
-
-    import core.clap_ipc as clap_ipc
-    import cli.commands.clap as clap
-    from gui.app.main_window import MainWindow
-
-    monkeypatch.setattr(clap_ipc, "ask", lambda *_args, **_kwargs: None)
-    calls = []
-
-    def start_listener():
-        calls.append(True)
-        return True, "listener started"
-
-    monkeypatch.setattr(clap, "start_listener", start_listener)
-    logs = []
-
-    MainWindow._open_clap_launcher(SimpleNamespace(write_log=logs.append))
-
-    assert calls == [True]
-    assert logs == ["SYS: listener started"]
-
-
 def test_listener_and_cli_sources_compile():
     root = Path(__file__).resolve().parents[1]
     for relative in (

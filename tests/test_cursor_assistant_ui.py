@@ -504,8 +504,6 @@ class CursorAssistantUiTests(unittest.TestCase):
         central = QWidget()
         central.resize(820, 580)
         window.setCentralWidget(central)
-        window._quick_drawer = QWidget()
-        window._BTN_DIM = "QPushButton { color: white; }"
         try:
             drawer = MainWindow._build_controls_drawer(window)
             window._ctrl_drawer = drawer

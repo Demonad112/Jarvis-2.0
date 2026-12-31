@@ -291,7 +291,6 @@ from gui.components.controls import (
     card_qss,
     controls_qss,
     dialog_qss,
-    float_qss,
     heading,
     note_qss,
     overline,
@@ -6888,258 +6887,6 @@ class CommandPalette(QWidget):
         self.hide()
 
 
-class MiniOrb(QWidget):
-    """Compact always-on-top JARVIS interface used in place of the main window."""
-
-    def __init__(self, owner):
-        # Deliberately parentless: hiding the full window must not hide this one.
-        super().__init__(
-            None,
-            Qt.WindowType.Tool
-            | Qt.WindowType.WindowStaysOnTopHint
-            | Qt.WindowType.FramelessWindowHint,
-        )
-        self.owner = owner
-        self._phase = 0.0
-        self._collapsed = False
-        self._last_muted = None
-        self.setWindowTitle("JARVIS Mini")
-        self.setObjectName("MiniOrb")
-        root = QVBoxLayout(self)
-        self._root_layout = root
-        root.setContentsMargins(8, 6, 8, 8)
-        root.setSpacing(4)
-        bar = QHBoxLayout()
-        bar.setSpacing(2)
-        self.orb = _MiniOrbPaint(self)
-        self.orb.clicked.connect(self._expand)
-        bar.addWidget(self.orb)
-        bar.addSpacing(4)
-        self.title = _MiniOrbTitle(self)
-        self.title.setText("JARVIS")
-        self.title.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD, Tracking.STATE))
-        self.title.setToolTip("Drag to move JARVIS Mini")
-        bar.addWidget(self.title)
-        self.status = QLabel("Ready")
-        self.status.setFont(ui_font(TypeScale.DATA))
-        bar.addSpacing(4)
-        bar.addWidget(self.status)
-        bar.addStretch(1)
-        self.full_button = self._icon_button(
-            "fullscreen.svg",
-            "Return to the full JARVIS interface",
-            owner._restore_full_window,
-        )
-        bar.addWidget(self.full_button)
-        self.mic = self._icon_button(
-            "microphone.svg", "Mute microphone", owner._toggle_mute
-        )
-        bar.addWidget(self.mic)
-        self.stop_button = self._icon_button(
-            "stop.svg", "Interrupt JARVIS", owner._do_interrupt, "RED_TEXT"
-        )
-        bar.addWidget(self.stop_button)
-        self.collapse_button = self._icon_button(
-            "collapse.svg",
-            "Collapse to a small floating orb",
-            lambda: self._set_collapsed(True),
-        )
-        bar.addWidget(self.collapse_button)
-        self.close_button = self._icon_button(
-            "close.svg", "Hide JARVIS Mini", self.hide
-        )
-        bar.addWidget(self.close_button)
-        root.addLayout(bar)
-
-        row = QHBoxLayout()
-        row.setSpacing(4)
-        self.prompt = QLineEdit()
-        self.prompt.setPlaceholderText("Ask JARVIS…")
-        self.prompt.returnPressed.connect(self._send)
-        self.prompt.setFixedHeight(27)
-        row.addWidget(self.prompt, 1)
-        self.attach_button = self._icon_button(
-            "attach.svg", "Attach a file", self._attach
-        )
-        row.addWidget(self.attach_button)
-        self.send_button = self._icon_button(
-            "send-solid.svg", "Send message", self._send
-        )
-        row.addWidget(self.send_button)
-        root.addLayout(row)
-        self._timer = QTimer(self)
-        self._timer.timeout.connect(self._tick)
-        self._timer.start(40)
-        self._tick()
-        self._apply_theme()
-        self.setFixedSize(300, 76)
-        self.prompt.setFocus()  # or the first button gets the keyboard's ring
-        screen = QApplication.primaryScreen().availableGeometry()
-        self.move(
-            screen.right() - self.width() - 24, screen.bottom() - self.height() - 48
-        )
-
-    def _icon_button(
-        self, filename: str, hint: str, callback, tone: str = ""
-    ) -> IconButton:
-        button = IconButton(filename, hint, size=(26, 26), glyph=15, tone=tone)
-        button.clicked.connect(callback)
-        return button
-
-    def _apply_theme(self):
-        solid(self)
-        self.setStyleSheet(
-            float_qss("QWidget#MiniOrb", radius=Radius.MD)
-            + f"QLineEdit {{ background:{C.PANEL2}; color:{C.WHITE}; "
-            f"border:1px solid {C.BORDER_A}; border-radius:{Radius.FIELD}px; "
-            f"padding:3px 8px; placeholder-text-color:{C.TEXT_DIM}; }}"
-            f"QLineEdit:focus {{ border-color:{C.FOCUS}; }}"
-        )
-        for label, token in ((self.title, "TEXT"), (self.status, "TEXT_MED")):
-            label.setStyleSheet(
-                f"color:{getattr(C, token)}; border:none; background:transparent;"
-            )
-        for button in self.findChildren(IconButton):
-            button.restyle()
-        self._update_mic_button(force=True)
-
-    apply_jarvis_theme = _apply_theme
-
-    def _update_mic_button(self, force: bool = False):
-        muted = self.owner._muted
-        if muted == self._last_muted and not force:
-            return
-        self._last_muted = muted
-        self.mic.show_icon(
-            "microphone-muted.svg" if muted else "microphone.svg",
-            "MUTED_C_TEXT" if muted else "",
-        )
-        self.mic.set_name("Unmute microphone" if muted else "Mute microphone")
-
-    def _set_collapsed(self, collapsed: bool):
-        if self._collapsed == collapsed:
-            return
-        bottom_right = self.frameGeometry().bottomRight()
-        self._collapsed = collapsed
-        for widget in (
-            self.title,
-            self.status,
-            self.full_button,
-            self.mic,
-            self.stop_button,
-            self.collapse_button,
-            self.close_button,
-            self.prompt,
-            self.attach_button,
-            self.send_button,
-        ):
-            widget.setVisible(not collapsed)
-        if collapsed:
-            self.orb.setFixedSize(30, 30)
-            self.orb.setToolTip("Open JARVIS Mini")
-            self._root_layout.setContentsMargins(5, 5, 5, 5)
-            self._root_layout.setSpacing(0)
-            self.setFixedSize(42, 42)
-        else:
-            self.orb.setFixedSize(22, 22)
-            self.orb.setToolTip("JARVIS is ready")
-            self._root_layout.setContentsMargins(8, 6, 8, 8)
-            self._root_layout.setSpacing(4)
-            self.setFixedSize(300, 76)
-        self.move(
-            bottom_right.x() - self.width() + 1, bottom_right.y() - self.height() + 1
-        )
-
-    def _expand(self):
-        if self._collapsed:
-            self._set_collapsed(False)
-            self.prompt.setFocus()
-
-    def _tick(self):
-        self._phase = (self._phase + 0.08) % (math.pi * 2)
-        self.orb.update()
-        self._update_mic_button()
-        state = getattr(getattr(self.owner, "hud", None), "state", "READY")
-        self.status.setText(str(state).capitalize())
-
-    def _send(self):
-        text = self.prompt.text().strip()
-        if text:
-            self.prompt.clear()
-            self.owner._dispatch_text(text)
-
-    def _attach(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Attach a file")
-        if path:
-            self.owner._on_file_selected(path)
-
-
-class _MiniOrbTitle(QLabel):
-    def __init__(self, owner):
-        super().__init__(owner)
-        self._owner = owner
-        self._drag_offset = None
-        self.setCursor(Qt.CursorShape.SizeAllCursor)
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._drag_offset = (
-                event.globalPosition().toPoint() - self._owner.frameGeometry().topLeft()
-            )
-            event.accept()
-            return
-        super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event):
-        if (
-            self._drag_offset is not None
-            and event.buttons() & Qt.MouseButton.LeftButton
-        ):
-            self._owner.move(event.globalPosition().toPoint() - self._drag_offset)
-            event.accept()
-            return
-        super().mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, event):
-        self._drag_offset = None
-        super().mouseReleaseEvent(event)
-
-
-class _MiniOrbPaint(QWidget):
-    clicked = pyqtSignal()
-
-    def __init__(self, mini):
-        super().__init__(mini)
-        self.mini = mini
-        self.setFixedSize(22, 22)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        center = QPointF(self.width() / 2, self.height() / 2)
-        pulse = 1.0 + 0.08 * math.sin(self.mini._phase)
-        muted = self.mini.owner._muted
-        ink = C.MUTED_C if muted else C.PRI
-        light = QRadialGradient(center, 9 * pulse)
-        if not muted:  # no core while the microphone is off, as in the sphere
-            light.setColorAt(0, QColor(C.WARM))
-            light.setColorAt(0.28, QColor(C.WARM))
-            light.setColorAt(0.62, qcol(C.WARM, 56))
-        light.setColorAt(1, qcol(C.WARM, 0))
-        p.setPen(QPen(QColor(ink), 1.2))
-        p.setBrush(QColor(0, 0, 0, 0) if muted else light)
-        p.drawEllipse(center, 9.4, 9.4)
-        p.end()
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.clicked.emit()
-            event.accept()
-            return
-        super().mousePressEvent(event)
-
-
 class ContentReaderWindow(QWidget):
     """Detachable, resizable reader for news, search results and tool output."""
 
@@ -8860,7 +8607,6 @@ class MainWindow(QMainWindow):
         # Quick-access drawer (floating overlay, built after central widget layout is done)
         self._ctrl_drawer = self._build_controls_drawer()
         self._warm_wake_state()
-        self._update_autostart_btn(self._check_autostart())
         from memory.config_manager import get_brief_enabled as _gbe
 
         self._update_brief_btn(_gbe())
@@ -9956,38 +9702,6 @@ class MainWindow(QMainWindow):
         # display-only). Everything else lands here as a last resort.
         return home / "Desktop"
 
-    def _open_clap_launcher(self):
-        """Start or bring forward the optional double-clap launcher."""
-        try:
-            from core import clap_ipc
-
-            if clap_ipc.ask("show", timeout_ms=300) == "ok":
-                self.write_log("SYS: Double-clap launcher is already running.")
-                return
-        except Exception:
-            pass
-
-        try:
-            from cli.commands.clap import start_listener
-
-            started, message = start_listener()
-        except Exception as exc:
-            QMessageBox.warning(
-                self,
-                "Double-clap activation",
-                "Could not start the clap launcher: {error}".format(error=str(exc)),
-            )
-            return
-
-        if not started:
-            QMessageBox.warning(
-                self,
-                "Double-clap activation",
-                message,
-            )
-            return
-        self.write_log(f"SYS: {message}")
-
     def _create_desktop_shortcut(self):
         """
         Create a desktop shortcut on Windows / macOS / Linux.
@@ -10317,9 +10031,6 @@ class MainWindow(QMainWindow):
         # Clipboard panel — bottom-center
         if hasattr(self, "_clipboard_panel") and self._clipboard_panel.isVisible():
             self._position_clipboard_panel()
-        # Quick drawer — reposition if open
-        if hasattr(self, "_quick_drawer") and self._quick_drawer.isVisible():
-            self._position_quick_drawer()
         self._fit_video()
         self._update_advanced_telemetry_visibility()
 
@@ -12065,173 +11776,6 @@ class MainWindow(QMainWindow):
         lay.addWidget(self._stop_all_btn)
         panel.line_through = row
         return row
-
-    def _build_quick_drawer(self) -> QWidget:
-        """Floating overlay panel shown when the ⚙ header button is toggled."""
-        _BTN_STYLE_PRI = f"""
-            QPushButton {{
-                background: {C.PANEL2}; color: {C.ACCENT_TEXT};
-                border: 1px solid {C.PRI_DIM}; border-radius: 3px;
-                text-align: left; padding: 0 8px;
-            }}
-            QPushButton:hover {{ background: {C.PRI_GHO}; border-color: {C.PRI}; }}
-        """
-        _BTN_STYLE_DIM = f"""
-            QPushButton {{
-                background: transparent; color: {C.TEXT_MED};
-                border: 1px solid {C.BORDER}; border-radius: 3px;
-                text-align: left; padding: 0 8px;
-            }}
-            QPushButton:hover {{ color: {C.ACCENT_TEXT}; border-color: {C.BORDER_B}; }}
-        """
-
-        self._BTN_PRI, self._BTN_DIM = _BTN_STYLE_PRI, _BTN_STYLE_DIM
-
-        def _icon_button(button: QPushButton, filename: str):
-            button.setIcon(QIcon(str(BASE_DIR / "assets" / "icons" / filename)))
-            button.setIconSize(QSize(14, 14))
-
-        w = QWidget(self.centralWidget())
-        w.setObjectName("QuickDrawer")
-        w.setStyleSheet(f"""
-            QWidget#QuickDrawer {{
-                background: {C.DARK};
-                border: 1px solid {C.BORDER_B};
-                border-top: none;
-                border-radius: 0 0 6px 6px;
-            }}
-        """)
-        w.hide()
-
-        lay = QVBoxLayout(w)
-        lay.setContentsMargins(10, 8, 10, 10)
-        lay.setSpacing(5)
-
-        hdr = QLabel("◈ Setup")
-        hdr.setFont(QFont(FONT_MONO, 7, QFont.Weight.Bold))
-        hdr.setStyleSheet(
-            f"color: {C.PRI_DIM}; background: transparent; "
-            f"border-bottom: 1px solid {C.BORDER}; padding-bottom: 4px;"
-        )
-        lay.addWidget(hdr)
-        intro = QLabel("Setup and integrations")
-        intro.setWordWrap(True)
-        intro.setFont(QFont(FONT_MONO, 7))
-        intro.setStyleSheet(f"color:{C.TEXT_DIM}; background:transparent;")
-        lay.addWidget(intro)
-
-        remote_btn = QPushButton("Remote control")
-        _icon_button(remote_btn, "remote-control.svg")
-        remote_btn.setFixedHeight(30)
-        remote_btn.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-        remote_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        remote_btn.setStyleSheet(_BTN_STYLE_PRI)
-        remote_btn.clicked.connect(self._open_remote)
-        remote_btn.setToolTip("Open a temporary control link for your phone.")
-        lay.addWidget(remote_btn)
-
-        clap_btn = QPushButton("Double-clap activation")
-        _icon_button(clap_btn, "power.svg")
-        clap_btn.setFixedHeight(26)
-        clap_btn.setFont(QFont(FONT_MONO, 7))
-        clap_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        clap_btn.setStyleSheet(_BTN_STYLE_DIM)
-        clap_btn.clicked.connect(self._open_clap_launcher)
-        clap_btn.setToolTip("Run the background double-clap launcher.")
-        lay.addWidget(clap_btn)
-
-        sc_btn = QPushButton("Create desktop shortcut")
-        _icon_button(sc_btn, "shortcut.svg")
-        sc_btn.setFixedHeight(26)
-        sc_btn.setFont(QFont(FONT_MONO, 7))
-        sc_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        sc_btn.setStyleSheet(_BTN_STYLE_DIM)
-        sc_btn.clicked.connect(self._create_desktop_shortcut)
-        sc_btn.setToolTip("Create a desktop shortcut for quick access.")
-        lay.addWidget(sc_btn)
-
-        self._autostart_btn = QPushButton("Auto-start: Off")
-        _icon_button(self._autostart_btn, "power.svg")
-        self._autostart_btn.setFixedHeight(26)
-        self._autostart_btn.setFont(QFont(FONT_MONO, 7))
-        self._autostart_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._autostart_btn.clicked.connect(self._toggle_autostart)
-        lay.addWidget(self._autostart_btn)
-
-        cust_btn = QPushButton("Assistant identity")
-        _icon_button(cust_btn, "customize.svg")
-        cust_btn.setFixedHeight(26)
-        cust_btn.setFont(QFont(FONT_MONO, 7))
-        cust_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        cust_btn.setStyleSheet(_BTN_STYLE_DIM)
-        cust_btn.clicked.connect(self._open_customize)
-        cust_btn.setToolTip("Change the assistant name, your name and spoken voice.")
-        lay.addWidget(cust_btn)
-
-        audio_btn = QPushButton("Voice & Audio settings")
-        _icon_button(audio_btn, "audio.svg")
-        audio_btn.setFixedHeight(26)
-        audio_btn.setFont(QFont(FONT_MONO, 7))
-        audio_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        audio_btn.setStyleSheet(_BTN_STYLE_DIM)
-        audio_btn.clicked.connect(self._open_audio_devices)
-        audio_btn.setToolTip(
-            "Choose microphone, speakers and voice activation options."
-        )
-        lay.addWidget(audio_btn)
-
-        mem_btn = QPushButton("Memory")
-        _icon_button(mem_btn, "memory.svg")
-        mem_btn.setFixedHeight(26)
-        mem_btn.setFont(QFont(FONT_MONO, 7))
-        mem_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        mem_btn.setStyleSheet(_BTN_STYLE_DIM)
-        mem_btn.clicked.connect(self._open_memory_panel)
-        mem_btn.setToolTip(
-            "Review stored facts. Previous conversations are in Conversations."
-        )
-        lay.addWidget(mem_btn)
-
-        plugin_btn = QPushButton("Plugins")
-        _icon_button(plugin_btn, "plugins.svg")
-        plugin_btn.setFixedHeight(26)
-        plugin_btn.setFont(QFont(FONT_MONO, 7))
-        plugin_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        plugin_btn.setStyleSheet(_BTN_STYLE_DIM)
-        plugin_btn.clicked.connect(self._open_plugin_manager)
-        plugin_btn.setToolTip("Enable extensions and configure their settings.")
-        lay.addWidget(plugin_btn)
-
-        self._dev_mode_btn = QPushButton()
-        _icon_button(self._dev_mode_btn, "developer.svg")
-        self._dev_mode_btn.setFixedHeight(26)
-        self._dev_mode_btn.setFont(QFont(FONT_MONO, 7, QFont.Weight.Bold))
-        self._dev_mode_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        # QPushButton.clicked emits a bool. Do not pass that False into
-        # the optional explicit-state argument: this control is a toggle.
-        self._dev_mode_btn.clicked.connect(
-            lambda _checked=False: self._toggle_development_mode()
-        )
-        self._refresh_dev_mode_btn()
-        lay.addWidget(self._dev_mode_btn)
-
-        # The button is built here with the rest of the drawer; the panel behind
-        # it — and the whole providers package — is imported on the click. The
-        # drawer used to stutter for a measured 2.104 seconds because a state
-        # check imported openwakeword while it was being built, and adding a
-        # second thing that does that would undo the fix rather than repeat it.
-        prov_btn = QPushButton("Engine & providers")
-        _icon_button(prov_btn, "providers.svg")
-        prov_btn.setFixedHeight(26)
-        prov_btn.setFont(QFont(FONT_MONO, 7))
-        prov_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        prov_btn.setStyleSheet(_BTN_STYLE_DIM)
-        prov_btn.clicked.connect(self._open_providers)
-        prov_btn.setToolTip("Choose AI models and speech providers.")
-        lay.addWidget(prov_btn)
-
-        w.adjustSize()
-        return w
 
     def _build_controls_drawer(self) -> QWidget:
         """Build a compact, scrollable controls panel with grouped settings."""
@@ -14279,14 +13823,6 @@ class MainWindow(QMainWindow):
             "JARVIS currently receives the lock verifier from its caller. Passcode management, face enrollment, and camera selection are not owned by the settings UI.",
         )
 
-    def _toggle_drawer(self, checked: bool):
-        if checked:
-            self._open_settings_center()
-            self._settings_center.show_category("general")
-        else:
-            if self._settings_center is not None:
-                self._settings_center.hide()
-
     def _toggle_controls(self, checked: bool):
         if checked:
             self._open_settings_center()
@@ -14294,12 +13830,6 @@ class MainWindow(QMainWindow):
         else:
             if self._settings_center is not None:
                 self._settings_center.hide()
-
-    def _close_setup(self):
-        if hasattr(self, "_quick_drawer"):
-            self._quick_drawer.hide()
-        if hasattr(self, "_drawer_btn"):
-            self._drawer_btn.setChecked(False)
 
     def _close_controls(self):
         if hasattr(self, "_ctrl_drawer"):
@@ -14325,23 +13855,6 @@ class MainWindow(QMainWindow):
         _H = min(max(drawer.sizeHint().height(), 460 if is_controls else 0), max_height)
         left = max(12, min(left, self.centralWidget().width() - _W - 12))
         drawer.setGeometry(left, top, _W, _H)
-
-    def _position_quick_drawer(self):
-        if hasattr(self, "_quick_drawer"):
-            # Keep setup attached to its toolbar button after the toolbar was
-            # moved to the right side of the header.
-            try:
-                anchor_x = self._drawer_btn.mapTo(
-                    self.centralWidget(), QPoint(0, 0)
-                ).x()
-                drawer_width = 220
-                left = anchor_x + self._drawer_btn.width() - drawer_width
-                left = max(
-                    12, min(left, self.centralWidget().width() - drawer_width - 12)
-                )
-            except Exception:
-                left = 12
-            self._place_drawer(self._quick_drawer, left)
 
     def _position_ctrl_drawer(self):
         # Under its own header button rather than under the other one's.
@@ -17094,36 +16607,11 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 )
             else:
                 autostart.turn_off()
-            self._update_autostart_btn(enabled)
             self._log.append_log(
                 f"SYS: Auto-start {'enabled' if enabled else 'disabled'}."
             )
         except Exception as e:
             self._log.append_log(f"ERR: Auto-start failed — {e}")
-
-    def _update_autostart_btn(self, enabled: bool):
-        if not hasattr(self, "_autostart_btn"):
-            return
-        if enabled:
-            self._autostart_btn.setText("Auto-start: On")
-            self._autostart_btn.setStyleSheet(f"""
-                QPushButton {{
-                    background: {C.PANEL2}; color: {C.GREEN_TEXT};
-                    border: 1px solid {C.GREEN_D}; border-radius: {Radius.FIELD}px;
-                    text-align: left; padding: 0 8px;
-                }}
-                QPushButton:hover {{ background: {C.PRI_GHO}; }}
-            """)
-        else:
-            self._autostart_btn.setText("Auto-start: Off")
-            self._autostart_btn.setStyleSheet(f"""
-                QPushButton {{
-                    background: transparent; color: {C.TEXT_DIM};
-                    border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px;
-                    text-align: left; padding: 0 8px;
-                }}
-                QPushButton:hover {{ color: {C.TEXT}; border: 1px solid {C.BORDER_B}; }}
-            """)
 
     def _toggle_brief(self):
         from memory.config_manager import get_brief_enabled, save_brief_enabled
@@ -18051,18 +17539,6 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 self, "_debug_panel", None
             ):
                 self._hide_bottom_panel()
-        if not hasattr(self, "_dev_mode_btn"):
-            return
-        state = "ON" if self._development_mode else "OFF"
-        color = C.GREEN_TEXT if self._development_mode else C.TEXT_DIM
-        self._dev_mode_btn.setText(
-            "Developer mode: On" if self._development_mode else "Developer mode: Off"
-        )
-        self._dev_mode_btn.setStyleSheet(
-            f"QPushButton {{ background: transparent; color: {color}; "
-            f"border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; text-align: left; padding: 0 8px; }}"
-            f"QPushButton:hover {{ border-color: {C.PRI_DIM}; color: {C.ACCENT_TEXT}; }}"
-        )
 
     def _toggle_development_mode(self, enabled: bool | None = None) -> bool:
         target = not self._development_mode if enabled is None else bool(enabled)
@@ -18651,11 +18127,6 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._toggle_cursor_menu()
         else:
             self._open_cursor_settings()
-
-    def _restore_full_window(self):
-        self.showNormal()
-        self.raise_()
-        self.activateWindow()
 
     def _apply_state(self, state: str):
         self.hud.set_activity_state(state)

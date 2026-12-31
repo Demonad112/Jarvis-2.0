@@ -121,14 +121,6 @@ def _screens(window, module) -> dict:
         centre.resize(1040, min(2600, max(760, page.sizeHint().height() + 110)))
         return centre
 
-    def mini(collapsed=False, muted=False):
-        window._muted = muted
-        orb = module.MiniOrb(window)
-        orb._set_collapsed(collapsed)
-        orb._tick()
-        orb.show()
-        return orb
-
     def message(kind):
         box = QMessageBox(window)
         box.setWindowModality(Qt.WindowModality.NonModal)
@@ -326,16 +318,6 @@ def _screens(window, module) -> dict:
         dialogs[0].show()
         return dialogs[0]
 
-    def toasts():
-        from gui.components.widgets import ToastLayer
-
-        layer = ToastLayer(window.centralWidget())
-        layer.setFixedWidth(340)
-        for level in ("info", "success", "warning", "error"):
-            layer.show_toast(f"This is a message of the kind {level}.", level, duration=0)
-        window._preview_toasts = layer
-        return layer
-
     result = {
         "confirm": confirm,
         "confirm-longer": lambda: confirm("every build in this project"),
@@ -346,12 +328,8 @@ def _screens(window, module) -> dict:
             window._rebuild_view_menu(),
             menu(window._view_btn),
         )[1],
-        "mini": mini,
-        "mini-muted": lambda: mini(muted=True),
-        "mini-collapsed": lambda: mini(collapsed=True),
         "message": lambda: message(QMessageBox.Icon.Question),
         "input": ask_text,
-        "toasts": toasts,
         "clipboard": clipboard,
         "radial": radial,
         "answer": answer,

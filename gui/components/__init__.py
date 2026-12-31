@@ -3,7 +3,7 @@
 ``inputs``   chat composer with file-drop and image-paste support
 ``settings`` labelled rows and sections for the settings experience
 ``widgets`` design-system kit: cards, headers, empty states, badges,
-            spinners, buttons and non-blocking toast notifications
+            spinners and buttons
 """
 
 from gui.components.inputs import ChatInput
@@ -14,9 +14,6 @@ from gui.components.widgets import (
     Card,
     EmptyState,
     SectionHeader,
-    Toast,
-    ToastLayer,
-    ToastLevel,
     styled_button,
 )
 
@@ -29,8 +26,5 @@ __all__ = [
     "SectionHeader",
     "SettingRow",
     "SettingsSection",
-    "Toast",
-    "ToastLayer",
-    "ToastLevel",
     "styled_button",
 ]

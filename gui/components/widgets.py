@@ -7,10 +7,9 @@ stable so existing pages can adopt them incrementally.
 
 from __future__ import annotations
 
-from enum import Enum
 from typing import Callable
 
-from PyQt6.QtCore import Qt, QSize, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt, QSize, QTimer
 from PyQt6.QtGui import QColor, QPainter, QPen, QFont
 from PyQt6.QtWidgets import (
     QFrame,
@@ -24,24 +23,6 @@ from PyQt6.QtWidgets import (
 
 from gui.themes.tokens import C, Radius, Space, current_palette, mix, primary_fill
 from gui.themes.typography import TypeScale, ui_font
-
-
-class ToastLevel(str, Enum):
-    """Semantic severity for transient notifications."""
-
-    INFO = "info"
-    SUCCESS = "success"
-    WARNING = "warning"
-    ERROR = "error"
-
-
-def _level_color(level: ToastLevel) -> str:
-    return {
-        ToastLevel.INFO: C.INFO,
-        ToastLevel.SUCCESS: C.SUCCESS,
-        ToastLevel.WARNING: C.WARNING,
-        ToastLevel.ERROR: C.DANGER,
-    }[level]
 
 
 def _label(
@@ -341,156 +322,11 @@ class BusySpinner(QWidget):
         painter.drawArc(rect, self._angle * 16, 105 * 16)
 
 
-class Toast(QFrame):
-    """Non-modal notification. Emits dismissed when it is closed."""
-
-    dismissed = pyqtSignal()
-
-    def __init__(
-        self,
-        message: str,
-        level: ToastLevel | str = ToastLevel.INFO,
-        parent: QWidget | None = None,
-        *,
-        duration: int = 4000,
-    ):
-        super().__init__(parent)
-        try:
-            self.level = (
-                level
-                if isinstance(level, ToastLevel)
-                else ToastLevel(str(level).lower())
-            )
-        except ValueError:
-            self.level = ToastLevel.INFO
-        self.setObjectName("DesignToast")
-        self.apply_jarvis_theme()
-        row = QHBoxLayout(self)
-        row.setContentsMargins(Space.MD, Space.SM, Space.SM, Space.SM)
-        row.setSpacing(Space.MD)
-        self.dot = QFrame(self)
-        self.dot.setObjectName("ToastDot")
-        self.dot.setFixedSize(8, 8)
-        row.addWidget(self.dot)
-        self.message_label = _label(message, size=TypeScale.SECONDARY, color=C.TEXT)
-        row.addWidget(self.message_label, 1)
-        self.close_button = QPushButton("×", self)
-        self.close_button.setAccessibleName("Dismiss notification")
-        self.close_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.close_button.setFixedSize(24, 24)
-        self.close_button.setStyleSheet(
-            f"QPushButton {{ color:{C.TEXT_MED}; background:transparent; border:0; }}"
-            f"QPushButton:hover {{ color:{C.WHITE}; background:{C.PRI_GHO};"
-            f" border-radius:{Radius.SM}px; }}"
-        )
-        self.close_button.clicked.connect(self.dismiss)
-        row.addWidget(self.close_button)
-        self._timer = QTimer(self)
-        self._timer.setSingleShot(True)
-        self._timer.timeout.connect(self.dismiss)
-        if duration > 0:
-            self._timer.start(int(duration))
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-
-    def apply_jarvis_theme(self) -> None:
-        colour = _level_color(self.level)
-        self.setStyleSheet(
-            f"QFrame#DesignToast {{ background:{C.PANEL3}; color:{C.TEXT};"
-            f" border:1px solid {mix(C.BORDER, colour, 0.55)};"
-            f" border-radius:{Radius.MD}px; }}"
-            f"QFrame#ToastDot {{ background:{colour}; border:0; border-radius:4px; }}"
-        )
-
-    def dismiss(self) -> None:
-        if self._timer.isActive():
-            self._timer.stop()
-        self.dismissed.emit()
-        self.hide()
-        self.deleteLater()
-
-
-class ToastLayer(QWidget):
-    """Overlay host for stacked, non-blocking toast notifications."""
-
-    def __init__(self, parent: QWidget | None = None, *, maximum: int = 4):
-        super().__init__(parent)
-        self._maximum = max(1, int(maximum))
-        self._toasts: list[Toast] = []
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
-        self.setStyleSheet("background:transparent;")
-        self._layout = QVBoxLayout(self)
-        self._layout.setContentsMargins(0, 0, 0, 0)
-        self._layout.setSpacing(Space.SM)
-        self._layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.hide()
-
-    def show_toast(
-        self,
-        message: str,
-        level: ToastLevel | str = ToastLevel.INFO,
-        *,
-        duration: int = 4000,
-    ) -> Toast:
-        while len(self._toasts) >= self._maximum:
-            oldest = self._toasts.pop(0)
-            self._layout.removeWidget(oldest)
-            oldest.dismiss()
-        toast = Toast(message, level, self, duration=duration)
-        toast.dismissed.connect(lambda item=toast: self._remove_toast(item))
-        self._toasts.append(toast)
-        self._layout.addWidget(toast)
-        toast.show()
-        self.show()
-        self.raise_()
-        self.adjustSize()
-        return toast
-
-    def info(self, message: str, duration: int = 4000) -> Toast:
-        return self.show_toast(message, ToastLevel.INFO, duration=duration)
-
-    def success(self, message: str, duration: int = 4000) -> Toast:
-        return self.show_toast(message, ToastLevel.SUCCESS, duration=duration)
-
-    def warning(self, message: str, duration: int = 5000) -> Toast:
-        return self.show_toast(message, ToastLevel.WARNING, duration=duration)
-
-    def error(self, message: str, duration: int = 6000) -> Toast:
-        return self.show_toast(message, ToastLevel.ERROR, duration=duration)
-
-    def _remove_toast(self, toast: Toast) -> None:
-        if toast in self._toasts:
-            self._toasts.remove(toast)
-        self._layout.removeWidget(toast)
-        if not self._toasts:
-            self.hide()
-
-    def clear(self) -> None:
-        for toast in list(self._toasts):
-            toast.dismiss()
-        self._toasts.clear()
-        self.hide()
-
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        parent = self.parentWidget()
-        if parent is not None:
-            margin = Space.LG
-            self.setGeometry(
-                max(margin, parent.width() - self.sizeHint().width() - margin),
-                margin,
-                min(self.sizeHint().width(), max(1, parent.width() - 2 * margin)),
-                min(self.sizeHint().height(), max(1, parent.height() - 2 * margin)),
-            )
-
-
 __all__ = [
     "Badge",
     "BusySpinner",
     "Card",
     "EmptyState",
     "SectionHeader",
-    "Toast",
-    "ToastLayer",
-    "ToastLevel",
     "styled_button",
 ]

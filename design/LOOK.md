@@ -75,7 +75,6 @@ Settings → Appearance: any accent colour, window opacity (60–100%). An accen
 | Main layout | `MainWindow._build_header`, `_build_left_panel`, `_build_right_panel`, `_build_control_row`, `_build_input_row`, `_build_footer`; `_update_adaptive_chrome` fits them to the width |
 | Panels, their tabs, header buttons, tags, the computer-control pill, frame of the message field, chips | `gui/components/panel.py` |
 | Conversation | `MainWindow._refresh_chat` (HTML) and `_ChatBrowser`, which draws the marks (`mark:copy.svg?TEXT_DIM`) |
-| Mini window | `MiniOrb`, `_MiniOrbPaint` |
 | Words | In the code, in English. The Qt window reads no catalog. |
 | Icons | `assets/icons/*.svg`, tinted in code |
 
