@@ -25,6 +25,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from gui.components.controls import card_qss, controls_qss, surface
 from gui.components.settings import SettingRow, SettingsSection
 from gui.settings.registry import CATEGORIES, ENTRIES, SettingEntry, search_entries
 from gui.themes.styles import glass_rgba
@@ -41,50 +42,26 @@ def _center_style(glass_opacity: int = 100) -> str:
     dialog_surface = glass_rgba(
         C.BG, glass_opacity, minimum_alpha=245, maximum_alpha=255
     )
-    panel_surface = glass_rgba(
-        C.PANEL, glass_opacity, minimum_alpha=225, maximum_alpha=255
-    )
+    panel_surface = surface(glass_opacity)
     title_surface = glass_rgba(
         C.DARK, glass_opacity, minimum_alpha=220, maximum_alpha=255
     )
-    return f"""
-        QDialog#SettingsCenter, QWidget#SettingsCenter {{ background:{dialog_surface}; color:{C.TEXT}; border:1px solid {C.BORDER}; border-radius:{Radius.MD}px; }}
-        QWidget#SettingsContent {{ background:transparent; }}
-        QFrame#SettingsTitleBar {{ background:{title_surface}; border-bottom:1px solid {C.BORDER}; border-top-left-radius:{Radius.MD}px; border-top-right-radius:{Radius.MD}px; }}
-        QLabel#SettingsWindowTitle {{ color:{C.ACCENT_TEXT}; background:transparent; letter-spacing:1px; }}
-        QPushButton#SettingsCloseButton {{ background:transparent; color:{C.TEXT_MED}; border:1px solid transparent; border-radius:5px; padding:0; font-size:18px; }}
-        QPushButton#SettingsCloseButton:hover {{ color:{C.ON_STATUS}; background:{C.RED}; border-color:{C.RED}; }}
-        QPushButton#SettingsMaximizeButton {{ background:transparent; color:{C.TEXT_MED}; border:1px solid transparent; border-radius:5px; padding:0; font-size:15px; }}
-        QPushButton#SettingsMaximizeButton:hover {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO}; border-color:{C.BORDER}; }}
-        QStackedWidget {{ background:transparent; border:0; }}
-        QScrollArea {{ border:0; background:transparent; }}
-        QScrollArea::viewport {{ background:transparent; border:0; }}
-        QWidget#SettingsPage {{ background:transparent; }}
-        QFrame#SettingsSidebar {{ background:{panel_surface}; border:1px solid {C.BORDER}; border-radius:{Radius.MD}px; }}
-        QFrame#SettingsEmbeddedCard {{ background:transparent; border:0; }}
+    return controls_qss() + f"""
+        QDialog#SettingsCenter, QWidget#SettingsCenter {{ background:{dialog_surface}; color:{C.TEXT}; border:1px solid {C.BORDER_B}; border-radius:{Radius.LG}px; }}
+        QWidget#SettingsContent, QWidget#SettingsPage, QStackedWidget {{ background:transparent; border:0; }}
+        QFrame#SettingsTitleBar {{ background:{title_surface}; border:0; border-bottom:1px solid {C.BORDER}; border-top-left-radius:{Radius.LG}px; border-top-right-radius:{Radius.LG}px; }}
         QLabel {{ color:{C.TEXT}; background:transparent; }}
-        QLineEdit {{ background:{glass_rgba(C.PANEL2, glass_opacity, minimum_alpha=220)}; color:{C.TEXT}; border:1px solid {C.BORDER}; border-radius:7px; padding:8px 10px; selection-background-color:{C.PRI_GHO}; selection-color:{C.ACCENT_TEXT}; }}
-        QLineEdit:focus {{ border-color:{C.PRI}; }}
-        QLineEdit:disabled {{ color:{C.TEXT_DIM}; border-color:{C.BORDER}; }}
-        QComboBox {{ background:{glass_rgba(C.PANEL2, glass_opacity, minimum_alpha=220)}; color:{C.TEXT}; border:1px solid {C.BORDER}; border-radius:7px; padding:6px 30px 6px 10px; min-height:24px; }}
-        QComboBox:hover {{ border-color:{C.BORDER_B}; }}
-        QComboBox:focus {{ border-color:{C.PRI}; }}
-        QComboBox::drop-down {{ subcontrol-origin:padding; subcontrol-position:top right; width:26px; border-left:1px solid {C.BORDER}; border-top-right-radius:7px; border-bottom-right-radius:7px; }}
-        QComboBox QAbstractItemView {{ background:{C.PANEL2}; color:{C.TEXT}; selection-background-color:{C.PRI_GHO}; selection-color:{C.ACCENT_TEXT}; border:1px solid {C.BORDER_B}; outline:0; padding:4px; }}
-        QComboBox QAbstractItemView::item {{ min-height:28px; padding:5px 8px; }}
-        QComboBox QAbstractItemView::item:hover {{ background:{C.PRI_GHO}; }}
-        QListWidget {{ background:transparent; color:{C.TEXT_MED}; border:0; outline:0; }}
-        QListWidget::item {{ padding:8px 9px; border-radius:5px; }}
-        QListWidget::item:hover {{ background:{C.PRI_GHO}; color:{C.TEXT}; }}
-        QListWidget::item:selected {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; }}
-        QPushButton {{ background:{glass_rgba(C.PANEL2, glass_opacity)}; color:{C.TEXT}; border:1px solid {C.BORDER}; border-radius:6px; padding:7px 10px; text-align:left; }}
-        QPushButton:hover {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; border-color:{C.PRI_DIM}; }}
-        QPushButton:pressed {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; border-color:{C.PRI}; }}
-        QPushButton:focus {{ border-color:{C.PRI}; }}
-        QPushButton:disabled {{ background:{C.PANEL}; color:{C.TEXT_DIM}; border-color:{C.BORDER}; }}
-        QScrollBar:vertical {{ background:transparent; width:9px; margin:2px; }}
-        QScrollBar::handle:vertical {{ background:{C.BORDER_B}; border-radius:4px; min-height:26px; }}
-        QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {{ height:0; }}
+        QLabel#SettingsWindowTitle {{ color:{C.TEXT}; }}
+        QPushButton#SettingsCloseButton, QPushButton#SettingsMaximizeButton {{ background:transparent; color:{C.TEXT_MED}; border:1px solid transparent; border-radius:{Radius.FIELD}px; padding:0; min-height:0; font-size:15px; font-weight:400; }}
+        QPushButton#SettingsCloseButton:hover {{ color:{C.ON_STATUS}; background:{C.RED}; }}
+        QPushButton#SettingsMaximizeButton:hover {{ color:{C.WHITE}; background:{C.PANEL3}; }}
+        QScrollArea::viewport {{ background:transparent; border:0; }}
+        QFrame#SettingsSidebar {{ background:{panel_surface}; border:1px solid {C.BORDER}; border-radius:{Radius.LG}px; }}
+        QFrame#SettingsEmbeddedCard {{ background:transparent; border:0; }}
+        QListWidget#SettingsNavigation {{ background:transparent; border:0; padding:0; }}
+        QListWidget#SettingsNavigation::item {{ color:{C.TEXT_MED}; padding:7px 9px; border:1px solid transparent; border-radius:{Radius.FIELD}px; }}
+        QListWidget#SettingsNavigation::item:hover {{ background:{C.PANEL2}; color:{C.TEXT}; }}
+        QListWidget#SettingsNavigation::item:selected {{ background:{C.PANEL3}; color:{C.WHITE}; border-color:{C.BORDER_B}; }}
     """
 
 
@@ -172,8 +149,8 @@ class SettingsCenter(QDialog):
         title_bar = _SettingsTitleBar(self)
         title_bar.setObjectName("SettingsTitleBar")
         title_layout = QHBoxLayout(title_bar)
-        title_layout.setContentsMargins(Space.MD, 0, Space.SM, 0)
-        title = QLabel("JARVIS  /  SETTINGS")
+        title_layout.setContentsMargins(Space.LG, Space.XS, Space.SM, Space.XS)
+        title = QLabel(self._tr("Settings"))
         title.setObjectName("SettingsWindowTitle")
         title.setFont(ui_font(TypeScale.SECTION, QFont.Weight.DemiBold))
         title_layout.addWidget(title)
@@ -212,9 +189,6 @@ class SettingsCenter(QDialog):
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(Space.MD, Space.MD, Space.MD, Space.MD)
         side.setSpacing(Space.SM)
-        brand = QLabel(self._tr("SETTINGS"))
-        brand.setFont(ui_font(TypeScale.SECTION, QFont.Weight.DemiBold))
-        side.addWidget(brand)
         self.search = QLineEdit()
         self.search.setPlaceholderText(self._tr("Search settings"))
         self.search.setClearButtonEnabled(True)
@@ -224,6 +198,7 @@ class SettingsCenter(QDialog):
         self.search.setAccessibleName(self._tr("Search settings"))
         side.addWidget(self.search)
         self.navigation = QListWidget()
+        self.navigation.setObjectName("SettingsNavigation")
         self.navigation.setAccessibleName("Settings categories and results")
         side.addWidget(self.navigation, 1)
         reset_all = QPushButton(self._tr("Restore all defaults"))
@@ -508,10 +483,7 @@ class SettingsCenter(QDialog):
 
         row = QFrame(content)
         row.setObjectName("ProviderRuntimePolicy")
-        row.setStyleSheet(
-            f"QFrame#ProviderRuntimePolicy {{ background:{C.PANEL}; "
-            f"border:1px solid {C.BORDER}; border-radius:{Radius.MD}px; }}"
-        )
+        row.setStyleSheet(card_qss("QFrame#ProviderRuntimePolicy"))
         row_layout = QHBoxLayout(row)
         row_layout.setContentsMargins(Space.MD, Space.SM, Space.MD, Space.SM)
         row_layout.setSpacing(Space.MD)
@@ -540,13 +512,6 @@ class SettingsCenter(QDialog):
             selector.addTab(self._tr(label))
         current = get_provider_selection()
         selector.setCurrentIndex({"online": 0, "offline": 1, "auto": 2}.get(current, 0))
-        selector.setStyleSheet(f"""
-            QTabBar::tab {{ color:{C.TEXT_MED}; background:{C.PANEL2};
-                border:1px solid {C.BORDER}; padding:8px 14px; }}
-            QTabBar::tab:selected {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO};
-                border-color:{C.PRI_DIM}; }}
-            QTabBar::tab:hover {{ color:{C.TEXT}; }}
-        """)
         row_layout.addWidget(selector)
         host_layout.insertWidget(0, row)
 
@@ -689,10 +654,8 @@ class SettingsCenter(QDialog):
             root.set_glass_opacity(self._glass_opacity)
         for card in root.findChildren(QFrame, "SettingsEmbeddedCard"):
             card.setStyleSheet(
-                f"QFrame#SettingsEmbeddedCard {{ "
-                f"background:{glass_rgba(C.PANEL, self._glass_opacity)}; "
-                f"border:1px solid {C.BORDER}; border-radius:{Radius.MD}px; }}"
-                f"QLabel {{ background:transparent; color:{C.TEXT}; border:0; }}"
+                card_qss("QFrame#SettingsEmbeddedCard", self._glass_opacity)
+                + f"QLabel {{ background:transparent; color:{C.TEXT}; border:0; }}"
             )
 
     def _sync_theme_palette(self) -> None:

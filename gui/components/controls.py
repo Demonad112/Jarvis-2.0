@@ -3,7 +3,7 @@ small windows, after ``Button``, ``CompactButton``, ``Input``, ``Select``,
 ``Menu`` and ``ConfirmBanner`` in design/graphite/components/bundle.css.
 
 A window sets ``controls_qss()`` once and its buttons, fields, lists and
-switches follow. A button that is more than a plain one says so with ``kind``.
+switches follow. A button that is more than a plain one says so with ``set_kind``.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ def _picture(name: str) -> str:
     return f"url('{(_ICONS / name).as_posix()}')"
 
 
-def kind(button: QPushButton, name: str) -> QPushButton:
+def set_kind(button: QPushButton, name: str) -> QPushButton:
     """What a button is: ``primary`` (one in view), ``ghost`` (the way out),
     ``danger``, ``success``, ``quiet-danger`` (red words only), ``link`` or
     ``compact`` (the small one of panels and toolbars)."""
@@ -108,7 +108,7 @@ def _rules() -> list[tuple[str, str]]:
         (
             "QPushButton",
             f"background:{C.PANEL2}; color:{C.TEXT}; border:1px solid {C.BORDER_B};"
-            f" border-radius:{Radius.MD}px; padding:7px 16px; min-height:18px;"
+            f" border-radius:{Radius.MD}px; padding:8px 16px;"
             f" font-family:'{FONT_UI}'; font-size:{TypeScale.SECONDARY}px; font-weight:600;",
         ),
         ("QPushButton:hover", f"background:{C.PANEL3}; border-color:{C.PRI_DIM};"),
@@ -121,6 +121,8 @@ def _rules() -> list[tuple[str, str]]:
             "QPushButton:disabled",
             f"background:{C.PANEL}; color:{C.TEXT_DIM}; border-color:{C.BORDER};",
         ),
+        # In a dialog: the answer that Enter gives.
+        ("QPushButton:default", f"background:{C.PANEL3}; color:{C.WHITE};"),
         ("QPushButton:focus", f"border:{Focus.RING_WIDTH}px solid {C.FOCUS};"),
         *button(
             "primary", fill, C.ON_PRI, C.PRI_DIM,
@@ -160,9 +162,9 @@ def _rules() -> list[tuple[str, str]]:
             f"background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; border-color:{C.PRI};",
         ),
         # Fields
-        ("QLineEdit", field + " padding:6px 10px; min-height:18px;"),
+        ("QLineEdit", field + " padding:7px 10px;"),
         (texts, field + " padding:8px;"),
-        (steppers, field + " padding:6px 8px; min-height:18px;"),
+        (steppers, field + " padding:7px 8px;"),
         (
             "QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, "
             "QDoubleSpinBox:focus, QTimeEdit:focus, QDateEdit:focus, "
@@ -179,7 +181,7 @@ def _rules() -> list[tuple[str, str]]:
         (
             "QComboBox",
             f"background:{C.PANEL2}; color:{C.TEXT}; border:1px solid {C.BORDER_A};"
-            f" border-radius:{Radius.FIELD}px; padding:6px 30px 6px 10px; min-height:18px;",
+            f" border-radius:{Radius.FIELD}px; padding:7px 30px 7px 10px;",
         ),
         ("QComboBox:hover", f"border-color:{C.BORDER_H};"),
         (
@@ -329,8 +331,6 @@ def dialog_qss() -> str:
         f"QDialog, QMessageBox, QInputDialog {{ background:{C.PANEL}; color:{C.TEXT}; }}\n"
         f"QDialog QLabel {{ background:transparent; color:{C.TEXT}; }}\n"
         + controls_qss("QDialog")
-        # The answer that Enter gives.
-        + f"\nQDialog QPushButton:default {{ background:{C.PANEL3}; color:{C.WHITE}; }}"
     )
 
 

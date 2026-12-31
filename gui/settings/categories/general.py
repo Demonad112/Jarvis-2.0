@@ -6,7 +6,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QCheckBox, QComboBox, QLabel, QVBoxLayout, QWidget
 
 from gui.components.settings import SettingRow, SettingsSection
-from gui.themes.tokens import C, Space
+from gui.themes.tokens import C, Radius, Space
 from gui.themes.typography import TypeScale, ui_font
 from gui.components.country_options import country_options
 from memory.translations import translate
@@ -128,7 +128,7 @@ class GeneralSettingsPage(QWidget):
                 Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
             )
             value.setStyleSheet(
-                f"color:{C.TEXT}; background:{C.PANEL2}; border:1px solid {C.BORDER}; border-radius:5px; padding:5px 9px;"
+                f"color:{C.TEXT}; background:{C.PANEL2}; border:1px solid {C.BORDER}; border-radius:{Radius.SM}px; padding:5px 9px;"
             )
             shortcuts.add_row(SettingRow(name, "", value, translator=self._tr))
         layout.addWidget(shortcuts)
@@ -160,12 +160,6 @@ class GeneralSettingsPage(QWidget):
         control.setCursor(Qt.CursorShape.PointingHandCursor)
         control.setAccessibleName(title)
         control.setAccessibleDescription(description)
-        control.setStyleSheet(
-            f"QCheckBox {{ spacing:6px; color:{C.TEXT}; }}"
-            f"QCheckBox::indicator {{ width:18px; height:18px; border:1px solid {C.BORDER_B}; border-radius:5px; background:{C.PANEL2}; }}"
-            f"QCheckBox::indicator:checked {{ background:{C.PRI}; border-color:{C.PRI}; }}"
-            f"QCheckBox:focus {{ color:{C.ACCENT_TEXT}; }}"
-        )
         control.toggled.connect(
             lambda checked, key=state_id, action=setting_id: self._apply_toggle(
                 key, action

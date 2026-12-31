@@ -295,10 +295,10 @@ from gui.components.controls import (
     dialog_qss,
     float_qss,
     heading,
-    kind,
     note_qss,
     overline,
     part_qss,
+    set_kind,
     solid,
     words,
 )
@@ -1814,7 +1814,7 @@ class _CameraPreview(QWidget):
             _CameraPreview {{
                 background: {C.PANEL};
                 border: 1px solid {C.PRI};
-                border-radius: 6px;
+                border-radius: {Radius.FIELD}px;
             }}
         """)
         self.setFixedWidth(self._W)
@@ -1825,13 +1825,13 @@ class _CameraPreview(QWidget):
 
         hdr = QHBoxLayout()
         title = QLabel("◈  VISUAL INPUT")
-        title.setFont(QFont(FONT_MONO, 7, QFont.Weight.Bold))
+        title.setFont(ui_font(TypeScale.DATA, Weights.DEMIBOLD))
         title.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         hdr.addWidget(title)
         hdr.addStretch()
         close_btn = QPushButton("✕")
         close_btn.setFixedSize(16, 16)
-        close_btn.setFont(QFont(FONT_MONO, 8))
+        close_btn.setFont(ui_font(TypeScale.SECONDARY))
         close_btn.setStyleSheet(
             f"color: {C.TEXT_DIM}; background: transparent; border: none;"
         )
@@ -2666,7 +2666,7 @@ class PluginManagerOverlay(QWidget):
             PluginManagerOverlay {{
                 background: {C.PANEL};
                 border: 1px solid {C.BORDER_B};
-                border-radius: 6px;
+                border-radius: {Radius.FIELD}px;
             }}
         """)
         self.setFixedWidth(self._OW)
@@ -2695,7 +2695,7 @@ class PluginManagerOverlay(QWidget):
         self._embedded = False
 
         hdr = QLabel("🧩  PLUGIN MANAGER")
-        hdr.setFont(QFont(FONT_MONO, 12, QFont.Weight.Bold))
+        hdr.setFont(ui_font(TypeScale.ANSWER, Weights.DEMIBOLD))
         hdr.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         self._layout.addWidget(hdr)
         sep = QFrame()
@@ -2705,7 +2705,7 @@ class PluginManagerOverlay(QWidget):
 
         if not plugins:
             empty = QLabel("No plugins found in /plugins.")
-            empty.setFont(QFont(FONT_MONO, 8))
+            empty.setFont(ui_font(TypeScale.SECONDARY))
             empty.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
             self._layout.addWidget(empty)
 
@@ -2717,12 +2717,12 @@ class PluginManagerOverlay(QWidget):
         self._close_button = close_btn
         close_btn.setObjectName("plugin_manager_close")
         close_btn.setFixedHeight(30)
-        close_btn.setFont(QFont(FONT_MONO, 9))
+        close_btn.setFont(ui_font(TypeScale.SECONDARY))
         close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         close_btn.setStyleSheet(f"""
             QPushButton {{
                 background: transparent; color: {C.TEXT_MED};
-                border: 1px solid {C.BORDER}; border-radius: 3px;
+                border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px;
             }}
             QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
         """)
@@ -2749,7 +2749,7 @@ class PluginManagerOverlay(QWidget):
                 PluginManagerOverlay {{
                     background: {C.PANEL};
                     border: 1px solid {C.BORDER_B};
-                    border-radius: 6px;
+                    border-radius: {Radius.FIELD}px;
                 }}
             """)
             self.setFixedWidth(self._OW)
@@ -2763,7 +2763,7 @@ class PluginManagerOverlay(QWidget):
 
         label_text = p["name"] if p["valid"] else f"{p['name']}  (? {p['file']})"
         lbl = QLabel(label_text)
-        lbl.setFont(QFont(FONT_MONO, 8))
+        lbl.setFont(ui_font(TypeScale.SECONDARY))
         lbl.setStyleSheet(
             f"color: {C.TEXT if p['valid'] else C.TEXT_DIM}; background: transparent;"
         )
@@ -2775,14 +2775,14 @@ class PluginManagerOverlay(QWidget):
 
         btn = QPushButton()
         btn.setFixedSize(72, 24)
-        btn.setFont(QFont(FONT_MONO, 7, QFont.Weight.Bold))
+        btn.setFont(ui_font(TypeScale.DATA, Weights.DEMIBOLD))
         if not p["valid"]:
             btn.setText("BROKEN")
             btn.setEnabled(False)
             btn.setStyleSheet(f"""
                 QPushButton {{
                     background: transparent; color: {C.TEXT_DIM};
-                    border: 1px solid {C.BORDER}; border-radius: 3px;
+                    border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px;
                 }}
             """)
         else:
@@ -2795,16 +2795,11 @@ class PluginManagerOverlay(QWidget):
         if p.get("valid") and section is not None:
             settings_btn = QPushButton("⚙")
             settings_btn.setObjectName(f"plugin_settings_{p['name']}")
-            settings_btn.setFixedSize(34, 26)
+            settings_btn.setFixedSize(34, 28)
             settings_btn.setToolTip(f"Configure {p['name']}")
             settings_btn.setAccessibleName(f"Configure {p['name']}")
             settings_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            settings_btn.setStyleSheet(f"""
-                QPushButton {{ background:transparent; color:{C.TEXT_MED};
-                    border:1px solid {C.BORDER}; border-radius:4px; }}
-                QPushButton:hover {{ color:{C.ACCENT_TEXT}; border-color:{C.PRI_DIM};
-                    background:{C.PRI_GHO}; }}
-            """)
+            set_kind(settings_btn, "compact")
             settings_btn.clicked.connect(
                 lambda _=False, schema=section, plugin_name=str(
                     p.get("name") or ""
@@ -2819,7 +2814,7 @@ class PluginManagerOverlay(QWidget):
             btn.setStyleSheet(f"""
                 QPushButton {{
                     background: {C.PANEL2}; color: {C.GREEN_TEXT};
-                    border: 1px solid {C.GREEN_D}; border-radius: 3px;
+                    border: 1px solid {C.GREEN_D}; border-radius: {Radius.FIELD}px; padding: 0;
                 }}
                 QPushButton:hover {{ background: {C.PRI_GHO}; }}
             """)
@@ -2828,7 +2823,7 @@ class PluginManagerOverlay(QWidget):
             btn.setStyleSheet(f"""
                 QPushButton {{
                     background: transparent; color: {C.TEXT_DIM};
-                    border: 1px solid {C.BORDER}; border-radius: 3px;
+                    border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; padding: 0;
                 }}
                 QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
             """)
@@ -3016,7 +3011,7 @@ class AudioDeviceOverlay(_HudOverlay):
             AudioDeviceOverlay {{
                 background: {C.PANEL};
                 border: 1px solid {C.BORDER_B};
-                border-radius: 6px;
+                border-radius: {Radius.FIELD}px;
             }}
         """)
         self.setFixedWidth(self._OW)
@@ -3026,7 +3021,7 @@ class AudioDeviceOverlay(_HudOverlay):
         lay.setSpacing(6)
 
         hdr = QLabel("🎧  AUDIO DEVICES")
-        hdr.setFont(QFont(FONT_MONO, 12, QFont.Weight.Bold))
+        hdr.setFont(ui_font(TypeScale.ANSWER, Weights.DEMIBOLD))
         hdr.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         lay.addWidget(hdr)
 
@@ -3037,7 +3032,7 @@ class AudioDeviceOverlay(_HudOverlay):
 
         _combo_css = (
             f"QComboBox {{ background: {C.PANEL2}; color: {C.TEXT}; "
-            f"border: 1px solid {C.BORDER}; border-radius: 3px; padding: 4px 8px; }}"
+            f"border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; padding: 4px 8px; }}"
             f"QComboBox:hover {{ border-color: {C.BORDER_B}; }}"
             f"QComboBox QAbstractItemView {{ background: {C.PANEL2}; color: {C.TEXT}; "
             f"selection-background-color: {C.PRI_GHO}; border: 1px solid {C.BORDER}; }}"
@@ -3045,21 +3040,19 @@ class AudioDeviceOverlay(_HudOverlay):
 
         _test_css = (
             f"QPushButton {{ background: transparent; color: {C.TEXT_DIM}; "
-            f"border: 1px solid {C.BORDER}; border-radius: 3px; }}"
+            f"border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; }}"
             f"QPushButton:hover {{ color: {C.ACCENT_TEXT}; border-color: {C.PRI_DIM}; }}"
             f"QPushButton:disabled {{ color: {C.BORDER}; }}"
         )
 
         def _row(label: str, kind: str, current: str) -> QComboBox:
             cap = QLabel(label)
-            cap.setFont(QFont(FONT_MONO, 8))
+            cap.setFont(ui_font(TypeScale.SECONDARY))
             cap.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
             lay.addWidget(cap)
 
             box = QComboBox()
-            box.setFont(QFont(FONT_MONO, 9))
-            box.setFixedHeight(30)
-            box.setStyleSheet(_combo_css)
+            box.setFont(ui_font(TypeScale.SECONDARY))
             # The list is served from a cache warmed on a background thread at
             # startup, so opening this panel never blocks the Qt thread on the
             # host audio API.
@@ -3089,11 +3082,9 @@ class AudioDeviceOverlay(_HudOverlay):
             btn_row = QHBoxLayout()
             btn_row.setSpacing(6)
             btn_row.addWidget(box, 1)
-            test = QPushButton("TEST")
-            test.setFixedSize(64, 30)
-            test.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
+            test = QPushButton("Test")
+            test.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
             test.setCursor(Qt.CursorShape.PointingHandCursor)
-            test.setStyleSheet(_test_css)
             btn_row.addWidget(test)
             lay.addLayout(btn_row)
 
@@ -3108,15 +3099,15 @@ class AudioDeviceOverlay(_HudOverlay):
             meter.setFixedHeight(6)
             meter.setStyleSheet(
                 f"QProgressBar {{ background: {C.PANEL2}; border: 1px solid {C.BORDER}; "
-                f"border-radius: 3px; }}"
-                f"QProgressBar::chunk {{ background: {C.PRI}; border-radius: 2px; }}"
+                f"border-radius: {Radius.FIELD}px; }}"
+                f"QProgressBar::chunk {{ background: {C.PRI}; border-radius: {Radius.FIELD}px; }}"
             )
             meter.hide()
             lay.addWidget(meter)
 
             result = QLabel("")
             result.setWordWrap(True)
-            result.setFont(QFont(FONT_MONO, 7))
+            result.setFont(ui_font(TypeScale.DATA))
             result.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
             lay.addWidget(result)
 
@@ -3164,7 +3155,7 @@ class AudioDeviceOverlay(_HudOverlay):
 
         if _vol_now is not None:
             vcap = QLabel("OUTPUT VOLUME")
-            vcap.setFont(QFont(FONT_MONO, 8))
+            vcap.setFont(ui_font(TypeScale.SECONDARY))
             vcap.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
             lay.addSpacing(4)
             lay.addWidget(vcap)
@@ -3175,17 +3166,8 @@ class AudioDeviceOverlay(_HudOverlay):
             self._vol.setObjectName("output_volume")
             self._vol.setRange(0, 100)
             self._vol.setValue(int(_vol_now))
-            self._vol.setFixedHeight(22)
-            self._vol.setStyleSheet(
-                f"QSlider::groove:horizontal {{ background: {C.PANEL2}; height: 4px; "
-                f"border: 1px solid {C.BORDER}; border-radius: 2px; }}"
-                f"QSlider::sub-page:horizontal {{ background: {C.PRI_DIM}; "
-                f"border-radius: 2px; }}"
-                f"QSlider::handle:horizontal {{ background: {C.PRI}; width: 10px; "
-                f"margin: -5px 0; border-radius: 5px; }}"
-            )
             self._vol_lbl = QLabel(f"{int(_vol_now)}%")
-            self._vol_lbl.setFont(QFont(FONT_MONO, 8))
+            self._vol_lbl.setFont(ui_font(TypeScale.SECONDARY))
             self._vol_lbl.setFixedWidth(40)
             self._vol_lbl.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
             vrow.addWidget(self._vol, 1)
@@ -3204,37 +3186,27 @@ class AudioDeviceOverlay(_HudOverlay):
 
         note = QLabel("Applying reconnects the session. Your conversation is kept.")
         note.setWordWrap(True)
-        note.setFont(QFont(FONT_MONO, 7))
+        note.setFont(ui_font(TypeScale.DATA))
         note.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
         lay.addSpacing(6)
         lay.addWidget(note)
 
         row = QHBoxLayout()
         row.setSpacing(8)
-        ok = QPushButton("▸  APPLY")
+        ok = QPushButton("Apply")
         ok.setObjectName("apply_audio_devices")
-        ok.setFixedHeight(32)
-        ok.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
+        ok.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
         ok.setCursor(Qt.CursorShape.PointingHandCursor)
-        ok.setStyleSheet(f"""
-            QPushButton {{ background: transparent; color: {C.ACCENT_TEXT};
-                border: 1px solid {C.PRI_DIM}; border-radius: 3px; }}
-            QPushButton:hover {{ background: {C.PRI_GHO}; border-color: {C.PRI}; }}
-        """)
+        set_kind(ok, "primary")
         ok.clicked.connect(self._apply)
         row.addWidget(ok)
 
         if not self._embedded:
             cancel = QPushButton("CLOSE")
             cancel.setObjectName("close_audio_devices")
-            cancel.setFixedHeight(32)
-            cancel.setFont(QFont(FONT_MONO, 9))
+            cancel.setFont(ui_font(TypeScale.SECONDARY))
             cancel.setCursor(Qt.CursorShape.PointingHandCursor)
-            cancel.setStyleSheet(f"""
-                QPushButton {{ background: transparent; color: {C.TEXT_MED};
-                    border: 1px solid {C.BORDER}; border-radius: 3px; }}
-                QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
-            """)
+            set_kind(cancel, "ghost")
             cancel.clicked.connect(self.hide)
             row.addWidget(cancel)
         lay.addLayout(row)
@@ -3397,7 +3369,7 @@ class MemoryOverlay(_HudOverlay):
             MemoryOverlay {{
                 background: {C.PANEL};
                 border: 1px solid {C.BORDER_B};
-                border-radius: 6px;
+                border-radius: {Radius.FIELD}px;
             }}
         """)
         if not self._embedded:
@@ -3489,7 +3461,7 @@ class MemoryOverlay(_HudOverlay):
         from memory.memory_manager import all_entries_for_ui
 
         hdr = QLabel("MEMORY · SAVED FACTS")
-        hdr.setFont(QFont(FONT_MONO, 12, QFont.Weight.Bold))
+        hdr.setFont(ui_font(TypeScale.ANSWER, Weights.DEMIBOLD))
         hdr.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         self._lay.addWidget(hdr)
 
@@ -3506,7 +3478,7 @@ class MemoryOverlay(_HudOverlay):
             f"included as context in requests sent to the selected AI provider."
         )
         cap.setWordWrap(True)
-        cap.setFont(QFont(FONT_UI, 9))
+        cap.setFont(ui_font(TypeScale.SECONDARY))
         cap.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
         self._lay.addWidget(cap)
 
@@ -3518,16 +3490,11 @@ class MemoryOverlay(_HudOverlay):
             memory_search.setPlaceholderText("Search saved facts")
             memory_search.setClearButtonEnabled(True)
             memory_search.setAccessibleName("Search saved facts")
-            memory_search.setStyleSheet(
-                f"QLineEdit {{ background:{C.PANEL2}; color:{C.TEXT}; "
-                f"border:1px solid {C.BORDER}; border-radius:7px; padding:7px 9px; }}"
-                f"QLineEdit:focus {{ border-color:{C.PRI}; }}"
-            )
             self._lay.addWidget(memory_search)
 
         if not rows:
             empty = QLabel("Nothing stored yet.")
-            empty.setFont(QFont(FONT_MONO, 9))
+            empty.setFont(ui_font(TypeScale.SECONDARY))
             empty.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
             self._lay.addWidget(empty)
         else:
@@ -3553,7 +3520,7 @@ class MemoryOverlay(_HudOverlay):
                     "QScrollArea { border:0; background:transparent; }"
                     "QScrollArea QWidget#qt_scrollarea_viewport { border:0; background:transparent; }"
                     f"QScrollBar:vertical {{ width:6px; background:transparent; margin:0; }}"
-                    f"QScrollBar::handle:vertical {{ background:{C.BORDER_B}; border-radius:3px; min-height:24px; }}"
+                    f"QScrollBar::handle:vertical {{ background:{C.BORDER_B}; border-radius:{Radius.FIELD}px; min-height:24px; }}"
                     f"QScrollBar::handle:vertical:hover {{ background:{C.PRI_DIM}; }}"
                     "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }"
                     "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background:transparent; }"
@@ -3564,7 +3531,7 @@ class MemoryOverlay(_HudOverlay):
                 scroll.viewport().setStyleSheet("background:transparent; border:0;")
             else:
                 scroll.setStyleSheet(
-                    f"QScrollArea {{ border: 1px solid {C.BORDER}; border-radius: 7px; "
+                    f"QScrollArea {{ border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; "
                     f"background: {C.DARK}; }}"
                 )
             inner = QWidget()
@@ -3591,7 +3558,7 @@ class MemoryOverlay(_HudOverlay):
                 else:
                     card.setStyleSheet(
                         f"QFrame#MemoryCard {{ background:{C.PANEL}; "
-                        f"border:1px solid {C.BORDER}; border-radius:7px; }}"
+                        f"border:1px solid {C.BORDER}; border-radius:{Radius.FIELD}px; }}"
                     )
                 card_lay = QVBoxLayout(card)
                 card_lay.setContentsMargins(
@@ -3630,14 +3597,9 @@ class MemoryOverlay(_HudOverlay):
                 meta.setStyleSheet(f"color:{C.TEXT_DIM}; background:transparent;")
                 top.addWidget(meta)
                 copy_btn = QPushButton("Copy")
-                copy_btn.setFixedHeight(22)
                 copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
                 copy_btn.setToolTip("Copy this memory")
-                copy_btn.setStyleSheet(f"""
-                    QPushButton {{ color:{C.TEXT_MED}; background:transparent;
-                        border:1px solid {C.BORDER}; border-radius:6px; padding:0 8px; }}
-                    QPushButton:hover {{ color:{C.ACCENT_TEXT}; border-color:{C.PRI_DIM}; }}
-                """)
+                set_kind(copy_btn, "compact")
                 memory_text = f"{r['key'].replace('_', ' ')}: {r['value']}"
                 copy_btn.clicked.connect(
                     lambda _=False, value=memory_text: QApplication.clipboard().setText(
@@ -3647,12 +3609,12 @@ class MemoryOverlay(_HudOverlay):
                 top.addWidget(copy_btn)
                 rm = QPushButton("×")
                 rm.setFixedSize(22, 22)
-                rm.setFont(QFont(FONT_UI, 11))
+                rm.setFont(ui_font(TypeScale.BODY))
                 rm.setCursor(Qt.CursorShape.PointingHandCursor)
                 rm.setToolTip("Forget this memory")
                 rm.setStyleSheet(f"""
                     QPushButton {{ color:{C.TEXT_DIM}; background:transparent;
-                        border:1px solid {C.BORDER}; border-radius:6px; }}
+                        border:1px solid {C.BORDER}; border-radius:{Radius.FIELD}px; }}
                     QPushButton:hover {{ color:{C.RED_TEXT}; border-color:{C.RED}; }}
                 """)
                 rm.setObjectName("forget_memory_fact")
@@ -3665,7 +3627,7 @@ class MemoryOverlay(_HudOverlay):
                 card_lay.addLayout(top)
                 txt = QLabel(_html.escape(str(r["value"])))
                 txt.setWordWrap(True)
-                txt.setFont(QFont(FONT_UI, 9))
+                txt.setFont(ui_font(TypeScale.SECONDARY))
                 txt.setStyleSheet(
                     f"color:{C.TEXT}; background:transparent; line-height:145%;"
                 )
@@ -3695,14 +3657,9 @@ class MemoryOverlay(_HudOverlay):
             self._lay.addWidget(scroll)
 
         close = QPushButton(self._tr("CLOSE"))
-        close.setFixedHeight(30)
-        close.setFont(QFont(FONT_MONO, 9))
+        close.setFont(ui_font(TypeScale.SECONDARY))
         close.setCursor(Qt.CursorShape.PointingHandCursor)
-        close.setStyleSheet(f"""
-            QPushButton {{ background: transparent; color: {C.TEXT_MED};
-                border: 1px solid {C.BORDER}; border-radius: 3px; }}
-            QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
-        """)
+        set_kind(close, "ghost")
         close.clicked.connect(self.hide)
         if self._embedded:
             close.hide()
@@ -3927,7 +3884,7 @@ class ProvidersOverlay(_HudOverlay):
                 ProvidersOverlay {{
                     background: {C.PANEL};
                     border: 1px solid {C.BORDER_B};
-                    border-radius: 8px;
+                    border-radius: {Radius.FIELD}px;
                 }}
             """)
             self.setFixedWidth(self._OW)
@@ -3944,7 +3901,7 @@ class ProvidersOverlay(_HudOverlay):
 
         title = QLabel(self._tr("AI setup"))
         self._title_label = title
-        title.setFont(QFont(FONT_MONO, 13, QFont.Weight.Bold))
+        title.setFont(ui_font(TypeScale.ANSWER, Weights.DEMIBOLD))
         title.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         if not self._embedded:
             outer.addWidget(title)
@@ -3956,7 +3913,7 @@ class ProvidersOverlay(_HudOverlay):
             )
         )
         sub.setWordWrap(True)
-        sub.setFont(QFont(FONT_MONO, 8))
+        sub.setFont(ui_font(TypeScale.SECONDARY))
         self._subtitle_label = sub
         sub.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
         if not self._embedded:
@@ -3993,12 +3950,6 @@ class ProvidersOverlay(_HudOverlay):
         self._category_tabs.addTab(self._tr("Online"))
         self._category_tabs.addTab(self._tr("Offline"))
         self._category_tabs.setCurrentIndex(0 if self._environment == "online" else 1)
-        self._category_tabs.setStyleSheet(f"""
-            QTabBar::tab {{ color:{C.TEXT_MED}; background:transparent; border:0;
-                border-bottom:2px solid transparent; padding:9px 18px; }}
-            QTabBar::tab:selected {{ color:{C.ACCENT_TEXT}; border-bottom-color:{C.PRI}; }}
-            QTabBar::tab:hover {{ color:{C.TEXT}; }}
-        """)
         self._category_tabs.currentChanged.connect(self._set_provider_category_index)
         outer.addWidget(self._category_tabs)
         self._category_description = QLabel("")
@@ -4047,9 +3998,9 @@ class ProvidersOverlay(_HudOverlay):
         self._scroll.setStyleSheet(
             "QScrollArea { background: transparent; }"
             f"QScrollBar:vertical {{ background: {C.DARK}; width: 9px; "
-            f"margin: 0; border-radius: 4px; }}"
+            f"margin: 0; border-radius: {Radius.FIELD}px; }}"
             f"QScrollBar::handle:vertical {{ background: {C.BORDER_B}; "
-            f"border-radius: 4px; min-height: 30px; }}"
+            f"border-radius: {Radius.FIELD}px; min-height: 30px; }}"
             "QScrollBar::add-line, QScrollBar::sub-line { height: 0; }"
             "QScrollBar::add-page, QScrollBar::sub-page { background: none; }"
         )
@@ -4072,7 +4023,7 @@ class ProvidersOverlay(_HudOverlay):
         # added to the layout after, so it still sits under the scroll area.
         self._footer = QLabel("")
         self._footer.setWordWrap(True)
-        self._footer.setFont(QFont(FONT_MONO, 7))
+        self._footer.setFont(ui_font(TypeScale.DATA))
         self._footer.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
 
         self._rebuild_body()
@@ -4081,23 +4032,18 @@ class ProvidersOverlay(_HudOverlay):
 
         row = QHBoxLayout()
         row.setSpacing(8)
-        apply_btn = QPushButton("▸  " + self._tr("SAVE  &  APPLY"))
+        apply_btn = QPushButton(self._tr("Save and apply"))
         self._apply_btn = apply_btn
-        apply_btn.setFixedHeight(34)
-        apply_btn.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
+        apply_btn.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
         apply_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        apply_btn.setStyleSheet(f"""
-            QPushButton {{ background: {C.PRI_GHO}; color: {C.ACCENT_TEXT};
-                border: 1px solid {C.PRI_DIM}; border-radius: 4px; }}
-            QPushButton:hover {{ background: {C.BORDER}; border-color: {C.PRI}; }}
-        """)
+        set_kind(apply_btn, "primary")
         apply_btn.clicked.connect(self._apply)
         row.addWidget(apply_btn, 2)
 
-        defaults_btn = QPushButton(self._tr("MAKE DEFAULT"))
+        defaults_btn = QPushButton(self._tr("Make default"))
         self._defaults_button = defaults_btn
         defaults_btn.setFixedHeight(34)
-        defaults_btn.setFont(QFont(FONT_MONO, 8, QFont.Weight.DemiBold))
+        defaults_btn.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
         defaults_btn.setAccessibleName(self._tr("Make AI Providers default"))
         defaults_btn.setToolTip(
             self._tr(
@@ -4109,14 +4055,9 @@ class ProvidersOverlay(_HudOverlay):
 
         close = QPushButton(self._tr("CLOSE"))
         self._close_button = close
-        close.setFixedHeight(34)
-        close.setFont(QFont(FONT_MONO, 9))
+        close.setFont(ui_font(TypeScale.SECONDARY))
         close.setCursor(Qt.CursorShape.PointingHandCursor)
-        close.setStyleSheet(f"""
-            QPushButton {{ background: transparent; color: {C.TEXT_MED};
-                border: 1px solid {C.BORDER}; border-radius: 4px; }}
-            QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
-        """)
+        set_kind(close, "ghost")
         close.clicked.connect(self.hide)
         row.addWidget(close, 1)
         outer.addLayout(row)
@@ -4197,7 +4138,7 @@ class ProvidersOverlay(_HudOverlay):
                 ProvidersOverlay {{
                     background: {C.PANEL};
                     border: 1px solid {C.BORDER_B};
-                    border-radius: 8px;
+                    border-radius: {Radius.FIELD}px;
                 }}
             """)
             self.setFixedWidth(self._OW)
@@ -4224,13 +4165,13 @@ class ProvidersOverlay(_HudOverlay):
         b.setCursor(Qt.CursorShape.PointingHandCursor)
         b.setText(self._tr(title))
         b.setToolTip(self._tr(body))
-        b.setFont(QFont(FONT_UI, 9, QFont.Weight.DemiBold))
+        b.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
         b.setStyleSheet(f"""
-            QPushButton {{ background:{C.PANEL}; color:{C.TEXT_MED};
-                border:1px solid {C.BORDER}; border-radius:8px;
-                padding:10px; text-align:left; }}
-            QPushButton:checked {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT};
-                border:1px solid {C.PRI_DIM}; }}
+            QPushButton {{ background:{C.PANEL2}; color:{C.TEXT_MED};
+                border:1px solid {C.BORDER}; border-radius:{Radius.MD}px;
+                padding:10px 12px; text-align:left; }}
+            QPushButton:checked {{ background:{C.PANEL3}; color:{C.WHITE};
+                border:1px solid {C.BORDER_B}; }}
             QPushButton:hover {{ border-color:{C.BORDER_B}; }}
         """)
         b.clicked.connect(lambda _=0, v=value: self._set_mode(v))
@@ -4464,13 +4405,12 @@ class ProvidersOverlay(_HudOverlay):
         w = QWidget()
         w.setMinimumWidth(0)
         w.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        w.setStyleSheet(
-            f"background: {C.PANEL}; border: 1px solid {C.BORDER}; "
-            f"border-radius: 5px;"
-        )
+        w.setObjectName("ProviderPart")
+        solid(w)
+        w.setStyleSheet(part_qss("QWidget#ProviderPart"))
         lay = QVBoxLayout(w)
-        lay.setContentsMargins(12, 10, 12, 11)
-        lay.setSpacing(5)
+        lay.setContentsMargins(0, Space.LG, 0, Space.SM)
+        lay.setSpacing(Space.SM)
         for tw in title_widgets:
             lay.addWidget(tw)
         return w, lay
@@ -4480,9 +4420,15 @@ class ProvidersOverlay(_HudOverlay):
     ) -> QLabel:
         lb = QLabel(self._tr(text))
         lb.setWordWrap(True)
+        pixels = {7: TypeScale.DATA, 8: TypeScale.SECONDARY}
         lb.setFont(
-            QFont(FONT_MONO, size, QFont.Weight.Bold if bold else QFont.Weight.Normal)
+            ui_font(
+                pixels.get(size, TypeScale.SECTION),
+                Weights.DEMIBOLD if bold else Weights.REGULAR,
+            )
         )
+        if bold and colour == C.PRI:
+            colour = C.WHITE  # a title; ice is for what can be pressed
         lb.setStyleSheet(
             f"color: {colour or C.TEXT_MED}; background: transparent; " f"border: none;"
         )
@@ -4490,44 +4436,27 @@ class ProvidersOverlay(_HudOverlay):
 
     def _combo(self) -> QComboBox:
         box = _ScrollSafeCombo()
-        box.setFont(QFont(FONT_MONO, 8))
+        box.setFont(ui_font(TypeScale.SECONDARY))
         box.setMinimumWidth(0)
         box.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        box.setFixedHeight(29)
-        box.setStyleSheet(
-            f"QComboBox {{ background: {C.DARK}; color: {C.TEXT}; "
-            f"border: 1px solid {C.BORDER}; border-radius: 3px; padding: 3px 9px; }}"
-            f"QComboBox:hover {{ border-color: {C.BORDER_B}; }}"
-            f"QComboBox::drop-down {{ border: none; width: 18px; }}"
-            f"QComboBox QAbstractItemView {{ background: {C.DARK}; color: {C.TEXT}; "
-            f"selection-background-color: {C.PRI_GHO}; "
-            f"border: 1px solid {C.BORDER_B}; padding: 2px; }}"
-        )
         return box
 
     def _line(self, text: str = "") -> QLineEdit:
         w = QLineEdit(text)
-        w.setFont(QFont(FONT_MONO, 9))
+        w.setFont(ui_font(TypeScale.SECONDARY))
         w.setMinimumWidth(0)
-        w.setMinimumHeight(34)
-        w.setFixedHeight(34)
         w.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        w.setStyleSheet(
-            f"QLineEdit {{ background: {C.DARK}; color: {C.TEXT}; "
-            f"border: 1px solid {C.BORDER}; border-radius: 4px; padding: 4px 10px; }}"
-            f"QLineEdit:focus {{ border-color: {C.PRI_DIM}; }}"
-        )
         return w
 
     def _btn(self, text: str, slot, colour: str = None) -> QPushButton:
         b = QPushButton(self._tr(text))
         b.setFixedHeight(25)
-        b.setFont(QFont(FONT_MONO, 7, QFont.Weight.Bold))
+        b.setFont(ui_font(TypeScale.DATA, Weights.DEMIBOLD))
         b.setCursor(Qt.CursorShape.PointingHandCursor)
         col = colour or C.TEXT_MED
         b.setStyleSheet(f"""
             QPushButton {{ background: transparent; color: {col};
-                border: 1px solid {C.BORDER}; border-radius: 3px; padding: 0 12px; }}
+                border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; padding: 0 12px; }}
             QPushButton:hover {{ border-color: {C.BORDER_B}; color: {C.TEXT}; }}
         """)
         b.clicked.connect(slot)
@@ -4700,10 +4629,7 @@ class ProvidersOverlay(_HudOverlay):
 
         open_studio = QPushButton(self._tr("Open Google AI Studio"))
         open_studio.setObjectName("gemini_open_ai_studio")
-        open_studio.setStyleSheet(
-            f"QPushButton {{ color:{C.ACCENT_TEXT}; background:transparent; border:0; text-align:left; padding:2px; }}"
-            f"QPushButton:hover {{ color:{C.TEXT}; background:{C.PRI_GHO}; }}"
-        )
+        set_kind(open_studio, "link")
         open_studio.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl("https://aistudio.google.com/apikey"))
         )
@@ -4720,17 +4646,10 @@ class ProvidersOverlay(_HudOverlay):
         buttons = QHBoxLayout()
         save = QPushButton(self._tr("Verify and save key"))
         save.setObjectName("gemini_key_save")
-        save.setStyleSheet(
-            f"QPushButton {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO}; border:1px solid {C.PRI_DIM}; border-radius:6px; padding:7px 10px; font-weight:600; }}"
-            f"QPushButton:hover {{ background:{C.PRI_GHO}; border-color:{C.PRI}; }}"
-        )
         save.clicked.connect(self._verify_gemini_key)
         remove = QPushButton(self._tr("Remove key"))
         remove.setObjectName("gemini_key_remove")
-        remove.setStyleSheet(
-            f"QPushButton {{ color:{C.RED_TEXT}; background:{C.PANEL2}; border:1px solid {C.BORDER}; border-radius:6px; padding:7px 10px; }}"
-            f"QPushButton:hover {{ background:{C.PRI_GHO}; border-color:{C.RED}; }}"
-        )
+        set_kind(remove, "quiet-danger")
         remove.setEnabled(bool(get_gemini_key()))
         remove.clicked.connect(self._remove_gemini_key)
         self._gemini_key_remove = remove
@@ -5146,7 +5065,7 @@ class ProvidersOverlay(_HudOverlay):
         QTimer.singleShot(0, self._rebuild_body)
 
     def _sidecar_box_widget(self) -> QWidget:
-        head = self._label("⚡  BACKGROUND REQUESTS", 9, C.PRI, bold=True)
+        head = self._label("Background requests", 9, C.PRI, bold=True)
         w, lay = self._box([head])
         lay.addWidget(
             self._label(
@@ -5666,7 +5585,7 @@ class ClipboardPanel(QWidget):
             QWidget#ClipboardPanel {{
                 background: {C.PANEL};
                 border: 1px solid {C.BORDER_B};
-                border-radius: 11px;
+                border-radius: {Radius.LG}px;
             }}
         """)
         self.setFixedWidth(self._W)
@@ -5680,20 +5599,20 @@ class ClipboardPanel(QWidget):
         hdr = QHBoxLayout()
         hdr.setSpacing(6)
         icon_lbl = QLabel("JARVIS")
-        icon_lbl.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
+        icon_lbl.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
         icon_lbl.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         hdr.addWidget(icon_lbl)
         hdr.addStretch()
         context_lbl = QLabel("QUICK ACTIONS")
-        context_lbl.setFont(QFont(FONT_MONO, 7, QFont.Weight.Bold))
+        context_lbl.setFont(ui_font(TypeScale.DATA, Weights.DEMIBOLD))
         context_lbl.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
         hdr.addWidget(context_lbl)
         x_btn = QPushButton("✕")
         x_btn.setFixedSize(22, 22)
-        x_btn.setFont(QFont(FONT_MONO, 8))
+        x_btn.setFont(ui_font(TypeScale.SECONDARY))
         x_btn.setStyleSheet(
             f"QPushButton {{ color: {C.TEXT_DIM}; background: transparent; "
-            f"border: 1px solid transparent; border-radius: 6px; }}"
+            f"border: 1px solid transparent; border-radius: {Radius.FIELD}px; }}"
             f"QPushButton:hover {{ color: {C.TEXT}; background: {C.PANEL2}; "
             f"border-color: {C.BORDER}; }}"
         )
@@ -5703,10 +5622,10 @@ class ClipboardPanel(QWidget):
         lay.addLayout(hdr)
 
         self._preview = QLabel()
-        self._preview.setFont(QFont(FONT_UI, 9))
+        self._preview.setFont(ui_font(TypeScale.SECONDARY))
         self._preview.setStyleSheet(f"""
             color: {C.TEXT}; background: {C.PANEL2};
-            border: 1px solid {C.BORDER}; border-radius: 6px; padding: 5px 8px;
+            border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; padding: 5px 8px;
         """)
         self._preview.setWordWrap(False)
         self._preview.setFixedHeight(30)
@@ -5716,7 +5635,7 @@ class ClipboardPanel(QWidget):
         btn_row.setSpacing(6)
         _bs = (
             f"QPushButton {{ background: {C.PANEL2}; color: {C.TEXT_MED}; "
-            f"border: 1px solid {C.BORDER}; border-radius: 6px; padding: 5px 7px; }}"
+            f"border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; padding: 5px 7px; }}"
             f"QPushButton:hover {{ color: {C.ACCENT_TEXT}; background: {C.PRI_GHO}; "
             f"border-color: {C.PRI_DIM}; }}"
         )
@@ -5728,7 +5647,7 @@ class ClipboardPanel(QWidget):
         ]:
             b = QPushButton(label)
             b.setFixedHeight(30)
-            b.setFont(QFont(FONT_UI, 8, QFont.Weight.DemiBold))
+            b.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setStyleSheet(_bs)
             b.clicked.connect(lambda _, c=cmd_fmt: self._trigger(c))
@@ -6103,7 +6022,7 @@ class CursorRadialMenu(QWidget):
             QWidget#CursorQuickActions {{
                 background: {C.PANEL};
                 border: 1px solid {C.BORDER_B};
-                border-radius: 12px;
+                border-radius: {Radius.LG}px;
             }}
             QLabel {{ background: transparent; border: none; }}
         """)
@@ -6114,11 +6033,11 @@ class CursorRadialMenu(QWidget):
         root.setSpacing(4)
         header = QHBoxLayout()
         title = QLabel("JARVIS")
-        title.setFont(QFont(FONT_MONO, 7, QFont.Weight.Bold))
+        title.setFont(ui_font(TypeScale.DATA, Weights.DEMIBOLD))
         title.setStyleSheet(f"color:{C.ACCENT_TEXT};")
         header.addWidget(title)
         subtitle = QLabel("QUICK ACTIONS")
-        subtitle.setFont(QFont(FONT_MONO, 6, QFont.Weight.Bold))
+        subtitle.setFont(ui_font(TypeScale.MICRO, Weights.DEMIBOLD))
         subtitle.setStyleSheet(f"color:{C.TEXT_DIM};")
         header.addWidget(subtitle)
         header.addStretch(1)
@@ -6128,7 +6047,7 @@ class CursorRadialMenu(QWidget):
         close.clicked.connect(self.hide)
         close.setStyleSheet(
             f"QPushButton {{ color:{C.TEXT_DIM}; background:transparent; "
-            f"border:1px solid transparent; border-radius:6px; }}"
+            f"border:1px solid transparent; border-radius:{Radius.FIELD}px; }}"
             f"QPushButton:hover {{ color:{C.TEXT}; background:{C.PANEL2}; "
             f"border-color:{C.BORDER}; }}"
         )
@@ -6151,7 +6070,7 @@ class CursorRadialMenu(QWidget):
         self.prompt.textEdited.connect(self._keep_prompt_open)
         self.prompt.setStyleSheet(
             f"QLineEdit {{ background:{C.PANEL2}; color:{C.TEXT}; "
-            f"border:1px solid {C.BORDER}; border-radius:7px; padding:5px 9px; }}"
+            f"border:1px solid {C.BORDER}; border-radius:{Radius.FIELD}px; padding:5px 9px; }}"
             f"QLineEdit:focus {{ border-color:{C.PRI_DIM}; }}"
         )
         prompt_row.addWidget(self.prompt, 1)
@@ -6160,7 +6079,7 @@ class CursorRadialMenu(QWidget):
         self.send_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.send_button.setStyleSheet(
             f"QPushButton {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; "
-            f"border:1px solid {C.PRI_DIM}; border-radius:7px; font-weight:bold; }}"
+            f"border:1px solid {C.PRI_DIM}; border-radius:{Radius.FIELD}px; font-weight:bold; }}"
             f"QPushButton:hover {{ background:{C.PANEL2}; border-color:{C.PRI}; }}"
         )
         self.send_button.clicked.connect(self._send_prompt)
@@ -6208,7 +6127,7 @@ class CursorRadialMenu(QWidget):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setStyleSheet(
                 f"QPushButton {{ background:{C.PANEL2}; color:{C.TEXT_MED}; "
-                f"border:1px solid {C.BORDER}; border-radius:6px; padding:5px 4px; "
+                f"border:1px solid {C.BORDER}; border-radius:{Radius.FIELD}px; padding:5px 4px; "
                 f"font: 8pt '{FONT_UI}'; }}"
                 f"QPushButton:hover {{ color:{C.ACCENT_TEXT}; border-color:{C.PRI_DIM}; "
                 f"background:{C.PRI_GHO}; }}"
@@ -6477,7 +6396,7 @@ class CursorAnswerBubble(QWidget):
         self.setFixedSize(390, 278)
         self.setStyleSheet(
             f"QWidget#CursorAnswer {{ background:{C.PANEL}; color:{C.TEXT}; "
-            f"border:1px solid {C.BORDER_B}; border-radius:10px; }}"
+            f"border:1px solid {C.BORDER_B}; border-radius:{Radius.MD}px; }}"
         )
         self.setObjectName("CursorAnswer")
         layout = QVBoxLayout(self)
@@ -6485,7 +6404,7 @@ class CursorAnswerBubble(QWidget):
         layout.setSpacing(7)
         header = QHBoxLayout()
         title = QLabel("◈  SCREEN REGION")
-        title.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
+        title.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
         title.setStyleSheet(f"color:{C.ACCENT_TEXT}; background:transparent;")
         header.addWidget(title)
         header.addStretch(1)
@@ -6504,7 +6423,7 @@ class CursorAnswerBubble(QWidget):
         self._question.setText("Explain what is shown here")
         self._question.setStyleSheet(
             f"QLineEdit {{ background:{C.PANEL2}; color:{C.TEXT}; "
-            f"border:1px solid {C.BORDER}; border-radius:5px; padding:5px 8px; }}"
+            f"border:1px solid {C.BORDER}; border-radius:{Radius.FIELD}px; padding:5px 8px; }}"
         )
         layout.addWidget(self._question)
         self._analyze = QPushButton("ANALYZE SELECTED AREA")
@@ -6513,7 +6432,7 @@ class CursorAnswerBubble(QWidget):
         )
         self._analyze.setStyleSheet(
             f"QPushButton {{ background:{C.PRI_GHO}; color:{C.ACCENT_TEXT}; "
-            f"border:1px solid {C.BORDER_B}; border-radius:5px; padding:6px; }}"
+            f"border:1px solid {C.BORDER_B}; border-radius:{Radius.FIELD}px; padding:6px; }}"
             f"QPushButton:hover {{ border-color:{C.PRI}; }}"
         )
         layout.addWidget(self._analyze)
@@ -6522,7 +6441,7 @@ class CursorAnswerBubble(QWidget):
         self._answer.setPlainText("Select a question above, then analyze the crop.")
         self._answer.setStyleSheet(
             f"QTextBrowser {{ background:{C.PANEL2}; color:{C.TEXT}; "
-            f"border:1px solid {C.BORDER}; border-radius:5px; padding:5px; }}"
+            f"border:1px solid {C.BORDER}; border-radius:{Radius.FIELD}px; padding:5px; }}"
         )
         layout.addWidget(self._answer, 1)
         footer = QHBoxLayout()
@@ -6533,7 +6452,7 @@ class CursorAnswerBubble(QWidget):
         )
         self._copy.setStyleSheet(
             f"QPushButton {{ color:{C.TEXT_MED}; background:transparent; "
-            f"border:1px solid {C.BORDER}; border-radius:4px; padding:4px 8px; }}"
+            f"border:1px solid {C.BORDER}; border-radius:{Radius.FIELD}px; padding:4px 8px; }}"
             f"QPushButton:hover {{ color:{C.ACCENT_TEXT}; border-color:{C.PRI}; }}"
         )
         footer.addWidget(self._copy)
@@ -6595,7 +6514,7 @@ class PluginSettingsOverlay(QWidget):
             PluginSettingsOverlay {{
                 background: {C.PANEL};
                 border: 1px solid {C.BORDER_B};
-                border-radius: 6px;
+                border-radius: {Radius.FIELD}px;
             }}
         """)
         self._sections = sections or []
@@ -6606,7 +6525,7 @@ class PluginSettingsOverlay(QWidget):
 
         self._fs = (
             f"QLineEdit {{ background: {C.PANEL2}; color: {C.TEXT}; "
-            f"border: 1px solid {C.BORDER}; border-radius: 3px; padding: 4px 8px; }}"
+            f"border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; padding: 4px 8px; }}"
             f"QLineEdit:focus {{ border: 1px solid {C.PRI}; }}"
         )
 
@@ -6614,7 +6533,7 @@ class PluginSettingsOverlay(QWidget):
         root.setContentsMargins(22, 16, 22, 16)
         root.setSpacing(8)
 
-        root.addWidget(self._lbl("⚙  PLUGIN SETTINGS", 12, True))
+        root.addWidget(self._lbl("Plugin settings", 12, True))
         sep = QFrame()
         sep.setFrameShape(QFrame.Shape.HLine)
         sep.setStyleSheet(f"color: {C.BORDER}; margin: 2px 0;")
@@ -6650,27 +6569,17 @@ class PluginSettingsOverlay(QWidget):
         btn_row = QHBoxLayout()
         btn_row.setSpacing(8)
         if self._sections:
-            save_btn = QPushButton("▸  SAVE")
-            save_btn.setFixedHeight(34)
-            save_btn.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
+            save_btn = QPushButton("Save")
+            save_btn.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
             save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            save_btn.setStyleSheet(f"""
-                QPushButton {{ background: transparent; color: {C.ACCENT_TEXT};
-                    border: 1px solid {C.PRI_DIM}; border-radius: 3px; }}
-                QPushButton:hover {{ background: {C.PRI_GHO}; border: 1px solid {C.PRI}; }}
-            """)
+            set_kind(save_btn, "primary")
             save_btn.clicked.connect(self._save_all)
             btn_row.addWidget(save_btn)
 
-        close_btn = QPushButton("CLOSE")
-        close_btn.setFixedHeight(34)
-        close_btn.setFont(QFont(FONT_MONO, 9))
+        close_btn = QPushButton("Close")
+        close_btn.setFont(ui_font(TypeScale.SECONDARY))
         close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        close_btn.setStyleSheet(f"""
-            QPushButton {{ background: transparent; color: {C.TEXT_MED};
-                border: 1px solid {C.BORDER}; border-radius: 3px; }}
-            QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
-        """)
+        set_kind(close_btn, "ghost")
         close_btn.clicked.connect(self.closed.emit)
         close_btn.clicked.connect(self.hide)
         btn_row.addWidget(close_btn)
@@ -6683,10 +6592,17 @@ class PluginSettingsOverlay(QWidget):
         w = QLabel(txt)
         w.setAlignment(align)
         w.setWordWrap(True)
-        w.setFont(
-            QFont(FONT_MONO, fs, QFont.Weight.Bold if bold else QFont.Weight.Normal)
-        )
+        # Titles are neutral; ice is for what can be pressed.
+        color = C.WHITE if color == C.ACCENT_TEXT else color
         w.setStyleSheet(f"color: {color}; background: transparent;")
+        w.setFont(
+            ui_font(
+                {8: TypeScale.SECONDARY, 10: TypeScale.SECTION, 12: TypeScale.ANSWER}.get(
+                    fs, TypeScale.DATA if fs < 8 else TypeScale.SECONDARY
+                ),
+                Weights.DEMIBOLD if bold else Weights.REGULAR,
+            )
+        )
         return w
 
     def _build_section(self, form: QVBoxLayout, sec: dict):
@@ -6707,35 +6623,25 @@ class PluginSettingsOverlay(QWidget):
             default = field.get("default")
             stored = values.get(key, default)
 
-            form.addWidget(self._lbl(label.upper(), 8, color=C.TEXT_DIM))
+            form.addWidget(self._lbl(label, 8, color=C.TEXT_MED))
 
             if ftype == "choice":
                 w = QComboBox()
                 w.addItems([str(o) for o in field.get("options", [])])
-                w.setFont(QFont(FONT_MONO, 9))
-                w.setFixedHeight(30)
-                w.setStyleSheet(
-                    f"QComboBox {{ background: {C.PANEL2}; color: {C.TEXT}; "
-                    f"border: 1px solid {C.BORDER}; border-radius: 3px; padding: 2px 8px; }}"
-                    f"QComboBox QAbstractItemView {{ background: {C.PANEL2}; color: {C.TEXT}; "
-                    f"selection-background-color: {C.PRI_GHO}; }}"
-                )
+                w.setFont(ui_font(TypeScale.SECONDARY))
                 if stored is not None:
                     w.setCurrentText(str(stored))
             elif ftype == "toggle":
                 w = QPushButton()
                 w.setCheckable(True)
                 w.setChecked(bool(stored))
-                w.setFixedHeight(28)
-                w.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
+                w.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
                 w.setCursor(Qt.CursorShape.PointingHandCursor)
                 self._style_toggle(w)
                 w.toggled.connect(lambda _=False, b=w: self._style_toggle(b))
             else:  # text / password
                 w = QLineEdit("" if stored is None else str(stored))
-                w.setFont(QFont(FONT_MONO, 10))
-                w.setFixedHeight(30)
-                w.setStyleSheet(self._fs)
+                w.setFont(ui_font(TypeScale.SECTION))
                 if field.get("placeholder"):
                     w.setPlaceholderText(str(field["placeholder"]))
                 if ftype in ("password", "passcode"):
@@ -6753,14 +6659,8 @@ class PluginSettingsOverlay(QWidget):
         if isinstance(action, dict) and callable(action.get("run")):
             form.addSpacing(2)
             ab = QPushButton(str(action.get("label") or "TEST"))
-            ab.setFixedHeight(30)
-            ab.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
+            ab.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
             ab.setCursor(Qt.CursorShape.PointingHandCursor)
-            ab.setStyleSheet(f"""
-                QPushButton {{ background: {C.PANEL2}; color: {C.ACCENT_TEXT};
-                    border: 1px solid {C.PRI_DIM}; border-radius: 3px; }}
-                QPushButton:hover {{ background: {C.PRI_GHO}; border-color: {C.PRI}; }}
-            """)
             ab.clicked.connect(lambda _=False, n=ns: self._run_action(n))
             form.addWidget(ab)
 
@@ -6779,12 +6679,12 @@ class PluginSettingsOverlay(QWidget):
         if on:
             btn.setStyleSheet(
                 f"QPushButton {{ background: {C.PRI_GHO}; color: {C.TEXT_MED}; "
-                f"border: 1px solid {C.PRI}; border-radius: 3px; }}"
+                f"border: 1px solid {C.PRI}; border-radius: 8px; }}"
             )
         else:
             btn.setStyleSheet(
                 f"QPushButton {{ background: transparent; color: {C.TEXT_MED}; "
-                f"border: 1px solid {C.BORDER}; border-radius: 3px; }}"
+                f"border: 1px solid {C.BORDER}; border-radius: 8px; }}"
             )
 
     # ── data ──────────────────────────────────────────────────────────────────
@@ -6896,7 +6796,7 @@ class RemoteKeyOverlay(QWidget):
             RemoteKeyOverlay {{
                 background: {C.PANEL};
                 border: 1px solid {C.BORDER_B};
-                border-radius: 14px;
+                border-radius: {Radius.LG}px;
             }}
         """)
         self._expiry = time.time() + expiry_secs
@@ -6914,7 +6814,12 @@ class RemoteKeyOverlay(QWidget):
             w = QLabel(txt)
             w.setAlignment(align)
             w.setFont(
-                QFont(FONT_MONO, fs, QFont.Weight.Bold if bold else QFont.Weight.Normal)
+                ui_font(
+                {8: TypeScale.SECONDARY, 10: TypeScale.SECTION, 12: TypeScale.ANSWER}.get(
+                    fs, TypeScale.DATA if fs < 8 else TypeScale.SECONDARY
+                ),
+                Weights.DEMIBOLD if bold else Weights.REGULAR,
+            )
             )
             w.setStyleSheet(f"color: {color}; background: transparent;")
             w.setWordWrap(True)
@@ -6931,7 +6836,7 @@ class RemoteKeyOverlay(QWidget):
         self._qr_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._qr_label.setFixedSize(176, 176)
         self._qr_label.setStyleSheet(
-            "background: white; border-radius: 10px; padding: 4px;"
+            f"background: white; border-radius: {Radius.MD}px; padding: 4px;"
         )
         qr_row = QHBoxLayout()
         qr_row.addStretch()
@@ -6997,7 +6902,7 @@ class RemoteKeyOverlay(QWidget):
         )
 
         self._url_lbl = QLabel(self._manual_url)
-        self._url_lbl.setFont(QFont(FONT_MONO, 8))
+        self._url_lbl.setFont(ui_font(TypeScale.SECONDARY))
         self._url_lbl.setStyleSheet(f"color: {C.PRI_DIM}; background: transparent;")
         self._url_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._url_lbl.setTextInteractionFlags(
@@ -7006,12 +6911,12 @@ class RemoteKeyOverlay(QWidget):
         lay.addWidget(self._url_lbl)
 
         self._key_lbl = QLabel(key)
-        self._key_lbl.setFont(QFont(FONT_MONO, 28, QFont.Weight.Bold))
+        self._key_lbl.setFont(ui_font(37, Weights.DEMIBOLD))
         self._key_lbl.setStyleSheet(f"""
             color: {C.ACC_TEXT};
             background: {C.PANEL2};
             border: 1px solid {C.BORDER_B};
-            border-radius: 8px;
+            border-radius: {Radius.FIELD}px;
             padding: 6px 4px;
             letter-spacing: 10px;
         """)
@@ -7019,7 +6924,7 @@ class RemoteKeyOverlay(QWidget):
         lay.addWidget(self._key_lbl)
 
         self._timer_lbl = QLabel()
-        self._timer_lbl.setFont(QFont(FONT_MONO, 8))
+        self._timer_lbl.setFont(ui_font(TypeScale.SECONDARY))
         self._timer_lbl.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
         self._timer_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(self._timer_lbl)
@@ -7028,12 +6933,12 @@ class RemoteKeyOverlay(QWidget):
         btn_row.setSpacing(8)
         new_btn = QPushButton("NEW KEY")
         new_btn.setFixedHeight(32)
-        new_btn.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
+        new_btn.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
         new_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         new_btn.setStyleSheet(f"""
             QPushButton {{
                 background: {C.PANEL}; color: {C.ACCENT_TEXT};
-                border: 1px solid {C.PRI_DIM}; border-radius: 5px;
+                border: 1px solid {C.PRI_DIM}; border-radius: {Radius.FIELD}px;
             }}
             QPushButton:hover {{ background: {C.PRI_GHO}; border: 1px solid {C.PRI}; }}
         """)
@@ -7042,12 +6947,12 @@ class RemoteKeyOverlay(QWidget):
 
         close_btn = QPushButton("DISMISS")
         close_btn.setFixedHeight(32)
-        close_btn.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
+        close_btn.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
         close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         close_btn.setStyleSheet(f"""
             QPushButton {{
                 background: transparent; color: {C.TEXT_MED};
-                border: 1px solid {C.BORDER}; border-radius: 5px;
+                border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px;
             }}
             QPushButton:hover {{ color: {C.TEXT}; border: 1px solid {C.BORDER_B}; }}
         """)
@@ -7093,15 +6998,15 @@ class RemoteKeyOverlay(QWidget):
             )
         except ImportError:
             self._qr_label.setText("pip install\nqrcode[pil]")
-            self._qr_label.setFont(QFont(FONT_MONO, 8))
+            self._qr_label.setFont(ui_font(TypeScale.SECONDARY))
             self._qr_label.setStyleSheet(
-                "color: #888; background: white; border-radius: 10px; padding: 4px;"
+                f"color: #888; background: white; border-radius: {Radius.MD}px; padding: 4px;"
             )
         except Exception:
             self._qr_label.setText(url[:28])
-            self._qr_label.setFont(QFont(FONT_MONO, 7))
+            self._qr_label.setFont(ui_font(TypeScale.DATA))
             self._qr_label.setStyleSheet(
-                f"color: {C.ACCENT_TEXT}; background: white; border-radius: 10px; padding: 4px;"
+                f"color: {C.ACCENT_TEXT}; background: white; border-radius: {Radius.MD}px; padding: 4px;"
             )
 
     def _tick(self):
@@ -7119,14 +7024,14 @@ class RemoteKeyOverlay(QWidget):
             color: {C.GREEN_TEXT};
             background: {C.PRI_GHO};
             border: 2px solid {C.BORDER};
-            border-radius: 8px;
+            border-radius: {Radius.FIELD}px;
             padding: 6px 4px;
             letter-spacing: 4px;
         """)
         self._qr_label.setText("✓")
-        self._qr_label.setFont(QFont(FONT_MONO, 54, QFont.Weight.Bold))
+        self._qr_label.setFont(ui_font(72, Weights.DEMIBOLD))
         self._qr_label.setStyleSheet(
-            f"color: {C.GREEN_TEXT}; background: {C.PANEL2}; border-radius: 10px;"
+            f"color: {C.GREEN_TEXT}; background: {C.PANEL2}; border-radius: {Radius.MD}px;"
         )
         self._timer_lbl.setText("Phone connected — JARVIS ready")
         self._timer_lbl.setStyleSheet(f"color: {C.GREEN_TEXT}; background: transparent;")
@@ -7149,7 +7054,7 @@ class RemoteKeyOverlay(QWidget):
                     color: {C.ACC_TEXT};
                     background: {C.PANEL2};
                     border: 1px solid {C.BORDER_B};
-                    border-radius: 8px;
+                    border-radius: {Radius.FIELD}px;
                     padding: 6px 4px;
                     letter-spacing: 10px;
                 """)
@@ -7319,20 +7224,22 @@ class MiniOrb(QWidget):
         self.setObjectName("MiniOrb")
         root = QVBoxLayout(self)
         self._root_layout = root
-        root.setContentsMargins(6, 5, 6, 5)
+        root.setContentsMargins(8, 6, 8, 8)
         root.setSpacing(4)
         bar = QHBoxLayout()
-        bar.setSpacing(4)
+        bar.setSpacing(2)
         self.orb = _MiniOrbPaint(self)
         self.orb.clicked.connect(self._expand)
         bar.addWidget(self.orb)
+        bar.addSpacing(4)
         self.title = _MiniOrbTitle(self)
         self.title.setText("JARVIS")
-        self.title.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
+        self.title.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD, Tracking.STATE))
         self.title.setToolTip("Drag to move JARVIS Mini")
         bar.addWidget(self.title)
-        self.status = QLabel("• READY")
-        self.status.setFont(QFont(FONT_MONO, 7))
+        self.status = QLabel("Ready")
+        self.status.setFont(ui_font(TypeScale.DATA))
+        bar.addSpacing(4)
         bar.addWidget(self.status)
         bar.addStretch(1)
         self.full_button = self._icon_button(
@@ -7346,7 +7253,7 @@ class MiniOrb(QWidget):
         )
         bar.addWidget(self.mic)
         self.stop_button = self._icon_button(
-            "stop.svg", "Interrupt JARVIS", owner._do_interrupt
+            "stop.svg", "Interrupt JARVIS", owner._do_interrupt, "RED_TEXT"
         )
         bar.addWidget(self.stop_button)
         self.collapse_button = self._icon_button(
@@ -7372,7 +7279,9 @@ class MiniOrb(QWidget):
             "attach.svg", "Attach a file", self._attach
         )
         row.addWidget(self.attach_button)
-        self.send_button = self._icon_button("send.svg", "Send message", self._send)
+        self.send_button = self._icon_button(
+            "send-solid.svg", "Send message", self._send
+        )
         row.addWidget(self.send_button)
         root.addLayout(row)
         self._timer = QTimer(self)
@@ -7380,63 +7289,49 @@ class MiniOrb(QWidget):
         self._timer.start(40)
         self._tick()
         self._apply_theme()
-        self.setFixedSize(292, 68)
+        self.setFixedSize(300, 76)
+        self.prompt.setFocus()  # or the first button gets the keyboard's ring
         screen = QApplication.primaryScreen().availableGeometry()
         self.move(
             screen.right() - self.width() - 24, screen.bottom() - self.height() - 48
         )
 
-    def _icon_button(self, filename: str, hint: str, callback) -> QPushButton:
-        button = QPushButton()
-        icon = QIcon(str(BASE_DIR / "assets" / "icons" / filename))
-        button._mini_original_icon = icon
-        button.setIcon(icon)
-        button.setIconSize(QSize(15, 15))
-        button.setFixedSize(25, 25)
-        button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.setToolTip(hint)
-        button.setAccessibleName(hint)
+    def _icon_button(
+        self, filename: str, hint: str, callback, tone: str = ""
+    ) -> IconButton:
+        button = IconButton(filename, hint, size=(26, 26), glyph=15, tone=tone)
         button.clicked.connect(callback)
         return button
 
     def _apply_theme(self):
+        solid(self)
         self.setStyleSheet(
-            f"QWidget#MiniOrb {{ background:{C.PANEL}; color:{C.TEXT}; "
-            f"border:1px solid {C.BORDER}; border-radius:8px; }}"
-            f"QLineEdit {{ background:{C.PANEL2}; color:{C.TEXT}; "
-            f"border:1px solid {C.BORDER}; border-radius:5px; padding:3px 6px; }}"
-            f"QLineEdit:focus {{ border-color:{C.PRI_DIM}; }}"
-            f"QPushButton {{ background:{C.PANEL2}; color:{C.ACCENT_TEXT}; "
-            f"border:1px solid {C.BORDER}; border-radius:5px; padding:0; }}"
-            f"QPushButton:hover {{ background:{C.PRI_GHO}; border-color:{C.PRI_DIM}; }}"
+            float_qss("QWidget#MiniOrb", radius=Radius.MD)
+            + f"QLineEdit {{ background:{C.PANEL2}; color:{C.WHITE}; "
+            f"border:1px solid {C.BORDER_A}; border-radius:{Radius.FIELD}px; "
+            f"padding:3px 8px; placeholder-text-color:{C.TEXT_DIM}; }}"
+            f"QLineEdit:focus {{ border-color:{C.FOCUS}; }}"
         )
-        self.title.setStyleSheet(f"color:{C.ACCENT_TEXT}; border:none; background:transparent;")
-        self.status.setStyleSheet(
-            f"color:{C.TEXT_DIM}; border:none; background:transparent;"
-        )
-        light = current_theme_mode() == "light"
-        for button in self.findChildren(QPushButton):
-            original = button._mini_original_icon
-            button.setIcon(
-                _tint_icon(original, C.ACCENT_TEXT) if light else original
+        for label, token in ((self.title, "TEXT"), (self.status, "TEXT_MED")):
+            label.setStyleSheet(
+                f"color:{getattr(C, token)}; border:none; background:transparent;"
             )
+        for button in self.findChildren(IconButton):
+            button.restyle()
         self._update_mic_button(force=True)
+
+    apply_jarvis_theme = _apply_theme
 
     def _update_mic_button(self, force: bool = False):
         muted = self.owner._muted
         if muted == self._last_muted and not force:
             return
         self._last_muted = muted
-        icon_name = "microphone-muted.svg" if muted else "microphone.svg"
-        icon = QIcon(str(BASE_DIR / "assets" / "icons" / icon_name))
-        self.mic._mini_original_icon = icon
-        self.mic.setIcon(
-            _tint_icon(icon, C.MUTED_C if muted else C.GREEN)
-            if current_theme_mode() == "light"
-            else icon
+        self.mic.show_icon(
+            "microphone-muted.svg" if muted else "microphone.svg",
+            "MUTED_C_TEXT" if muted else "",
         )
-        self.mic.setToolTip("Unmute microphone" if muted else "Mute microphone")
-        self.mic.setAccessibleName(self.mic.toolTip())
+        self.mic.set_name("Unmute microphone" if muted else "Mute microphone")
 
     def _set_collapsed(self, collapsed: bool):
         if self._collapsed == collapsed:
@@ -7465,9 +7360,9 @@ class MiniOrb(QWidget):
         else:
             self.orb.setFixedSize(22, 22)
             self.orb.setToolTip("JARVIS is ready")
-            self._root_layout.setContentsMargins(6, 5, 6, 5)
+            self._root_layout.setContentsMargins(8, 6, 8, 8)
             self._root_layout.setSpacing(4)
-            self.setFixedSize(292, 68)
+            self.setFixedSize(300, 76)
         self.move(
             bottom_right.x() - self.width() + 1, bottom_right.y() - self.height() + 1
         )
@@ -7482,7 +7377,7 @@ class MiniOrb(QWidget):
         self.orb.update()
         self._update_mic_button()
         state = getattr(getattr(self.owner, "hud", None), "state", "READY")
-        self.status.setText(f"• {state}")
+        self.status.setText(str(state).capitalize())
 
     def _send(self):
         text = self.prompt.text().strip()
@@ -7540,13 +7435,18 @@ class _MiniOrbPaint(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         center = QPointF(self.width() / 2, self.height() / 2)
-        pulse = 1.0 + 0.12 * math.sin(self.mini._phase)
-        p.setPen(QPen(QColor(C.PRI), 1.2))
-        p.setBrush(qcol(C.PRI_GHO, 150))
-        p.drawEllipse(center, 9 * pulse, 9 * pulse)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(C.GREEN))
-        p.drawEllipse(center, 3.2, 3.2)
+        pulse = 1.0 + 0.08 * math.sin(self.mini._phase)
+        muted = self.mini.owner._muted
+        ink = C.MUTED_C if muted else C.PRI
+        light = QRadialGradient(center, 9 * pulse)
+        if not muted:  # no core while the microphone is off, as in the sphere
+            light.setColorAt(0, QColor(C.WARM))
+            light.setColorAt(0.28, QColor(C.WARM))
+            light.setColorAt(0.62, qcol(C.WARM, 56))
+        light.setColorAt(1, qcol(C.WARM, 0))
+        p.setPen(QPen(QColor(ink), 1.2))
+        p.setBrush(QColor(0, 0, 0, 0) if muted else light)
+        p.drawEllipse(center, 9.4, 9.4)
         p.end()
 
     def mousePressEvent(self, event):
@@ -7573,7 +7473,7 @@ class ContentReaderWindow(QWidget):
 
         head = QHBoxLayout()
         self._title = QLabel("RESULT")
-        self._title.setFont(QFont(FONT_UI, 13, QFont.Weight.Bold))
+        self._title.setFont(ui_font(TypeScale.ANSWER, Weights.DEMIBOLD))
         self._title.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         head.addWidget(self._title, 1)
         dock = QPushButton("↙  RETURN TO JARVIS")
@@ -7602,13 +7502,13 @@ class ContentReaderWindow(QWidget):
 
         self._edit = QTextBrowser()
         self._edit.setOpenExternalLinks(True)
-        self._edit.setFont(QFont(FONT_UI, 11))
+        self._edit.setFont(ui_font(TypeScale.BODY))
         self._edit.setStyleSheet(f"""
             QTextBrowser {{ background: {C.DARK}; color: {C.TEXT};
-                border: 1px solid {C.BORDER}; border-radius: 6px; padding: 16px;
+                border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; padding: 16px;
                 selection-background-color: {C.PRI_GHO}; }}
             QScrollBar:vertical {{ background: {C.BG}; width: 10px; border: none; }}
-            QScrollBar::handle:vertical {{ background: {C.BORDER_B}; border-radius: 5px; min-height: 24px; }}
+            QScrollBar::handle:vertical {{ background: {C.BORDER_B}; border-radius: {Radius.FIELD}px; min-height: 24px; }}
         """)
         self._tabs = QTabWidget()
         self._tabs.setDocumentMode(True)
@@ -7628,7 +7528,7 @@ class ContentReaderWindow(QWidget):
         self._status = QLabel(
             "Select text to ask JARVIS about it. Right-click for copy options."
         )
-        self._status.setFont(QFont(FONT_UI, 9))
+        self._status.setFont(ui_font(TypeScale.SECONDARY))
         self._status.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
         root.addWidget(self._status)
 
@@ -7649,7 +7549,7 @@ class ContentReaderWindow(QWidget):
             if page is None:
                 page = QTextBrowser()
                 page.setOpenExternalLinks(True)
-                page.setFont(QFont(FONT_UI, 11))
+                page.setFont(ui_font(TypeScale.BODY))
                 page.setStyleSheet(self._edit.styleSheet())
                 page.setProperty("contentId", doc_id)
                 self._docs[doc_id] = page
@@ -12847,7 +12747,7 @@ class MainWindow(QMainWindow):
             }}
             QScrollArea {{ background: transparent; border: none; }}
             QScrollBar:vertical {{ width: 6px; background: transparent; margin: 2px; }}
-            QScrollBar::handle:vertical {{ background: {C.BORDER_B}; border-radius: 3px; min-height: 24px; }}
+            QScrollBar::handle:vertical {{ background: {C.BORDER_B}; border-radius: {Radius.FIELD}px; min-height: 24px; }}
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
         """)
         w.hide()
@@ -12856,7 +12756,7 @@ class MainWindow(QMainWindow):
         outer.setContentsMargins(12, 10, 12, 12)
         outer.setSpacing(8)
         hdr = QLabel(self._tr("CONTROLS"))
-        hdr.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
+        hdr.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
         hdr.setStyleSheet(
             f"color:{C.ACCENT_TEXT}; background:transparent; padding:2px 2px 7px;"
             f"border-bottom:1px solid {C.BORDER}; letter-spacing:1px;"
@@ -12881,22 +12781,16 @@ class MainWindow(QMainWindow):
             card = QFrame()
             card.setObjectName("ControlsSection")
             card.setStyleSheet(
-                f"QFrame#ControlsSection {{ background:{C.PANEL}; "
-                f"border:1px solid {C.BORDER}; border-radius:8px; }}"
+                card_qss("QFrame#ControlsSection")
             )
             section_lay = QVBoxLayout(card)
-            section_lay.setContentsMargins(10, 9, 10, 10)
+            section_lay.setContentsMargins(16, 12, 16, 16)
             section_lay.setSpacing(7)
-            title_label = QLabel(self._tr(title))
-            title_label.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
-            title_label.setStyleSheet(
-                f"color:{C.ACCENT_TEXT}; background:transparent; letter-spacing:.5px;"
-            )
-            section_lay.addWidget(title_label)
+            section_lay.addWidget(heading(self._tr(title)))
             if description:
                 note = QLabel(self._tr(description))
                 note.setWordWrap(True)
-                note.setFont(QFont(FONT_MONO, 7))
+                note.setFont(ui_font(TypeScale.DATA))
                 note.setStyleSheet(f"color:{C.TEXT_DIM}; background:transparent;")
                 section_lay.addWidget(note)
             lay.addWidget(card)
@@ -12904,12 +12798,12 @@ class MainWindow(QMainWindow):
 
         def _row(button, target, height=32):
             button.setFixedHeight(height)
-            button.setFont(QFont(FONT_MONO, 8, QFont.Weight.DemiBold))
+            button.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setStyleSheet(f"""
                 QPushButton {{
                     background:{C.PANEL2}; color:{C.TEXT_MED};
-                    border:1px solid {C.BORDER}; border-radius:6px;
+                    border:1px solid {C.BORDER}; border-radius:{Radius.FIELD}px;
                     text-align:left; padding:0 10px;
                 }}
                 QPushButton:hover {{
@@ -12920,7 +12814,7 @@ class MainWindow(QMainWindow):
             target.addWidget(button)
             return button
 
-        basics = _section("EVERYDAY")
+        basics = _section("Everyday")
         basics.setSpacing(6)
         fs_btn = _row(QPushButton(f"⛶   {self._tr('Fullscreen')}     F11"), basics)
         fs_btn.clicked.connect(self._toggle_fullscreen)
@@ -12931,7 +12825,7 @@ class MainWindow(QMainWindow):
         self._brief_btn.setToolTip(self._tr("Toggle the daily morning summary."))
 
         voice_activation = _section(
-            "VOICE ACTIVATION",
+            "Voice activation",
             "Configure hands-free wake word listening and push-to-talk.",
         )
         self._voice_controls_panel = voice_activation.parentWidget()
@@ -12972,12 +12866,12 @@ class MainWindow(QMainWindow):
         )
 
         cursor_cfg = get_cursor_assistant_settings()
-        cursor = _section("CURSOR ASSISTANT", "Quick tools that follow your workflow.")
+        cursor = _section("Cursor assistant", "Quick tools that follow your workflow.")
         checkbox_style = f"""
             QCheckBox {{ color:{C.TEXT_MED}; background:transparent; spacing:8px; }}
             QCheckBox:hover {{ color:{C.WHITE}; }}
             QCheckBox::indicator {{
-                width:14px; height:14px; border-radius:4px;
+                width:14px; height:14px; border-radius:{Radius.FIELD}px;
                 background:{C.DARK}; border:1px solid {C.BORDER_B};
             }}
             QCheckBox::indicator:checked {{
@@ -12987,7 +12881,7 @@ class MainWindow(QMainWindow):
         combo_style = f"""
             QComboBox {{
                 background:{C.PANEL2}; color:{C.WHITE};
-                border:1px solid {C.BORDER}; border-radius:6px;
+                border:1px solid {C.BORDER}; border-radius:{Radius.FIELD}px;
                 padding:4px 9px;
             }}
             QComboBox:hover {{ border-color:{C.BORDER_B}; }}
@@ -13016,7 +12910,7 @@ class MainWindow(QMainWindow):
             self._tr("Replace the Windows pointer with the selected JARVIS style.")
         )
         for check in (self._cursor_enabled_check, self._cursor_visible_check):
-            check.setFont(QFont(FONT_MONO, 8))
+            check.setFont(ui_font(TypeScale.SECONDARY))
             check.setStyleSheet(checkbox_style)
             cursor.addWidget(check)
             check.toggled.connect(self._save_cursor_controls)
@@ -13024,7 +12918,7 @@ class MainWindow(QMainWindow):
         style_row = QHBoxLayout()
         style_row.setSpacing(7)
         pointer_label = QLabel(self._tr("Pointer"))
-        pointer_label.setFont(QFont(FONT_MONO, 8))
+        pointer_label.setFont(ui_font(TypeScale.SECONDARY))
         pointer_label.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
         pointer_label.setToolTip(
             "Choosing a style applies it to the Windows system pointer."
@@ -13059,7 +12953,7 @@ class MainWindow(QMainWindow):
 
         hotkey_row = QHBoxLayout()
         quick_label = QLabel(self._tr("Quick menu"))
-        quick_label.setFont(QFont(FONT_MONO, 8))
+        quick_label.setFont(ui_font(TypeScale.SECONDARY))
         quick_label.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
         hotkey_row.addWidget(quick_label)
         self._cursor_hotkey_combo = QComboBox()
@@ -13078,7 +12972,7 @@ class MainWindow(QMainWindow):
 
         region_hotkey_row = QHBoxLayout()
         region_label = QLabel(self._tr("Select area"))
-        region_label.setFont(QFont(FONT_MONO, 8))
+        region_label.setFont(ui_font(TypeScale.SECONDARY))
         region_label.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
         region_hotkey_row.addWidget(region_label)
         self._region_hotkey_combo = QComboBox()
@@ -13114,7 +13008,7 @@ class MainWindow(QMainWindow):
         self._cursor_action_checks = {}
         for index, action in enumerate(CURSOR_MENU_ACTIONS):
             check = QCheckBox(self._tr(action_names[action]))
-            check.setFont(QFont(FONT_MONO, 8))
+            check.setFont(ui_font(TypeScale.SECONDARY))
             check.setStyleSheet(checkbox_style)
             check.setChecked(action in cursor_cfg["menu_actions"])
             check.toggled.connect(self._save_cursor_controls)
@@ -13368,12 +13262,6 @@ class MainWindow(QMainWindow):
             self._tr(
                 "HUD animation drops to 2 FPS. JARVIS starts hidden in the system tray on the next launch; voice and scheduled work continue."
             )
-        )
-        background_toggle.setStyleSheet(
-            f"QCheckBox {{ spacing:6px; color:{C.TEXT}; }}"
-            f"QCheckBox::indicator {{ width:18px; height:18px; border:1px solid {C.BORDER_B}; border-radius:5px; background:{C.PANEL2}; }}"
-            f"QCheckBox::indicator:checked {{ background:{C.PRI}; border-color:{C.PRI}; }}"
-            f"QCheckBox:focus {{ color:{C.ACCENT_TEXT}; }}"
         )
         background_toggle.setChecked(self._background_mode)
         hide_button = QPushButton(self._tr("Hide JARVIS to system tray"))
@@ -13632,23 +13520,15 @@ class MainWindow(QMainWindow):
             card = QFrame()
             card.setObjectName("SettingsEmbeddedCard")
             card.setStyleSheet(
-                f"QFrame#SettingsEmbeddedCard {{ "
-                f"background:{glass_rgba(C.PANEL, glass_opacity)}; "
-                f"border:1px solid {C.BORDER}; border-radius:10px; }}"
-                f"QLabel {{ background:transparent; color:{C.TEXT}; border:0; }}"
+                card_qss("QFrame#SettingsEmbeddedCard", glass_opacity)
+                + f"QLabel {{ background:transparent; color:{C.TEXT}; border:0; }}"
             )
             card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(16, 14, 16, 14)
+            card_layout.setContentsMargins(16, 12, 16, 16)
             card_layout.setSpacing(6)
-            heading = QLabel(self._tr(title))
-            heading.setFont(QFont(FONT_UI, 11, QFont.Weight.DemiBold))
-            card_layout.addWidget(heading)
+            card_layout.addWidget(heading(self._tr(title)))
             if description:
-                detail = QLabel(self._tr(description))
-                detail.setWordWrap(True)
-                detail.setFont(QFont(FONT_UI, 9))
-                detail.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
-                card_layout.addWidget(detail)
+                card_layout.addWidget(words(self._tr(description)))
 
             # Remove the old floating-window chrome while keeping each widget's
             # form controls, callbacks, and save behavior intact.
@@ -13669,28 +13549,6 @@ class MainWindow(QMainWindow):
             panel.setStyleSheet(
                 f"{type(panel).__name__} {{ background:transparent; border:0; }}"
             )
-            for label in panel.findChildren(QLabel):
-                old_font = label.font()
-                label.setFont(
-                    QFont(
-                        FONT_UI,
-                        max(9, old_font.pointSize() if old_font.pointSize() > 0 else 9),
-                        old_font.weight(),
-                    )
-                )
-            for control in panel.findChildren(QWidget):
-                if isinstance(control, (QLineEdit, QComboBox, QPushButton, QCheckBox)):
-                    old_font = control.font()
-                    control.setFont(
-                        QFont(
-                            FONT_UI,
-                            max(
-                                9,
-                                old_font.pointSize() if old_font.pointSize() > 0 else 9,
-                            ),
-                            old_font.weight(),
-                        )
-                    )
             panel.setMinimumWidth(0)
             panel.setMaximumWidth(16777215)
             panel.setSizePolicy(
@@ -14145,7 +14003,7 @@ class MainWindow(QMainWindow):
         self._computer_control_note.setWordWrap(True)
         self._computer_control_note.setStyleSheet(
             f"color:{C.ACC2_TEXT}; background:{C.PANEL2}; "
-            f"border:1px solid {C.ACC2}; border-radius:7px; padding:8px;"
+            f"border:1px solid {C.ACC2}; border-radius:{Radius.FIELD}px; padding:8px;"
         )
         section._layout.addWidget(self._computer_control_note)
         self._show_computer_control()
@@ -14320,7 +14178,7 @@ class MainWindow(QMainWindow):
         authentication_note.setWordWrap(True)
         authentication_note.setStyleSheet(
             f"color:{C.TEXT_MED}; background:{C.PANEL2}; "
-            f"border:1px solid {C.BORDER}; border-radius:7px; padding:9px;"
+            f"border:1px solid {C.BORDER}; border-radius:{Radius.FIELD}px; padding:9px;"
         )
         authentication._layout.addWidget(authentication_note)
         layout.addWidget(authentication)
@@ -14443,7 +14301,7 @@ class MainWindow(QMainWindow):
         )
         self._workspace_settings_path.setStyleSheet(
             f"color:{C.TEXT_MED}; background:{C.PANEL2}; "
-            f"border:1px solid {C.BORDER}; border-radius:6px; padding:8px;"
+            f"border:1px solid {C.BORDER}; border-radius:{Radius.FIELD}px; padding:8px;"
         )
         choose = QPushButton(self._tr("Choose project folder…"))
         choose.setObjectName("workspace_folder")
@@ -14718,10 +14576,10 @@ class MainWindow(QMainWindow):
         self._diagnostics_value.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse
         )
-        self._diagnostics_value.setFont(QFont(FONT_MONO, 8))
+        self._diagnostics_value.setFont(ui_font(TypeScale.SECONDARY))
         self._diagnostics_value.setStyleSheet(
             f"color:{C.TEXT_MED}; background:{C.PANEL2}; "
-            f"border:1px solid {C.BORDER}; border-radius:7px; padding:10px;"
+            f"border:1px solid {C.BORDER}; border-radius:{Radius.FIELD}px; padding:10px;"
         )
         diagnostics._layout.addWidget(self._diagnostics_value)
         self._copy_diagnostics_button = QPushButton(self._tr("Copy diagnostic report"))
@@ -16424,18 +16282,11 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         dialog = QDialog(self)
         dialog.setWindowTitle(self._tr("Set chat goal"))
         dialog.setMinimumWidth(420)
-        dialog.setStyleSheet(
-            f"QDialog {{ background:{C.PANEL}; color:{C.TEXT}; }}"
-            f"QLabel {{ color:{C.TEXT}; background:transparent; }}"
-            f"QPlainTextEdit {{ background:{C.PANEL2}; color:{C.WHITE}; "
-            f"border:1px solid {C.BORDER_B}; border-radius:8px; padding:8px; }}"
-            f"QPlainTextEdit:focus {{ border-color:{C.PRI}; }}"
-        )
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(18, 16, 18, 14)
         layout.setSpacing(10)
         title = QLabel(self._tr("What should JARVIS help you accomplish?"))
-        title.setFont(QFont(FONT_UI, 11, QFont.Weight.DemiBold))
+        title.setFont(ui_font(TypeScale.BODY, Weights.DEMIBOLD))
         layout.addWidget(title)
         editor = QPlainTextEdit()
         editor.setObjectName("chat_goal_input")
@@ -16450,16 +16301,8 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         save = QPushButton(self._tr("Set goal"))
         for button in (cancel, save):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setFixedHeight(32)
-        cancel.setStyleSheet(
-            f"QPushButton {{ color:{C.TEXT_MED}; background:transparent; "
-            f"border:1px solid {C.BORDER}; border-radius:7px; padding:0 12px; }}"
-        )
-        save.setStyleSheet(
-            f"QPushButton {{ color:{C.ACCENT_TEXT}; background:{C.PRI_GHO}; "
-            f"border:1px solid {C.PRI_DIM}; border-radius:7px; padding:0 12px; }}"
-            f"QPushButton:hover {{ border-color:{C.PRI}; }}"
-        )
+        set_kind(cancel, "ghost")
+        set_kind(save, "primary")
         cancel.clicked.connect(dialog.reject)
         save.clicked.connect(dialog.accept)
         buttons.addWidget(cancel)
@@ -16624,12 +16467,12 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         hdr.setSpacing(5)
 
         dot = QLabel("◈")
-        dot.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
+        dot.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
         dot.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         hdr.addWidget(dot)
 
         self._content_title_lbl = QLabel("BRIEFING")
-        self._content_title_lbl.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
+        self._content_title_lbl.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
         self._content_title_lbl.setStyleSheet(
             f"color: {C.ACCENT_TEXT}; background: transparent; letter-spacing: 1px;"
         )
@@ -16637,7 +16480,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         hdr.addStretch()
 
         self._content_ts_lbl = QLabel("")
-        self._content_ts_lbl.setFont(QFont(FONT_MONO, 8))
+        self._content_ts_lbl.setFont(ui_font(TypeScale.SECONDARY))
         self._content_ts_lbl.setStyleSheet(
             f"color: {C.TEXT_DIM}; background: transparent;"
         )
@@ -16685,7 +16528,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         dismiss.setStyleSheet(f"""
             QPushButton {{
                 background: transparent; color: {C.TEXT_DIM};
-                border: 1px solid {C.BORDER}; border-radius: 5px; padding: 0;
+                border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; padding: 0;
             }}
             QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
         """)
@@ -16702,7 +16545,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         # ── text display ──────────────────────────────────────────────────────
         self._content_display = QTextBrowser()
         self._content_display.setOpenExternalLinks(True)
-        self._content_display.setFont(QFont(FONT_UI, 10))
+        self._content_display.setFont(ui_font(TypeScale.SECTION))
         self._content_display.setMinimumHeight(60)
         self._content_display.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
@@ -16712,7 +16555,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 background: {C.DARK};
                 color: {C.TEXT};
                 border: 1px solid {C.BORDER};
-                border-radius: 3px;
+                border-radius: {Radius.FIELD}px;
                 padding: 6px 8px;
                 selection-background-color: {C.PRI_GHO};
             }}
@@ -16720,7 +16563,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 background: {C.BG}; width: 6px; border: none;
             }}
             QScrollBar::handle:vertical {{
-                background: {C.BORDER_B}; border-radius: 3px; min-height: 16px;
+                background: {C.BORDER_B}; border-radius: {Radius.FIELD}px; min-height: 16px;
             }}
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
                 height: 0; border: none;
@@ -17451,7 +17294,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
     def _quiz_btn(self, text: str, primary: bool = False) -> QPushButton:
         b = QPushButton(text)
-        b.setFont(QFont(FONT_MONO, 8))
+        b.setFont(ui_font(TypeScale.SECONDARY))
         b.setCursor(Qt.CursorShape.PointingHandCursor)
         b.setMinimumHeight(24)
         edge = C.BORDER_B if primary else C.BORDER
@@ -17459,7 +17302,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         b.setStyleSheet(f"""
             QPushButton {{
                 background: {C.PANEL2}; color: {col};
-                border: 1px solid {edge}; border-radius: 2px;
+                border: 1px solid {edge}; border-radius: {Radius.FIELD}px;
                 padding: 3px 9px; text-align: left;
             }}
             QPushButton:hover {{ color: {C.WHITE}; border-color: {C.PRI_DIM}; }}
@@ -17485,12 +17328,12 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         hdr = QHBoxLayout()
         hdr.setSpacing(6)
         dot = QLabel("◈")
-        dot.setFont(QFont(FONT_MONO, 9, QFont.Weight.Bold))
+        dot.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
         dot.setStyleSheet(f"color: {C.ACCENT_TEXT}; background: transparent;")
         hdr.addWidget(dot)
 
         self._quiz_title_lbl = QLabel("QUIZ")
-        self._quiz_title_lbl.setFont(QFont(FONT_MONO, 8, QFont.Weight.Bold))
+        self._quiz_title_lbl.setFont(ui_font(TypeScale.SECONDARY, Weights.DEMIBOLD))
         self._quiz_title_lbl.setStyleSheet(
             f"color: {C.ACCENT_TEXT}; background: transparent; letter-spacing: 1px;"
         )
@@ -17498,20 +17341,20 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         hdr.addStretch()
 
         self._quiz_count_lbl = QLabel("")
-        self._quiz_count_lbl.setFont(QFont(FONT_MONO, 8))
+        self._quiz_count_lbl.setFont(ui_font(TypeScale.SECONDARY))
         self._quiz_count_lbl.setStyleSheet(
             f"color: {C.TEXT_DIM}; background: transparent;"
         )
         hdr.addWidget(self._quiz_count_lbl)
 
         quit_btn = QPushButton("DISMISS  ✕")
-        quit_btn.setFont(QFont(FONT_MONO, 7))
+        quit_btn.setFont(ui_font(TypeScale.DATA))
         quit_btn.setFixedHeight(18)
         quit_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         quit_btn.setStyleSheet(f"""
             QPushButton {{
                 background: transparent; color: {C.TEXT_DIM};
-                border: 1px solid {C.BORDER}; border-radius: 2px; padding: 0 5px;
+                border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; padding: 0 5px;
             }}
             QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
         """)
@@ -17526,7 +17369,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
         self._quiz_q_lbl = QLabel("")
         self._quiz_q_lbl.setWordWrap(True)
-        self._quiz_q_lbl.setFont(QFont(FONT_MONO, 9))
+        self._quiz_q_lbl.setFont(ui_font(TypeScale.SECONDARY))
         self._quiz_q_lbl.setStyleSheet(f"color: {C.WHITE}; background: transparent;")
         lay.addWidget(self._quiz_q_lbl)
 
@@ -17539,7 +17382,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
         self._quiz_note_lbl = QLabel("")
         self._quiz_note_lbl.setWordWrap(True)
-        self._quiz_note_lbl.setFont(QFont(FONT_MONO, 8))
+        self._quiz_note_lbl.setFont(ui_font(TypeScale.SECONDARY))
         self._quiz_note_lbl.setStyleSheet(
             f"color: {C.TEXT_MED}; background: transparent;"
         )
@@ -17614,12 +17457,12 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             h.setContentsMargins(0, 0, 0, 0)
             h.setSpacing(6)
             field = QLineEdit()
-            field.setFont(QFont(FONT_MONO, 9))
+            field.setFont(ui_font(TypeScale.SECONDARY))
             field.setPlaceholderText("your answer")
             field.setStyleSheet(f"""
                 QLineEdit {{
                     background: {C.PANEL2}; color: {C.WHITE};
-                    border: 1px solid {C.BORDER}; border-radius: 2px; padding: 4px 7px;
+                    border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; padding: 4px 7px;
                 }}
                 QLineEdit:focus {{ border-color: {C.PRI_DIM}; }}
             """)
@@ -17892,7 +17735,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._autostart_btn.setStyleSheet(f"""
                 QPushButton {{
                     background: {C.PANEL2}; color: {C.GREEN_TEXT};
-                    border: 1px solid {C.GREEN_D}; border-radius: 3px;
+                    border: 1px solid {C.GREEN_D}; border-radius: {Radius.FIELD}px;
                     text-align: left; padding: 0 8px;
                 }}
                 QPushButton:hover {{ background: {C.PRI_GHO}; }}
@@ -17902,7 +17745,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._autostart_btn.setStyleSheet(f"""
                 QPushButton {{
                     background: transparent; color: {C.TEXT_DIM};
-                    border: 1px solid {C.BORDER}; border-radius: 3px;
+                    border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px;
                     text-align: left; padding: 0 8px;
                 }}
                 QPushButton:hover {{ color: {C.TEXT}; border: 1px solid {C.BORDER_B}; }}
@@ -17948,12 +17791,12 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         st = self._wake_state()
         _on = f"""
             QPushButton {{ background: {C.PRI_GHO}; color: {C.GREEN_TEXT};
-                border: 1px solid {C.GREEN_D}; border-radius: 6px;
+                border: 1px solid {C.GREEN_D}; border-radius: {Radius.FIELD}px;
                 text-align: left; padding: 0 10px; }}
             QPushButton:hover {{ background: {C.PANEL2}; }}"""
         _off = f"""
             QPushButton {{ background: {C.PANEL2}; color: {C.TEXT_MED};
-                border: 1px solid {C.BORDER}; border-radius: 6px;
+                border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px;
                 text-align: left; padding: 0 10px; }}
             QPushButton:hover {{ color: {C.ACCENT_TEXT}; border-color: {C.BORDER_B}; }}"""
         self._wake_btn.setEnabled(True)
@@ -17991,12 +17834,12 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
         _on = f"""
             QPushButton {{ background: {C.GREEN_GHO}; color: {C.GREEN_TEXT};
-                border: 1px solid {C.GREEN_D}; border-radius: 6px;
+                border: 1px solid {C.GREEN_D}; border-radius: {Radius.FIELD}px;
                 text-align: left; padding: 0 10px; }}
             QPushButton:hover {{ border-color: {C.GREEN}; }}"""
         _off = f"""
             QPushButton {{ background: {C.PANEL2}; color: {C.TEXT_MED};
-                border: 1px solid {C.BORDER}; border-radius: 6px;
+                border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px;
                 text-align: left; padding: 0 10px; }}
             QPushButton:hover {{ color: {C.ACCENT_TEXT}; border-color: {C.BORDER_B}; }}"""
 
@@ -18135,7 +17978,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._brief_btn.setStyleSheet(f"""
                 QPushButton {{
                     background: {C.PANEL2}; color: {C.GREEN_TEXT};
-                    border: 1px solid {C.GREEN_D}; border-radius: 3px;
+                    border: 1px solid {C.GREEN_D}; border-radius: {Radius.FIELD}px;
                     text-align: left; padding: 0 8px;
                 }}
                 QPushButton:hover {{ background: {C.PRI_GHO}; }}
@@ -18145,7 +17988,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._brief_btn.setStyleSheet(f"""
                 QPushButton {{
                     background: transparent; color: {C.TEXT_DIM};
-                    border: 1px solid {C.BORDER}; border-radius: 3px;
+                    border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px;
                     text-align: left; padding: 0 8px;
                 }}
                 QPushButton:hover {{ color: {C.TEXT}; border: 1px solid {C.BORDER_B}; }}
@@ -18860,7 +18703,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         )
         self._dev_mode_btn.setStyleSheet(
             f"QPushButton {{ background: transparent; color: {color}; "
-            f"border: 1px solid {C.BORDER}; border-radius: 3px; text-align: left; padding: 0 8px; }}"
+            f"border: 1px solid {C.BORDER}; border-radius: {Radius.FIELD}px; text-align: left; padding: 0 8px; }}"
             f"QPushButton:hover {{ border-color: {C.PRI_DIM}; color: {C.ACCENT_TEXT}; }}"
         )
 

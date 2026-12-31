@@ -34,7 +34,8 @@ from PyQt6.QtWidgets import (
 
 from core import agreement
 from memory.translations import LANGUAGES, translate
-from gui.themes.tokens import C
+from gui.components.controls import controls_qss, surface
+from gui.themes.tokens import C, primary_fill
 from gui.components.country_options import country_options, detect_country_code
 from memory.config_manager import get_country_code
 
@@ -177,7 +178,7 @@ class OnboardingDialog(QDialog):
         self.setModal(True)
         self.setMinimumSize(620, 620)
         self.resize(740, 720)
-        self.setStyleSheet(f"""
+        self.setStyleSheet(controls_qss() + f"""
             QDialog {{
                 background:{C.BG}; color:{C.TEXT};
                 border:1px solid {C.BORDER_B}; border-radius:10px;
@@ -206,62 +207,17 @@ class OnboardingDialog(QDialog):
                 background:{C.BG}; border:none;
             }}
             QFrame#OnboardingCard {{
-                background:{C.PANEL}; border:1px solid {C.BORDER_B};
+                background:{surface()}; border:1px solid {C.BORDER};
                 border-radius:14px;
             }}
             QLabel {{ color:{C.TEXT}; background:transparent; }}
-            QLineEdit, QComboBox {{
-                background:{C.PANEL2}; color:{C.TEXT};
-                border:1px solid {C.BORDER}; border-radius:7px;
-                padding:9px 11px; min-height:24px;
-            }}
-            QLineEdit:focus, QComboBox:focus {{ border-color:{C.PRI}; }}
-            QCheckBox {{ color:{C.TEXT}; spacing:9px; background:transparent; }}
-            QCheckBox::indicator {{
-                width:16px; height:16px;
-                background:{C.PANEL2};
-                border:1px solid {C.BORDER_B};
-                border-radius:4px;
-            }}
-            QCheckBox::indicator:hover {{ border-color:{C.PRI}; }}
-            QCheckBox::indicator:checked {{
-                background:{C.PRI_DIM};
-                border:1px solid {C.PRI};
-            }}
-            QComboBox QAbstractItemView {{
-                background:{C.PANEL2}; color:{C.TEXT};
-                border:1px solid {C.BORDER_B};
-                selection-background-color:{C.PRI_GHO};
-                selection-color:{C.ACCENT_TEXT};
-                outline:0;
-            }}
-            QScrollBar:vertical {{
-                background:transparent; width:8px; margin:2px;
-            }}
-            QScrollBar::handle:vertical {{
-                background:{C.BORDER_B}; border-radius:4px; min-height:24px;
-            }}
-            QScrollBar::handle:vertical:hover {{ background:{C.PRI_DIM}; }}
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
-                height:0; border:none; background:transparent;
-            }}
-            QTextBrowser {{
-                background:{C.PANEL2}; color:{C.TEXT};
-                border:1px solid {C.BORDER}; border-radius:8px;
-                padding:10px;
-            }}
-            QPushButton {{
-                background:{C.PANEL2}; color:{C.TEXT};
-                border:1px solid {C.BORDER}; border-radius:7px;
-                padding:9px 14px; min-height:22px;
-            }}
-            QPushButton:hover {{ border-color:{C.PRI}; color:{C.ACCENT_TEXT}; }}
-            QPushButton:disabled {{ color:{C.TEXT_DIM}; border-color:{C.BORDER}; }}
             QPushButton#OnboardingPrimary {{
-                background:{C.PRI_GHO}; color:{C.ACCENT_TEXT};
-                border:1px solid {C.PRI_DIM}; font-weight:600;
+                background:{primary_fill()}; color:{C.ON_PRI}; border-color:{C.PRI_DIM};
             }}
-            QPushButton#OnboardingPrimary:hover {{ border-color:{C.PRI}; }}
+            QPushButton#OnboardingPrimary:hover {{ border-color:{C.WHITE}; }}
+            QPushButton#OnboardingPrimary:disabled {{
+                background:{C.PANEL}; color:{C.TEXT_DIM}; border-color:{C.BORDER};
+            }}
         """)
 
         root = QVBoxLayout(self)
@@ -279,7 +235,7 @@ class OnboardingDialog(QDialog):
         header_layout.setSpacing(5)
         brand = QLabel("J.A.R.V.I.S.")
         brand.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
-        brand.setStyleSheet(f"color:{C.ACCENT_TEXT}; letter-spacing:2px;")
+        brand.setStyleSheet(f"color:{C.TEXT_MED}; letter-spacing:2px;")
         header_layout.addWidget(brand)
         self._header_title = QLabel()
         self._header_title.setFont(QFont("Segoe UI", 18, QFont.Weight.DemiBold))
@@ -330,7 +286,9 @@ class OnboardingDialog(QDialog):
         page = QWidget()
         page.setObjectName("OnboardingPage")
         page.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        page.setStyleSheet(f"background:{C.BG};")
+        # Named, or it would take the frame from the fields on the page.
+        page.setObjectName("OnboardingPage")
+        page.setStyleSheet(f"QWidget#OnboardingPage {{ background:{C.BG}; }}")
         layout = QVBoxLayout(page)
         layout.setContentsMargins(4, 4, 4, 4)
         layout.setSpacing(12)
@@ -350,7 +308,7 @@ class OnboardingDialog(QDialog):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setStyleSheet(f"QScrollArea {{ background:{C.BG}; border:none; }}")
-        scroll.viewport().setStyleSheet(f"background:{C.BG}; border:none;")
+        scroll.viewport().setAutoFillBackground(False)
         scroll.setWidget(page)
         self._stack.addWidget(scroll)
         return page, layout
@@ -414,11 +372,6 @@ class OnboardingDialog(QDialog):
         for key, title, description in _COMPUTER_CHOICES:
             check = QRadioButton()
             check.setChecked(key == "ask")
-            check.setStyleSheet(
-                "QRadioButton::indicator { width:12px; height:12px; "
-                f"border:1px solid {C.TEXT_MED}; border-radius:7px; }}"
-                f"QRadioButton::indicator:checked {{ background:{C.PRI}; }}"
-            )
             self._computer_choices[key] = check
             layout.addWidget(check)
             detail = QLabel()
