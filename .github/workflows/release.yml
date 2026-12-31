@@ -136,13 +136,16 @@ jobs:
         run: python tools/build_release.py --output release --version ${{ steps.release.outputs.version }}
 
       - name: Sign Windows release executables (when certificate secrets are configured)
-        if: ${{ secrets.WIN_SIGN_CERT_PFX != '' }}
         shell: pwsh
         env:
           WIN_SIGN_CERT_PFX: ${{ secrets.WIN_SIGN_CERT_PFX }}
           WIN_SIGN_CERT_PASSWORD: ${{ secrets.WIN_SIGN_CERT_PASSWORD }}
         run: |
           $ErrorActionPreference = "Stop"
+          if ([string]::IsNullOrWhiteSpace($env:WIN_SIGN_CERT_PFX)) {
+            Write-Host "WIN_SIGN_CERT_PFX is not configured; skipping signing."
+            exit 0
+          }
           $pfxPath = Join-Path $env:RUNNER_TEMP "jarvis-signing.pfx"
           [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WIN_SIGN_CERT_PFX))
           try {
