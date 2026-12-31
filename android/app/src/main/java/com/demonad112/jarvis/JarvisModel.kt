@@ -389,7 +389,6 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                                 val text = requireNotNull(action.item)
                                 dao.addListItem(
                                     ListItem(
-                                        id = UUID.randomUUID().toString(),
                                         listName = action.listName,
                                         text = text,
                                         created = System.currentTimeMillis()
