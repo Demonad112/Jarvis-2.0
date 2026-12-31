@@ -52,3 +52,10 @@ jobs:
           arch: x86_64
           working-directory: android
           script: bash smoke.sh
+      - name: Upload emulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-android-emulator
+          if-no-files-found: warn
+          path: android/app/build/reports/emulator/*.png
