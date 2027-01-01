@@ -33,6 +33,12 @@ The app stores the key using Android Keystore and sends it to Google only in the
 
 Under **System → Settings**, pick a voice preset, tap **Download** next to **Offline Piper** (about 75 MB, once per voice) and choose the engine **Offline Neural**. It then speaks without internet and starts with the first sentence while the rest is still being made. The voices are Piper models converted for [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) from Hugging Face, and the shared pronunciation data comes from the sherpa-onnx releases on GitHub.
 
+## Look to talk
+
+Turn on **Look to talk** under **System → Settings** and allow the camera. While the HUD is open and the screen is on, look away from the phone and then at it for about a second: that does the same as **Start voice**. JARVIS has to see you look away first, so it does not listen again while you read an answer. The HUD says when the camera is on. The camera stops while JARVIS listens, thinks or speaks, on other screens, and when the app is not in front.
+
+It checks where a head points, not the eyes and not whose face it is. This happens on the phone with [ML Kit face detection](https://developers.google.com/ml-kit/vision/face-detection), whose model is part of the app; no picture is saved or sent. ML Kit's own usage statistics are blocked by leaving out the part that sends them (`TransportBackendDiscovery` in `AndroidManifest.xml`). It uses more battery, so it is off by default.
+
 ## Build
 
 Open this directory in Android Studio with Android SDK Platform 36 and Build Tools 36.0.0 installed. Use JDK 17 or a compatible newer JDK.
@@ -51,7 +57,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 apksigner verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
 ```
 
-With a device or emulator connected, `./gradlew :app:assembleDebug :app:assembleDebugAndroidTest && bash voice_check.sh` downloads a voice, speaks with it and saves a WAV in `app/build/reports/emulator/`.
+With a device or emulator connected, `./gradlew :app:assembleDebug :app:assembleDebugAndroidTest && bash voice_check.sh` downloads a voice, speaks with it and saves a WAV in `app/build/reports/emulator/`. It also checks that the face finder and the front camera work.
 
 On Windows, run `.\gradlew.bat`. Use the SDK Build Tools directory's `apksigner` if it is outside PATH. Debug signing keys can differ by machine or CI run. Installing an update over an existing APK requires the same signing key. For ongoing sideload updates, generate a personal release signing key and keep it outside the repo.
 
