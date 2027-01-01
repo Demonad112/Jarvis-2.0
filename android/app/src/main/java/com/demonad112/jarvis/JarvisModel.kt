@@ -30,6 +30,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     private val homeAssistant = HomeAssistantClient()
     private val piperModels = PiperModelManager(app.filesDir)
     private val sherpa = SherpaOnnxEngine(piperModels)
+    private val approvalPrefs = ApprovalPrefs(app)
     val alarms = Reminders(app)
 
     private val preferences = app.preferences
@@ -101,6 +102,10 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     val sherpaRuntimeAvailable: Boolean get() = sherpa.isRuntimeAvailable()
     var stagedDocument by mutableStateOf<StagedDocument?>(null)
         private set
+    var autoApproveCategories by mutableStateOf(approvalPrefs.readEnabledCategories())
+        private set
+    var autoApproveVoiceOnly by mutableStateOf(approvalPrefs.readVoiceOnly())
+        private set
     var review by mutableStateOf<Review?>(null)
         private set
     var spoken by mutableStateOf<Pair<String, String>?>(null)
@@ -159,6 +164,23 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 it[onlineSpeechKey] = system
             }
         }
+    }
+
+    fun setAutoApproveCategories(categories: Set<ApprovalCategory>) {
+        val sanitized = sanitizeAutoApproveCategories(categories)
+        autoApproveCategories = sanitized
+        approvalPrefs.writeEnabledCategories(sanitized)
+    }
+
+    fun toggleAutoApproveCategory(category: ApprovalCategory, enabled: Boolean) {
+        if (category == ApprovalCategory.ReadOnly || category == ApprovalCategory.OutboundLocked) return
+        val updated = if (enabled) autoApproveCategories + category else autoApproveCategories - category
+        setAutoApproveCategories(updated)
+    }
+
+    fun setAutoApproveVoiceOnly(voiceOnly: Boolean) {
+        autoApproveVoiceOnly = voiceOnly
+        approvalPrefs.writeVoiceOnly(voiceOnly)
     }
 
     fun saveAppearance(
@@ -416,7 +438,11 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         viewModelScope.launch { dao.deleteChat(id) }
     }
 
-    fun send(input: String) {
+    fun send(
+        input: String,
+        source: InputSource = InputSource.Text,
+        launch: (Intent) -> Boolean = ::launchFromApplication
+    ) {
         val text = input.trim().take(8000)
         if (text.isBlank() || busy || testing || !ready) return
         busy = true
@@ -443,7 +469,15 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 val calls = parts(result).mapNotNull { it.optJSONObject("functionCall") }
                 val answer = if (calls.isEmpty()) visibleText(result) else {
                     val results = if (calls.size > 3) calls.map { it to resultOf("Too many actions in one turn.") }
-                    else calls.map { call -> call to perform(PhoneTools.parse(call), key) }
+                    else {
+                        val parsedCalls = calls.map { call -> call to PhoneTools.parse(call) }
+                        var usedUntrustedWebContent = parsedCalls.any { it.second is Action.WebSearch }
+                        parsedCalls.map { (call, parsed) ->
+                            val outcome = perform(parsed, key, source, usedUntrustedWebContent, launch)
+                            if (parsed is Action.WebSearch) usedUntrustedWebContent = true
+                            call to outcome
+                        }
+                    }
                     history += result
                     history += functionResults(results)
                     val outcomes = results.joinToString("\n") { it.second.optString("outcome") }
@@ -489,7 +523,22 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         throw ProviderError(e.safeMessage("Replace the unreadable key in Settings."))
     }
 
-    private suspend fun perform(action: Action?, key: String): JSONObject {
+    private fun launchFromApplication(intent: Intent): Boolean = try {
+        app.startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (_: android.content.ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+
+    private suspend fun perform(
+        action: Action?,
+        key: String,
+        source: InputSource,
+        usedUntrustedWebContentThisTurn: Boolean,
+        launch: (Intent) -> Boolean
+    ): JSONObject {
         if (action == null) return resultOf("Unsupported action or invalid arguments.")
         if (!action.requiresApproval) {
             return executeReadOnly(action, key)
@@ -497,6 +546,18 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         val reminder = (action as? Action.Remind)?.let {
             Reminder(UUID.randomUUID().toString(), it.title,
                 System.currentTimeMillis() + it.minutes * 60_000L, alarms.exactAccess())
+        }
+        if (shouldAutoApprove(
+                action = action,
+                enabledCategories = autoApproveCategories,
+                voiceOnly = autoApproveVoiceOnly,
+                source = source,
+                usedUntrustedWebContentThisTurn = usedUntrustedWebContentThisTurn
+            )
+        ) {
+            val outcome = executeApprovedAction(action, reminder, launch)
+            report(outcome)
+            return resultOf(outcome)
         }
         val pending = Review(action, reminder, CompletableDeferred())
         review = pending
@@ -603,158 +664,138 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     fun approve(pending: Review, launch: (Intent) -> Boolean) {
         if (review !== pending || turn?.isActive != true) return
         review = null
-        when (val action = pending.action) {
-            is Action.Remind -> {
-                val reminder = requireNotNull(pending.reminder)
-                viewModelScope.launch {
-                    val outcome = saveReminder(reminder)
-                    report(outcome)
-                    pending.reply.complete(resultOf(outcome))
-                }
-            }
-            is Action.ListManager -> {
-                viewModelScope.launch {
-                    val outcome = withContext(Dispatchers.IO) {
-                        when (action.op) {
-                            ListOp.Add -> {
-                                val text = requireNotNull(action.item)
-                                dao.addListItem(
-                                    ListItem(
-                                        listName = action.listName,
-                                        text = text,
-                                        created = System.currentTimeMillis()
-                                    )
-                                )
-                                "Added \"$text\" to ${action.listName} list."
-                            }
-                            ListOp.Remove -> {
-                                val text = requireNotNull(action.item)
-                                val removed = dao.removeListItem(action.listName, text)
-                                if (removed > 0) "Removed \"$text\" from ${action.listName} list."
-                                else "\"$text\" was not found on ${action.listName} list."
-                            }
-                            ListOp.Clear -> {
-                                val cleared = dao.clearList(action.listName)
-                                if (cleared > 0) "Cleared $cleared item(s) from ${action.listName} list."
-                                else "${action.listName} list was already empty."
-                            }
-                            else -> "No list change made."
-                        }
-                    }
-                    report(outcome)
-                    pending.reply.complete(resultOf(outcome))
-                }
-            }
-            is Action.CountdownEvents -> {
-                viewModelScope.launch {
-                    val outcome = withContext(Dispatchers.IO) {
-                        when (action.op) {
-                            CountdownOp.Add -> {
-                                val title = requireNotNull(action.title)
-                                val dateIso = requireNotNull(action.dateIso)
-                                val targetMs = parseCountdownEpochMs(dateIso)
-                                if (targetMs == null) {
-                                    "Invalid countdown date \"$dateIso\"."
-                                } else {
-                                    dao.addCountdown(
-                                        CountdownEvent(
-                                            id = UUID.randomUUID().toString(),
-                                            title = title,
-                                            targetEpochMs = targetMs,
-                                            created = System.currentTimeMillis()
-                                        )
-                                    )
-                                    "Saved countdown \"$title\" (${formatCountdownRemaining(targetMs)})."
-                                }
-                            }
-                            CountdownOp.Remove -> {
-                                val title = requireNotNull(action.title)
-                                val removed = dao.removeCountdown(title)
-                                if (removed > 0) "Removed countdown \"$title\"."
-                                else "No countdown named \"$title\" was found."
-                            }
-                            else -> "No countdown change made."
-                        }
-                    }
-                    report(outcome)
-                    pending.reply.complete(resultOf(outcome))
-                }
-            }
-            is Action.HomeAssistant -> {
-                viewModelScope.launch {
-                    val outcome = try {
-                        val token = withContext(Dispatchers.IO) { haVault.read() }.orEmpty()
-                        withContext(Dispatchers.IO) {
-                            homeAssistant.callService(
-                                baseUrl = haUrl,
-                                token = token,
-                                domain = requireNotNull(action.domain),
-                                service = requireNotNull(action.service),
-                                entityId = action.entityId
-                            )
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        e.safeMessage("Home Assistant service call failed.")
-                    }
-                    report(outcome)
-                    pending.reply.complete(resultOf(outcome))
-                }
-            }
-            is Action.ObsidianVault -> {
-                viewModelScope.launch {
-                    val outcome = withContext(Dispatchers.IO) {
-                        val uriStr = obsidianVaultUri.trim()
-                        if (uriStr.isEmpty()) "No Obsidian vault folder linked. Select one in Settings."
-                        else ObsidianVaultClient.appendOrCreateNote(
-                            app,
-                            Uri.parse(uriStr),
-                            requireNotNull(action.noteName),
-                            requireNotNull(action.content)
+        viewModelScope.launch {
+            val outcome = executeApprovedAction(pending.action, pending.reminder, launch)
+            if (shouldReportOutcome(pending.action)) report(outcome)
+            pending.reply.complete(resultOf(outcome))
+        }
+    }
+
+    private fun shouldReportOutcome(action: Action): Boolean = when (action) {
+        is Action.Remind,
+        is Action.ListManager,
+        is Action.CountdownEvents,
+        is Action.HomeAssistant,
+        is Action.ObsidianVault,
+        is Action.DeviceControl -> true
+        else -> false
+    }
+
+    private suspend fun executeApprovedAction(
+        action: Action,
+        reminder: Reminder?,
+        launch: (Intent) -> Boolean
+    ): String = when (action) {
+        is Action.Remind -> saveReminder(requireNotNull(reminder))
+        is Action.ListManager -> withContext(Dispatchers.IO) {
+            when (action.op) {
+                ListOp.Add -> {
+                    val text = requireNotNull(action.item)
+                    dao.addListItem(
+                        ListItem(
+                            listName = action.listName,
+                            text = text,
+                            created = System.currentTimeMillis()
                         )
-                    }
-                    report(outcome)
-                    pending.reply.complete(resultOf(outcome))
+                    )
+                    "Added \"$text\" to ${action.listName} list."
                 }
+                ListOp.Remove -> {
+                    val text = requireNotNull(action.item)
+                    val removed = dao.removeListItem(action.listName, text)
+                    if (removed > 0) "Removed \"$text\" from ${action.listName} list."
+                    else "\"$text\" was not found on ${action.listName} list."
+                }
+                ListOp.Clear -> {
+                    val cleared = dao.clearList(action.listName)
+                    if (cleared > 0) "Cleared $cleared item(s) from ${action.listName} list."
+                    else "${action.listName} list was already empty."
+                }
+                else -> "No list change made."
             }
-            is Action.DeviceControl -> {
-                val outcome = executeDeviceControl(app, action, launch)
-                report(outcome)
-                pending.reply.complete(resultOf(outcome))
+        }
+        is Action.CountdownEvents -> withContext(Dispatchers.IO) {
+            when (action.op) {
+                CountdownOp.Add -> {
+                    val title = requireNotNull(action.title)
+                    val dateIso = requireNotNull(action.dateIso)
+                    val targetMs = parseCountdownEpochMs(dateIso)
+                    if (targetMs == null) {
+                        "Invalid countdown date \"$dateIso\"."
+                    } else {
+                        dao.addCountdown(
+                            CountdownEvent(
+                                id = UUID.randomUUID().toString(),
+                                title = title,
+                                targetEpochMs = targetMs,
+                                created = System.currentTimeMillis()
+                            )
+                        )
+                        "Saved countdown \"$title\" (${formatCountdownRemaining(targetMs)})."
+                    }
+                }
+                CountdownOp.Remove -> {
+                    val title = requireNotNull(action.title)
+                    val removed = dao.removeCountdown(title)
+                    if (removed > 0) "Removed countdown \"$title\"."
+                    else "No countdown named \"$title\" was found."
+                }
+                else -> "No countdown change made."
             }
-            is Action.OpenApp -> {
-                val intent = resolveAppLaunchIntent(app, action.appName)
-                val opened = intent != null && launch(intent)
-                val outcome = if (opened) "Opened ${action.appName}."
-                else "Could not find an installed app matching \"${action.appName}\"."
-                pending.reply.complete(resultOf(outcome))
+        }
+        is Action.HomeAssistant -> try {
+            val token = withContext(Dispatchers.IO) { haVault.read() }.orEmpty()
+            withContext(Dispatchers.IO) {
+                homeAssistant.callService(
+                    baseUrl = haUrl,
+                    token = token,
+                    domain = requireNotNull(action.domain),
+                    service = requireNotNull(action.service),
+                    entityId = action.entityId
+                )
             }
-            is Action.MediaControl -> {
-                val outcome = executeMediaControl(app, action, launch)
-                pending.reply.complete(resultOf(outcome))
-            }
-            else -> {
-                val intent = PhoneTools.intent(action)
-                val opened = intent != null && launch(intent)
-                pending.reply.complete(resultOf(if (!opened) "No Android app handled the action." else
-                    when (action) {
-                        is Action.Draft -> "Share sheet opened. The draft has not been sent."
-                        is Action.Maps -> "The map search opened."
-                        Action.SettingsScreen -> "Android settings opened."
-                        is Action.CalendarControl -> "Calendar event screen opened. Confirm in Calendar to save."
-                        is Action.SetAlarmOrTimer -> when (action.kind) {
-                            AlarmKind.Alarm -> "Clock alarm screen opened."
-                            AlarmKind.Timer -> "Clock timer screen opened."
-                        }
-                        is Action.CommsDraft -> when (action.channel) {
-                            CommsChannel.Sms -> "SMS draft opened for ${action.recipient}. The message has not been sent."
-                            CommsChannel.WhatsApp -> "WhatsApp draft opened for ${action.recipient}. The message has not been sent."
-                            CommsChannel.Email -> "Email draft opened for ${action.recipient}. The email has not been sent."
-                            CommsChannel.Call -> "Phone dialer opened for ${action.recipient}. Confirm to place the call."
-                        }
-                        else -> "Action opened."
-                    }))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.safeMessage("Home Assistant service call failed.")
+        }
+        is Action.ObsidianVault -> withContext(Dispatchers.IO) {
+            val uriStr = obsidianVaultUri.trim()
+            if (uriStr.isEmpty()) "No Obsidian vault folder linked. Select one in Settings."
+            else ObsidianVaultClient.appendOrCreateNote(
+                app,
+                Uri.parse(uriStr),
+                requireNotNull(action.noteName),
+                requireNotNull(action.content)
+            )
+        }
+        is Action.DeviceControl -> executeDeviceControl(app, action, launch)
+        is Action.OpenApp -> {
+            val intent = resolveAppLaunchIntent(app, action.appName)
+            val opened = intent != null && launch(intent)
+            if (opened) "Opened ${action.appName}."
+            else "Could not find an installed app matching \"${action.appName}\"."
+        }
+        is Action.MediaControl -> executeMediaControl(app, action, launch)
+        else -> {
+            val intent = PhoneTools.intent(action)
+            val opened = intent != null && launch(intent)
+            if (!opened) "No Android app handled the action." else when (action) {
+                is Action.Draft -> "Share sheet opened. The draft has not been sent."
+                is Action.Maps -> "The map search opened."
+                Action.SettingsScreen -> "Android settings opened."
+                is Action.CalendarControl -> "Calendar event screen opened. Confirm in Calendar to save."
+                is Action.SetAlarmOrTimer -> when (action.kind) {
+                    AlarmKind.Alarm -> "Clock alarm screen opened."
+                    AlarmKind.Timer -> "Clock timer screen opened."
+                }
+                is Action.CommsDraft -> when (action.channel) {
+                    CommsChannel.Sms -> "SMS draft opened for ${action.recipient}. The message has not been sent."
+                    CommsChannel.WhatsApp -> "WhatsApp draft opened for ${action.recipient}. The message has not been sent."
+                    CommsChannel.Email -> "Email draft opened for ${action.recipient}. The email has not been sent."
+                    CommsChannel.Call -> "Phone dialer opened for ${action.recipient}. Confirm to place the call."
+                }
+                else -> "Action opened."
             }
         }
     }

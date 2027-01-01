@@ -52,7 +52,8 @@ internal fun ChatScreen(
     connect: () -> Unit,
     dictate: () -> Unit,
     send: () -> Unit,
-    speak: (String) -> Unit
+    speak: (String) -> Unit,
+    approvalSummary: String = "Ask first"
 ) {
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
@@ -143,7 +144,7 @@ internal fun ChatScreen(
                 Spacer(Modifier.width(5.dp))
                 Text("Phone control ", style = MaterialTheme.typography.labelSmall, color = Quiet)
                 Text(
-                    "Ask first",
+                    approvalSummary,
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFFE6C896),
                     fontWeight = FontWeight.SemiBold
@@ -476,5 +477,118 @@ private fun SystemLink(label: String, open: () -> Unit) {
     ) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         Symbol(HudIcon.Next, Quiet, Modifier.size(18.dp))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ActionApprovalsCard(
+    enabledCategories: Set<ApprovalCategory>,
+    voiceOnly: Boolean,
+    onSelectCategories: (Set<ApprovalCategory>) -> Unit,
+    onToggleCategory: (ApprovalCategory, Boolean) -> Unit,
+    onVoiceOnlyChange: (Boolean) -> Unit
+) {
+    val sanitized = sanitizeAutoApproveCategories(enabledCategories)
+    val allLocalCategories = CONFIGURABLE_APPROVAL_CATEGORIES.toSet()
+    val askFirstSelected = sanitized.isEmpty()
+    val autoSafeSelected = sanitized == AUTO_SAFE_CATEGORIES
+    val allLocalSelected = sanitized == allLocalCategories
+
+    Column(
+        Modifier.fillMaxWidth().glass().padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            "Action Approvals",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = F2Text
+        )
+        Text(
+            "Choose which low-risk local actions can run immediately without an approval prompt.",
+            style = MaterialTheme.typography.bodySmall,
+            color = F2Secondary
+        )
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = askFirstSelected,
+                onClick = { onSelectCategories(emptySet()) },
+                label = { Text("Ask First (Default)") }
+            )
+            FilterChip(
+                selected = autoSafeSelected,
+                onClick = { onSelectCategories(AUTO_SAFE_CATEGORIES) },
+                label = { Text("Auto-Safe") }
+            )
+            FilterChip(
+                selected = allLocalSelected,
+                onClick = { onSelectCategories(allLocalCategories) },
+                label = { Text("All Local") }
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                "Ask First (Default): Confirm before changing device settings, reminders, or drafts.",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (askFirstSelected) F2Text else Quiet
+            )
+            Text(
+                "Auto-Safe: Auto-run flashlight, volume, brightness, DND, timers, reminders, and lists; still ask before messages, calls, or opening apps.",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (autoSafeSelected) F2Text else Quiet
+            )
+            Text(
+                "All Local: Auto-run all local actions including opening apps, Maps, and Settings; outbound messages, calls, and drafts always ask first.",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (allLocalSelected) F2Text else Quiet
+            )
+        }
+        HorizontalDivider(color = Color(0xFF2F3A44))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Voice commands only", style = MaterialTheme.typography.bodyMedium, color = F2Text)
+                Text(
+                    "Only auto-approve spoken voice turns; typed chat turns still ask first.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Quiet
+                )
+            }
+            Switch(checked = voiceOnly, onCheckedChange = onVoiceOnlyChange)
+        }
+        HorizontalDivider(color = Color(0xFF2F3A44))
+        CONFIGURABLE_APPROVAL_CATEGORIES.forEach { category ->
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(category.label, style = MaterialTheme.typography.bodyMedium, color = F2Text)
+                    Text(category.description, style = MaterialTheme.typography.labelSmall, color = Quiet)
+                }
+                Switch(
+                    checked = category in sanitized,
+                    onCheckedChange = { enabled -> onToggleCategory(category, enabled) }
+                )
+            }
+        }
+        HorizontalDivider(color = Color(0xFF2F3A44))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Symbol(HudIcon.Lock, Color(0xFFF3CD92), Modifier.size(14.dp))
+            Text(
+                "Outbound communications (SMS, WhatsApp, email, calls, share sheet) and actions after web search always require manual confirmation.",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFFE6C896)
+            )
+        }
     }
 }
