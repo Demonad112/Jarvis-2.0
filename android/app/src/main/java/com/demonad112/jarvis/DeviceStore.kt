@@ -169,3 +169,33 @@ open class SecretVault(
 }
 
 class KeyVault(context: Context) : SecretVault(context, "credential", "jarvis_provider_v1")
+
+internal class ApprovalPrefs(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun readEnabledCategories(): Set<ApprovalCategory> {
+        val raw = prefs.getStringSet(KEY_AUTO_APPROVE_CATEGORIES, emptySet()).orEmpty()
+        val byName = ApprovalCategory.entries.associateBy { it.name }
+        val parsed = raw.mapNotNullTo(mutableSetOf()) { byName[it] }
+        return sanitizeAutoApproveCategories(parsed)
+    }
+
+    fun writeEnabledCategories(categories: Set<ApprovalCategory>) {
+        val sanitized = sanitizeAutoApproveCategories(categories)
+        prefs.edit()
+            .putStringSet(KEY_AUTO_APPROVE_CATEGORIES, sanitized.mapTo(mutableSetOf()) { it.name })
+            .apply()
+    }
+
+    fun readVoiceOnly(): Boolean = prefs.getBoolean(KEY_AUTO_APPROVE_VOICE_ONLY, true)
+
+    fun writeVoiceOnly(voiceOnly: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_APPROVE_VOICE_ONLY, voiceOnly).apply()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "jarvis_approval_policy"
+        const val KEY_AUTO_APPROVE_CATEGORIES = "auto_approve_categories"
+        const val KEY_AUTO_APPROVE_VOICE_ONLY = "auto_approve_voice_only"
+    }
+}

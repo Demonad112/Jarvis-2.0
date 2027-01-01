@@ -248,7 +248,7 @@ internal class VoiceSession(context: Context, private val onError: (String) -> U
         engine?.stop()
     }
 
-    fun startCapture(allowSystem: Boolean, onTranscript: (String) -> Unit) {
+    fun startCapture(allowSystem: Boolean, onTranscript: (String, InputSource) -> Unit) {
         if (recognizer != null) return
         try {
             refreshRecognition()
@@ -304,7 +304,7 @@ internal class VoiceSession(context: Context, private val onError: (String) -> U
                         ?.firstOrNull { it.isNotBlank() }
                     cancelCapture()
                     if (transcript == null) onError("No speech was recognized. Try again or type in Chat.")
-                    else onTranscript(transcript)
+                    else onTranscript(transcript, InputSource.Voice)
                 }
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onPartialResults(partialResults: Bundle?) = Unit
