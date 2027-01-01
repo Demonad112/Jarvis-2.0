@@ -261,7 +261,7 @@ internal class Gemini(private val client: OkHttpClient = OkHttpClient.Builder()
 
 internal const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
 internal val MODELS = listOf(DEFAULT_MODEL, "gemini-3.8-flash")
-internal class ProviderError(message: String) : RuntimeException(message)
+internal class ProviderError(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
 internal fun errorFor(status: Int) = when (status) {
     400 -> "Gemini rejected the request. Check the key and model settings."

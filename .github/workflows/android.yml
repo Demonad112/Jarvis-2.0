@@ -25,7 +25,9 @@ jobs:
           packages: 'platforms;android-36 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: 'false'
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew --no-daemon :app:lintDebug :app:testDebugUnitTest :app:assembleDebug
+      - name: Fetch the speech library
+        run: bash scripts/fetch_sherpa_onnx.sh
+      - run: ./gradlew --no-daemon :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Verify and checksum APK
         run: |
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
@@ -51,11 +53,16 @@ jobs:
           api-level: 35
           arch: x86_64
           working-directory: android
-          script: bash smoke.sh
-      - name: Upload emulator screenshots
+          # The voice check is first so that its sound sample is there when the screen check fails.
+          script: |
+            bash voice_check.sh
+            bash smoke.sh
+      - name: Upload emulator screenshots and voice sample
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: jarvis-android-emulator
           if-no-files-found: warn
-          path: android/app/build/reports/emulator/*.png
+          path: |
+            android/app/build/reports/emulator/*.png
+            android/app/build/reports/emulator/offline-voice-*
