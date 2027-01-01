@@ -20,15 +20,6 @@ import java.util.UUID
 
 private val Context.preferences by preferencesDataStore("settings")
 
-/** A reply as sound: complete, or made piece by piece while it plays. */
-internal sealed interface Speech {
-    class Complete(val pcm: ByteArray) : Speech
-    class InPieces(val generate: (emit: (ByteArray) -> Boolean) -> Unit) : Speech
-}
-
-internal data class Review(val action: Action, val reminder: Reminder?,
-    val reply: CompletableDeferred<Step>)
-
 internal class JarvisModel(private val app: Application) : AndroidViewModel(app) {
     private val dao = DeviceDb.open(app).dao()
     private val vault = KeyVault(app)
@@ -73,8 +64,11 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
 
     var ready by mutableStateOf(false)
         private set
-    var busy by mutableStateOf(false)
-        private set
+    private val turns = Turns(viewModelScope, unanswered = ::keepOutcome)
+    val busy get() = turns.current != null
+    val review get() = turns.review
+    val spoken get() = turns.spoken
+    val followUps get() = turns.followUps
     var testing by mutableStateOf(false)
         private set
     var notice by mutableStateOf("")
@@ -97,7 +91,6 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         private set
     var followUpListening by mutableStateOf(false)
         private set
-    val followUps = FollowUps()
     var voiceMotion by mutableStateOf(VoiceMotion.Calm)
         private set
     var approvalPlacement by mutableStateOf(ApprovalPlacement.Center)
@@ -128,12 +121,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         private set
     var autoApproveVoiceOnly by mutableStateOf(approvalPrefs.readVoiceOnly())
         private set
-    var review by mutableStateOf<Review?>(null)
-        private set
-    var spoken by mutableStateOf<Pair<String, String>?>(null)
-        private set
 
-    private var turn: Job? = null
     private var selectedExplicitly = false
 
     init {
@@ -371,24 +359,18 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     }
 
     fun previewVoice() {
-        spoken = UUID.randomUUID().toString() to "All systems online. Voice calibration is ready."
+        turns.say("All systems online. Voice calibration is ready.")
     }
 
-    /** Null means the chosen engine has nothing to play; the reason was reported if it matters. */
-    suspend fun synthesizeSpeech(text: String): Speech? {
+    /** Null leaves it to Android's own voice; if the chosen engine failed, the reason was reported. */
+    suspend fun synthesizeSpeech(text: String, local: Boolean, androidVoice: Boolean): Speech? {
         val piperId = voicePreset.piperVoiceId
-        fun offlineNeural() = Speech.InPieces { emit -> sherpa.generate(text, piperId, emit) }
-        return when (voiceEngine) {
-            VoiceEngineMode.Offline -> null
-            VoiceEngineMode.SherpaOffline -> offlineNeural()
-            VoiceEngineMode.ElevenLabs -> synthesizeElevenLabs(text, reportErrors = true)?.let(Speech::Complete)
-            VoiceEngineMode.Gemini -> synthesizeGemini(text, reportErrors = true)?.let(Speech::Complete)
-            VoiceEngineMode.Auto -> {
-                (synthesizeGemini(text, reportErrors = false) ?: synthesizeElevenLabs(text, reportErrors = false))
-                    ?.let(Speech::Complete)
-                    ?: if (withContext(Dispatchers.IO) { piperModels.isDownloaded(piperId) }) offlineNeural() else null
-            }
-        }
+        return makeSpeech(voiceEngine, local, androidVoice, VoiceSources(
+            gemini = { reportErrors -> synthesizeGemini(text, reportErrors) },
+            elevenLabs = { reportErrors -> synthesizeElevenLabs(text, reportErrors) },
+            piper = { Speech.InPieces { emit -> sherpa.generate(text, piperId, emit) } },
+            piperDownloaded = { withContext(Dispatchers.IO) { piperModels.isDownloaded(piperId) } }
+        ))
     }
 
     /** The Piper voice if it is chosen and on the phone, for words that should not leave it. */
@@ -488,6 +470,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         viewModelScope.launch { network.check() }
     }
 
+    /** A request that is sent while another one runs takes its place. */
     fun send(
         input: String,
         source: InputSource = InputSource.Text,
@@ -495,11 +478,9 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         listenAgain: Boolean = false
     ) {
         val text = input.trim().take(8000)
-        if (text.isBlank() || busy || testing) return
-        busy = true
-        followUps.due = false
+        if (text.isBlank() || testing) return
         report()
-        turn = viewModelScope.launch {
+        turns.start { turn ->
             try {
                 val instant = InstantCommands.match(text)
                 val key = if (instant == null) loadKey() else ""
@@ -507,6 +488,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     dao.addChat(Chat(it, text.take(56), System.currentTimeMillis()))
                     current.value = it
                 }
+                turn.chat = id
                 val history = dao.recent(id).asReversed()
                     .map { message(it.role, it.text.take(8000)) }.toMutableList()
                 dao.addLine(Line(chatId = id, role = "user", text = text))
@@ -524,32 +506,38 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 var aloud = readAloud
                 val answer = answerRequest(instant, text, ::hasNetwork, provider, key, model, rules, history) { action, untrusted ->
                     if ((action == Action.NetworkCheck || action == Action.Briefing) && source == InputSource.Voice) aloud = true
-                    perform(action, key, source, untrusted, launch)
+                    perform(turn, action, key, source, untrusted, launch)
                 }
-                if (answer.isBlank()) throw ProviderError("Gemini did not return a text reply.")
-                dao.addLine(Line(chatId = id, role = "model", text = answer))
-                if (aloud) spoken = UUID.randomUUID().toString() to answer
-                followUps.answered(listenAgain)
+                if (answer.text.isBlank()) throw ProviderError("Gemini did not return a text reply.")
+                turns.answer(turn, answer, { aloud }, listenAgain) {
+                    dao.addLine(Line(chatId = id, role = "model", text = answer.text, local = answer.local))
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                report(e.safeMessage("This turn could not be completed."), error = true)
-            } finally {
-                review = null
-                busy = false
+                if (turns.owns(turn)) report(e.safeMessage("This turn could not be completed."), error = true)
             }
         }
     }
 
     fun acknowledgePlayback(id: String) {
-        if (spoken?.first == id) spoken = null
+        turns.acknowledgePlayback(id)
     }
 
-    fun stop() {
-        turn?.cancel()
-        review = null
-        spoken = null
-        followUps.due = false
+    /** What was already done for the request is shown and saved, since its answer will not come. */
+    fun stop() = turns.stop()
+
+    private fun keepOutcome(turn: Turn, outcome: String) {
+        // The notice belongs to the newer request, if there is one.
+        if (!busy) report(outcome)
+        val chat = turn.chat ?: return
+        viewModelScope.launch {
+            try {
+                dao.addLine(Line(chatId = chat, role = "model", text = outcome, local = true))
+            } catch (_: android.database.SQLException) {
+                // The chat was deleted in the meantime.
+            }
+        }
     }
 
     /** False in airplane mode and wherever else the phone has no connection at all. */
@@ -578,12 +566,14 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     }
 
     private suspend fun perform(
+        turn: Turn,
         action: Action?,
         key: String,
         source: InputSource,
         usedUntrustedContentThisTurn: Boolean,
         launch: (Intent) -> Boolean
     ): Step {
+        turns.mustOwn(turn)
         if (action == null) return Step(resultOf("Unsupported action or invalid arguments."))
         if (!action.requiresApproval) {
             return Step(executeReadOnly(action, key))
@@ -594,7 +584,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
             }
             return when (val pick = pickReply(ReplyTargets.snapshot(), action.person, action.app)) {
                 is ReplyPick.Found ->
-                    perform(action.copy(target = pick.target), key, source, usedUntrustedContentThisTurn, launch)
+                    perform(turn, action.copy(target = pick.target), key, source, usedUntrustedContentThisTurn, launch)
                 is ReplyPick.Problem -> Step(resultOf(pick.message))
             }
         }
@@ -610,15 +600,19 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 usedUntrustedContentThisTurn = usedUntrustedContentThisTurn
             )
         ) {
-            val outcome = executeApprovedAction(action, reminder, launch)
+            val outcome = turns.carryOut(turn) { executeApprovedAction(action, reminder, launch) }
             report(outcome)
             return Step(resultOf(outcome))
         }
-        val pending = Review(action, reminder, CompletableDeferred())
-        review = pending
-        return withTimeoutOrNull(90_000) { pending.reply.await() }
-            .also { if (review === pending) review = null }
-            ?: Step(resultOf("Approval expired."), declined = true)
+        return when (val decision = turns.ask(turn, action, reminder)) {
+            null -> Step(resultOf("Approval expired."), declined = true)
+            Decision.Declined -> Step(resultOf("You declined the action."), declined = true)
+            is Decision.Approved -> {
+                val outcome = turns.carryOut(turn) { executeApprovedAction(action, reminder, decision.launch) }
+                if (shouldReportOutcome(action)) report(outcome)
+                Step(resultOf(outcome))
+            }
+        }
     }
 
     private suspend fun executeReadOnly(action: Action, key: String): JSONObject = when (action) {
@@ -723,15 +717,8 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         else -> resultOf("Action requires user approval.")
     }
 
-    fun approve(pending: Review, launch: (Intent) -> Boolean) {
-        if (review !== pending || turn?.isActive != true) return
-        review = null
-        viewModelScope.launch {
-            val outcome = executeApprovedAction(pending.action, pending.reminder, launch)
-            if (shouldReportOutcome(pending.action)) report(outcome)
-            pending.reply.complete(Step(resultOf(outcome)))
-        }
-    }
+    /** The turn that asked carries the action out, so Stop reaches it. */
+    fun approve(pending: Review, launch: (Intent) -> Boolean) = turns.decide(pending, Decision.Approved(launch))
 
     private fun shouldReportOutcome(action: Action): Boolean = when (action) {
         is Action.Remind,
@@ -868,11 +855,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         }
     }
 
-    fun reject(pending: Review) {
-        if (review !== pending) return
-        review = null
-        pending.reply.complete(Step(resultOf("You declined the action."), declined = true))
-    }
+    fun reject(pending: Review) = turns.decide(pending, Decision.Declined)
 
     fun addReminder(title: String, minutes: Int, exact: Boolean) {
         val clean = title.trim().take(180)

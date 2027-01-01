@@ -1,5 +1,7 @@
 package com.demonad112.jarvis
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 
 internal const val NOT_A_FOLLOW_UP = "Not available as a follow-up step."
@@ -12,6 +14,9 @@ private const val MAX_ACTIONS = 5
 
 /** What an action gave back. [declined] is true when its question was refused or ran out of time. */
 internal data class Step(val result: JSONObject, val declined: Boolean = false)
+
+/** [local] is true when the phone made the answer without Gemini. Such a text is not sent out to be spoken either. */
+internal data class Answer(val text: String, val local: Boolean)
 
 internal fun resultOf(text: String): JSONObject = JSONObject().put("outcome", text)
 
@@ -40,15 +45,16 @@ internal suspend fun answerRequest(
     rules: String,
     messages: List<JSONObject>,
     perform: suspend (action: Action?, usedUntrustedContent: Boolean) -> Step
-): String {
-    if (instant != null) return perform(instant, false).result.optString("outcome")
+): Answer {
+    suspend fun onThePhone(action: Action) = Answer(perform(action, false).result.optString("outcome"), local = true)
+    if (instant != null) return onThePhone(instant)
     try {
-        if (hasNetwork()) return runTurn(provider, key, model, rules, messages, perform)
+        if (hasNetwork()) return Answer(runTurn(provider, key, model, rules, messages, perform), local = false)
     } catch (_: UnreachableError) {
         // Nothing was carried out yet: after an action, runTurn answers with what was done.
     }
-    val command = OfflineCommands.match(heard) ?: return OfflineCommands.reply(heard)
-    return perform(command, false).result.optString("outcome")
+    currentCoroutineContext().ensureActive()
+    return OfflineCommands.match(heard)?.let { onThePhone(it) } ?: Answer(OfflineCommands.reply(heard), local = true)
 }
 
 /**
@@ -95,6 +101,8 @@ internal suspend fun runTurn(
                 calls.size > MAX_CALLS_PER_ROUND || actions >= MAX_ACTIONS -> resultOf(TOO_MANY_ACTIONS)
                 round > 0 && action?.allowedAsFollowUp != true -> resultOf(NOT_A_FOLLOW_UP)
                 else -> {
+                    // Stop may have come while the reply was on its way.
+                    currentCoroutineContext().ensureActive()
                     if (action != null) actions++
                     val step = perform(action, untrusted)
                     if (step.declined) declined = true

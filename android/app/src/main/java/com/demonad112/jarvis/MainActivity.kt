@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -68,6 +69,8 @@ class MainActivity : ComponentActivity() {
     private var permissionDestination: Screen? = null
     private var dictated by mutableStateOf<String?>(null)
     private var foreground = false
+    /** Makes the sound of a reply, which for a cloud voice is a request of its own. */
+    private var speech: Job? = null
     private var accessChecks by mutableStateOf(0)
     private val alertSpeaker = ::sayAlert
 
@@ -142,7 +145,7 @@ class MainActivity : ComponentActivity() {
         foreground = false
         if (NotificationAlerts.speaker === alertSpeaker) NotificationAlerts.speaker = null
         voice.cancelCapture()
-        voice.stopPlayback()
+        silence()
         super.onStop()
     }
 
@@ -217,11 +220,17 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    private fun silence() {
+        speech?.cancel()
+        voice.stopPlayback()
+    }
+
     private fun stopTurn() {
         voice.cancelCapture()
-        voice.stopPlayback()
-        vm.stop()
+        silence()
+        // First, because stop() shows what was already done.
         vm.report()
+        vm.stop()
     }
 
     private fun launch(intent: Intent): Boolean = try {
@@ -312,7 +321,8 @@ class MainActivity : ComponentActivity() {
                 FollowUpStep.Drop -> vm.followUps.due = false
                 FollowUpStep.Listen -> {
                     delay(FOLLOW_UP_PAUSE_MS)
-                    capture(Screen.HUD, followUp = true)
+                    // Stop may have come in the pause, before this screen was drawn again.
+                    if (vm.followUps.due) capture(Screen.HUD, followUp = true)
                 }
             }
         }
@@ -342,33 +352,39 @@ class MainActivity : ComponentActivity() {
                 dictated = null
             }
         }
-        fun speakReply(text: String) {
+        /** With [asked], the person tapped Read aloud, so a missing voice is worth a message. */
+        fun speakReply(text: String, local: Boolean = false, asked: Boolean = true) {
             if (!foreground) return
+            speech?.cancel()
             val token = voice.markSynthesisStarting()
-            lifecycleScope.launch {
-                val speech = vm.synthesizeSpeech(text)
+            speech = lifecycleScope.launch {
+                val sound = vm.synthesizeSpeech(text, local, voice.canSpeak)
                 if (!foreground || !voice.isPlaybackTokenActive(token)) return@launch
                 val engine = vm.voiceEngine
-                fun systemVoice() = voice.speak(text, vm.voicePreset.localeTag, token)
+                fun systemVoice() {
+                    // Without any voice on the phone, the reply stays on the screen and nothing is wrong.
+                    if (local && !asked && !voice.canSpeak) voice.stopPlayback()
+                    else voice.speak(text, vm.voicePreset.localeTag, token)
+                }
                 when {
-                    speech is Speech.Complete -> voice.speakPcm(speech.pcm, token)
-                    speech is Speech.InPieces -> voice.speakPieces(token, speech.generate) { reason, heard ->
-                        if (engine == VoiceEngineMode.Auto && !heard) {
+                    sound is Speech.Complete -> voice.speakPcm(sound.pcm, token)
+                    sound is Speech.InPieces -> voice.speakPieces(token, sound.generate) { reason, heard ->
+                        if ((local || engine == VoiceEngineMode.Auto) && !heard) {
                             systemVoice()
                         } else {
                             voice.stopPlayback()
                             vm.report(reason, error = true)
                         }
                     }
-                    engine == VoiceEngineMode.Auto || engine == VoiceEngineMode.Offline -> systemVoice()
+                    usesAndroidVoice(engine, local) -> systemVoice()
                     else -> voice.stopPlayback()
                 }
             }
         }
         LaunchedEffect(vm.spoken) {
-            vm.spoken?.let { (id, text) ->
-                speakReply(text)
-                vm.acknowledgePlayback(id)
+            vm.spoken?.let {
+                speakReply(it.text, it.local, asked = false)
+                vm.acknowledgePlayback(it.id)
             }
         }
 
@@ -429,6 +445,10 @@ class MainActivity : ComponentActivity() {
                         amplitude = { voice.amplitude },
                         primary = { if (vm.ready) requestVoice(Screen.HUD) else connect() },
                         stop = ::stopTurn,
+                        localAction = {
+                            navigate(Screen.CHAT)
+                            vm.send(it, InputSource.Text, ::launch)
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 } else {
@@ -456,12 +476,12 @@ class MainActivity : ComponentActivity() {
                                 connect = ::connect,
                                 dictate = { requestVoice(Screen.CHAT) },
                                 send = {
-                                    voice.stopPlayback()
+                                    silence()
                                     vm.send(draft, draftSource, ::launch)
                                     draft = ""
                                     draftSource = InputSource.Text
                                 },
-                                speak = { vm.report(); speakReply(it) },
+                                speak = { vm.report(); speakReply(it.text, it.local) },
                                 approvalSummary = formatApprovalPolicySummary(
                                     vm.autoApproveCategories,
                                     vm.autoApproveVoiceOnly
@@ -480,7 +500,7 @@ class MainActivity : ComponentActivity() {
                             openHistory = { navigate(Screen.HISTORY) },
                             openReminders = { navigate(Screen.REMINDERS) },
                             openSettings = { navigate(Screen.SETTINGS) },
-                            network = { NetworkCard(vm.network, vm::checkNetwork) { vm.report(); speakReply(it) } }
+                            network = { NetworkCard(vm.network, vm::checkNetwork) { vm.report(); speakReply(it, local = true) } }
                         )
                         Screen.HISTORY -> HistoryScreen { id ->
                             vm.open(id)

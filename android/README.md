@@ -23,6 +23,7 @@ The app stores the key using Android Keystore and sends it to Google only in the
 | | Starting a call and replying to a message, always |
 
 - These work without internet and without a Gemini key, in English and as one whole sentence: flashlight on or off, volume and brightness up, down or to a number, battery level, a timer in minutes or seconds, "remind me to … in … minutes", the time, and "what's on my Wi-Fi" or "how is my connection". Actions ask first as usual.
+- Without a key, **Local actions** on the HUD offers four of these and shows the answer in Chat.
 - When Gemini can't be reached, JARVIS also accepts everyday wording for these, such as "can you turn on the flashlight", "lights on", "turn it up", "set a five minute timer for pasta" or "how much charge is left". It does nothing when a sentence holds two commands or a "don't", and then says what it heard with two phrases that work. In airplane mode it doesn't wait for the network.
 - One request can take a few steps, such as "Find Mum's number and text her I'm late": at most 3 rounds and 5 actions. If you decline a question or it expires, the remaining actions are skipped. Later rounds can only look up contacts, calendar, notifications, weather and battery, open a draft, start a call, send a reply, or set a reminder. Once JARVIS has read text from outside (web, notifications, notes, documents, calendar, contacts, device names or Home Assistant), every further action in that request asks first.
 - A question expires after 90 seconds. Drafts open in the other app and you send them yourself.
@@ -30,7 +31,7 @@ The app stores the key using Android Keystore and sends it to Google only in the
 - Say "tell me if John messages" or "let me know if WhatsApp mentions the meeting" to be alerted when such a notification arrives. Say "list my alerts", "stop alerts for John" or "clear my alerts" to manage them. This needs notification listener access under **System → Settings**. Matching happens on the phone. With JARVIS open and quiet it says a short line in a voice on the phone; otherwise you get a notification. Neither holds the message's text.
 - Open **System → Reminders → Notification access** before testing delivery. Exact timing is optional and uses Android's special **Alarms & reminders** access. Approximate delivery can be delayed by the OS.
 - On-device speech recognition and offline playback depend on the device's language packs and installed services. System speech recognition is opt-in and may use the installed provider's network service. The mic is used in the foreground. The HUD waveform uses microphone levels when the recognition service supplies them. The orb follows Android’s animation setting.
-- **Stop** cancels capture, the current model request or pending approval, and playback. A reminder already scheduled can be cancelled on the Reminders screen.
+- **Stop** cancels capture, the current model request or pending approval, and playback. An action you approved does not start any more once you tap Stop. One that had already started runs to its end, and JARVIS shows what came of it and keeps it in the chat. A reminder already scheduled can be cancelled on the Reminders screen.
 
 ## Network check
 
@@ -58,7 +59,11 @@ Both need **Notification access** for JARVIS (System → Settings → Open Notif
 
 ## Offline voice
 
-Under **System → Settings**, pick a voice preset, tap **Download** next to **Offline Piper** (about 75 MB, once per voice) and choose the engine **Offline Neural**. It then speaks without internet and starts with the first sentence while the rest is still being made. The voices are Piper models converted for [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) from Hugging Face, and the shared pronunciation data comes from the sherpa-onnx releases on GitHub.
+Under **System → Settings**, pick a voice preset, tap **Download** next to **Offline Piper** (about 75 MB, once per voice) and choose the engine **Offline Neural**. It then speaks without internet and starts with the first sentence while the rest is still being made.
+
+A reply that the phone made by itself, such as the battery level, a timer or a briefing, is always spoken by a voice on the phone, whichever engine is chosen: the downloaded Piper voice, else an installed Android voice. The engine **System Offline** turns that order around. Its text is never sent to Gemini or ElevenLabs to be spoken, also not by **Read aloud** later. Without any voice on the phone it stays on the screen as text.
+
+The voices are Piper models converted for [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) from Hugging Face, and the shared pronunciation data comes from the sherpa-onnx releases on GitHub.
 
 ## Hey JARVIS
 
@@ -94,7 +99,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 apksigner verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
 ```
 
-With a device or emulator connected, `./gradlew :app:assembleDebug :app:assembleDebugAndroidTest && bash voice_check.sh` downloads a voice, speaks with it, checks that "Hey Jarvis" is recognised and saves a WAV in `app/build/reports/emulator/`. It also checks that the face finder works, that a camera delivers pictures to it, and that a command works in airplane mode; that last test is skipped if a Gemini key is saved.
+With a device or emulator connected, `./gradlew :app:assembleDebug :app:assembleDebugAndroidTest && bash voice_check.sh` downloads a voice, speaks with it, checks that "Hey Jarvis" is recognised and saves a WAV in `app/build/reports/emulator/`. It also checks that the face finder works, that a camera delivers pictures to it, that an update keeps the saved chats, and that commands and Stop work in airplane mode; that last test is skipped if a Gemini key is saved.
 
 On Windows, run `.\gradlew.bat`. Use the SDK Build Tools directory's `apksigner` if it is outside PATH. Debug signing keys can differ by machine or CI run. Installing an update over an existing APK requires the same signing key. For ongoing sideload updates, generate a personal release signing key and keep it outside the repo.
 

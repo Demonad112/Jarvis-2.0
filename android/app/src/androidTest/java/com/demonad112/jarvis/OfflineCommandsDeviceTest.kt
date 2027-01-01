@@ -1,6 +1,7 @@
 package com.demonad112.jarvis
 
 import android.graphics.Rect
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -64,6 +65,25 @@ class OfflineCommandsDeviceTest {
             waitUntil("The request did not end") { !vm.busy }
             assertEquals("Media volume increased.", lastReply(vm))
 
+            // An approval that comes after Stop changes nothing.
+            val audio = app.getSystemService(AudioManager::class.java)
+            val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            instrumentation.runOnMainSync { vm.send("volume down", InputSource.Voice) }
+            waitUntil("No question appeared") { vm.review != null }
+            instrumentation.runOnMainSync {
+                val question = requireNotNull(vm.review)
+                vm.stop()
+                vm.approve(question) { true }
+            }
+            SystemClock.sleep(1000)
+            assertEquals(volume, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+            assertTrue("The stopped request goes on", !vm.busy && vm.review == null && vm.spoken == null)
+
+            instrumentation.runOnMainSync { vm.send("battery level", InputSource.Text) }
+            waitUntil("The request did not end") { !vm.busy }
+            assertTrue(lastReply(vm), lastReply(vm).startsWith("Battery"))
+            assertTrue("The reply would be sent to a cloud voice", lastLine(vm).local)
+
             instrumentation.runOnMainSync { vm.send("Play some jazz", InputSource.Voice) }
             waitUntil("The request did not end") { !vm.busy }
             assertTrue(lastReply(vm), "heard \"Play some jazz\"" in lastReply(vm))
@@ -74,7 +94,8 @@ class OfflineCommandsDeviceTest {
         }
     }
 
-    private fun lastReply(vm: JarvisModel) = runBlocking { vm.lines.first { it.isNotEmpty() } }.last { it.role == "model" }.text
+    private fun lastLine(vm: JarvisModel) = runBlocking { vm.lines.first { it.isNotEmpty() } }.last { it.role == "model" }
+    private fun lastReply(vm: JarvisModel) = lastLine(vm).text
 
     private fun node(text: String): AccessibilityNodeInfo {
         fun find(from: AccessibilityNodeInfo?): AccessibilityNodeInfo? {

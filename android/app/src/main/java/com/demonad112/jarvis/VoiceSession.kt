@@ -63,7 +63,10 @@ internal class VoiceSession(context: Context, private val onError: (String) -> U
                 val tts = engine ?: return@post
                 if (status != TextToSpeech.SUCCESS) return@post
                 offlineVoices = tts.voices.orEmpty()
-                    .filter { !it.isNetworkConnectionRequired }
+                    .filter {
+                        !it.isNetworkConnectionRequired &&
+                            TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+                    }
                     .sortedByDescending { it.quality }
                 val preferred = selectOfflineVoice(null)
                 canSpeak = preferred != null && tts.setVoice(preferred) == TextToSpeech.SUCCESS &&
