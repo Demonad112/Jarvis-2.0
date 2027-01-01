@@ -124,6 +124,33 @@ class TurnLoopTest {
         assertEquals(1, phone.actions.size)
     }
 
+    @Test fun declinedOrExpiredQuestionSkipsTheRestOfItsRound() {
+        listOf("You declined the action.", "Approval expired.").forEach { outcome ->
+            val provider = FakeProvider(calls(flashlight, reminder), says("Okay, I did nothing."))
+            val phone = FakePhone { Step(resultOf(outcome), declined = true) }
+            assertEquals("Okay, I did nothing.", run(provider, phone))
+            assertEquals(listOf<Action>(Action.DeviceControl(DeviceControlTarget.Flashlight, "on")), phone.actions)
+            assertEquals(listOf(outcome, SKIPPED), provider.requests[1].outcomes)
+            assertEquals(listOf(true, false), provider.requests.map { it.tools })
+        }
+    }
+
+    @Test fun instantCommandMakesNoProviderCall() = runBlocking {
+        suspend fun ask(text: String, provider: Provider, phone: FakePhone) = answerRequest(
+            InstantCommands.match(text), provider, "", DEFAULT_MODEL, "rules", listOf(message("user", text))
+        ) { action, untrusted -> phone.perform(action, untrusted) }
+
+        val unused = FakeProvider()
+        val phone = FakePhone { Step(resultOf("Flashlight turned on.")) }
+        assertEquals("Flashlight turned on.", ask("Hey Jarvis, turn on the flashlight", unused, phone))
+        assertTrue(unused.requests.isEmpty())
+        assertEquals(listOf<Action>(Action.DeviceControl(DeviceControlTarget.Flashlight, "on")), phone.actions)
+
+        val asked = FakeProvider(says("Hello."))
+        assertEquals("Hello.", ask("How are you?", asked, FakePhone()))
+        assertEquals(1, asked.requests.size)
+    }
+
     @Test fun failureAfterAnActionShowsWhatWasDone() {
         val provider = FakeProvider(calls(battery), calls(reminder), fails(UnreachableError()))
         val phone = FakePhone { action ->

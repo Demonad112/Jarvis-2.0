@@ -468,8 +468,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     "Only report what the tool confirms. Clarify ambiguous times. " +
                     "One reminder is a relative delay in minutes. Never claim a draft was sent or a call was placed. " +
                     instructions
-                val answer = if (instant != null) perform(instant, key, source, false, launch).result.optString("outcome")
-                else runTurn(provider, key, model, rules, history) { action, untrusted ->
+                val answer = answerRequest(instant, provider, key, model, rules, history) { action, untrusted ->
                     perform(action, key, source, untrusted, launch)
                 }
                 if (answer.isBlank()) throw ProviderError("Gemini did not return a text reply.")
