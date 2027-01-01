@@ -236,6 +236,7 @@ class MainActivity : ComponentActivity() {
         }
         val active = voice.capture != Capture.OFF || vm.busy || voice.playbackPending
 
+        val ringing by IncomingCalls.ringing.collectAsState()
         val awaitWakeWord = shouldListenForWakeWord(
             switchedOn = vm.wakeWord,
             micAllowed = micAllowed,
@@ -326,6 +327,32 @@ class MainActivity : ComponentActivity() {
                         system = { navigate(Screen.SYSTEM) },
                         chat = { navigate(Screen.CHAT) }
                     )
+                    if (vm.lookToTalk) {
+                        val cameraAllowed = remember(accessChecks) {
+                            checkSelfPermission(Manifest.permission.CAMERA) == PERMISSION_GRANTED
+                        }
+                        val canListen = micAllowed &&
+                            (voice.offlineRecognition || (vm.systemSpeech && voice.systemRecognition))
+                        LookToTalk(
+                            activity = this@MainActivity,
+                            cameraAllowed = cameraAllowed,
+                            canListen = canListen,
+                            canWatch = { inFront ->
+                                shouldWatchForLook(
+                                    switchedOn = vm.lookToTalk,
+                                    cameraAllowed = cameraAllowed,
+                                    canListen = canListen,
+                                    inFront = inFront,
+                                    listening = voice.capture != Capture.OFF,
+                                    thinking = vm.busy || vm.testing,
+                                    speaking = voice.playbackPending || vm.spoken != null,
+                                    callRinging = ringing != null
+                                )
+                            },
+                            onLook = { capture(Screen.HUD) },
+                            onUnavailable = { vm.report(it, error = true) }
+                        )
+                    }
                     HudScreen(
                         state = state,
                         connected = vm.ready,
@@ -662,6 +689,18 @@ class MainActivity : ComponentActivity() {
                     }
                     Text(
                         "Listens for Hey JARVIS while the app is open. Uses more battery.",
+                        color = Quiet,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Preference("Look to talk", vm.lookToTalk) {
+                        vm.saveLookToTalk(it)
+                        if (it && checkSelfPermission(Manifest.permission.CAMERA) != PERMISSION_GRANTED) {
+                            phoneData.launch(Manifest.permission.CAMERA)
+                        }
+                    }
+                    Text(
+                        "Look away, then at the phone for a second, and JARVIS listens. Uses the front camera while " +
+                            "the HUD is open. Pictures are not saved or sent. Uses more battery.",
                         color = Quiet,
                         style = MaterialTheme.typography.bodySmall
                     )

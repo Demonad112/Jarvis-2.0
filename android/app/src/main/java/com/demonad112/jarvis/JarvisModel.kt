@@ -51,6 +51,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     private val backgroundKey = stringPreferencesKey("f2_background")
     private val motionKey = stringPreferencesKey("f2_voice_motion")
     private val approvalKey = stringPreferencesKey("f2_approval_placement")
+    private val lookKey = booleanPreferencesKey("look_to_talk")
     private val voiceEngineKey = stringPreferencesKey("voice_engine")
     private val voicePresetKey = stringPreferencesKey("voice_preset")
     private val geminiVoiceKey = stringPreferencesKey("gemini_voice")
@@ -86,6 +87,8 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     var wakeWord by mutableStateOf(false)
         private set
     var background by mutableStateOf(HudBackground.Titanium)
+        private set
+    var lookToTalk by mutableStateOf(false)
         private set
     var voiceMotion by mutableStateOf(VoiceMotion.Calm)
         private set
@@ -137,6 +140,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     background = HudBackground.fromId(it[backgroundKey])
                     voiceMotion = VoiceMotion.fromId(it[motionKey])
                     approvalPlacement = ApprovalPlacement.fromId(it[approvalKey])
+                    lookToTalk = it[lookKey] ?: false
                     voiceEngine = VoiceEngineMode.fromId(it[voiceEngineKey])
                     voicePreset = VoicePreset.fromId(it[voicePresetKey])
                     geminiVoice = it[geminiVoiceKey]?.takeIf(GEMINI_VOICES::contains) ?: DEFAULT_GEMINI_VOICE
@@ -170,6 +174,10 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     fun report(text: String = "", error: Boolean = false) {
         notice = text
         failed = error
+    }
+
+    fun saveLookToTalk(on: Boolean) {
+        viewModelScope.launch { preferences.edit { it[lookKey] = on } }
     }
 
     fun savePreferences(words: String, aloud: Boolean, system: Boolean) {
