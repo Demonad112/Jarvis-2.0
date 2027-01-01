@@ -837,9 +837,6 @@ class JarvisLive:
             False  # True while a vision capture/inject cycle is in flight
         )
         self._interrupted = False  # True while draining audio after user interrupt
-        # What still comes of an answer that a newer message took the place of is
-        # not shown and not kept, or it would stand as the answer to that message.
-        self._replaced = False
         self._discard_response_until_turn_complete = False
         # Transcript-driven mouth shapes for the avatar. Fed from the receive
         # loop as words arrive, drained by the playback loop against the audio.
@@ -1650,6 +1647,9 @@ class JarvisLive:
     # model may not go on calling tools in it.
     _answering = False
     _stopped = False
+    # What still comes of an answer that a newer message took the place of is not
+    # shown and not kept, or it would stand as the answer to that message.
+    _replaced = False
 
     def stop_everything(self, *, answering: bool = False) -> str:
         """The one stop that covers all of it (core/stop). Any thread."""
