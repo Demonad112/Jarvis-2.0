@@ -37,6 +37,14 @@ Ask "what's on my Wi-Fi" or "how is my connection", or open **System → Network
 - It looks only at the phone's own Wi-Fi or wired network, at most the 256 addresses around the phone, for a few seconds. The internet time is measured to Google's Gemini server.
 - A device that is asleep or ignores pings is missing. Names come from the router and the devices, and many give none. A VPN or a guest Wi-Fi can hide devices.
 
+## Briefing
+
+Say or type "brief me" or "give me my briefing". In under a minute JARVIS tells what is left of today: calendar events, the weather, reminders and countdowns due today, and how many notifications came in from which apps. Asked by voice, it answers by voice. It works without a Gemini key, only reads, and never runs by itself.
+
+- It names at most three of each and counts the rest. Of notifications it says only the number and the app, never the sender or the text.
+- The weather is for the last place you asked about, so ask "what's the weather in Calgary" once. It is the only part that needs internet; without it, the briefing says so and gives the rest.
+- Calendar and notifications need the access you can allow under **System → Settings**; without it that part is left out. Notifications are counted from when Android last started JARVIS, without the ones you cleared.
+
 ## Calls and replies
 
 Both need **Notification access** for JARVIS (System → Settings → Open Notification Listener access).

@@ -34,6 +34,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     private val haVault = SecretVault(app, "credential_home_assistant", "jarvis_ha_v1")
     private val provider: Provider = Gemini()
     private val weather = WeatherClient()
+    private val briefing = BriefingReader(app, dao, weather)
     private val elevenLabs = ElevenLabsClient()
     private val homeAssistant = HomeAssistantClient()
     private val piperModels = PiperModelManager(app.filesDir)
@@ -56,6 +57,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     private val voicePresetKey = stringPreferencesKey("voice_preset")
     private val geminiVoiceKey = stringPreferencesKey("gemini_voice")
     private val elevenLabsVoiceKey = stringPreferencesKey("elevenlabs_voice")
+    private val weatherPlaceKey = stringPreferencesKey("weather_place")
     private val haUrlKey = stringPreferencesKey("home_assistant_url")
     private val obsidianUriKey = stringPreferencesKey("obsidian_vault_uri")
 
@@ -498,10 +500,10 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     "Only report what the tool confirms. Clarify ambiguous times. " +
                     "One reminder is a relative delay in minutes. Never claim a draft was sent, or a call or reply was made, unless the tool says so. " +
                     instructions
-                // A network question asked by voice is always answered by voice.
+                // A network question or a briefing asked by voice is always answered by voice.
                 var aloud = readAloud
                 val answer = answerRequest(instant, provider, key, model, rules, history) { action, untrusted ->
-                    if (action == Action.NetworkCheck && source == InputSource.Voice) aloud = true
+                    if ((action == Action.NetworkCheck || action == Action.Briefing) && source == InputSource.Voice) aloud = true
                     perform(action, key, source, untrusted, launch)
                 }
                 if (answer.isBlank()) throw ProviderError("Gemini did not return a text reply.")
@@ -598,6 +600,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         }
         Action.CurrentTime -> resultOf("It's ${DateFormat.getTimeFormat(app).format(java.util.Date())}.")
         Action.NetworkCheck -> network.check().toResult()
+        Action.Briefing -> resultOf(briefing.read(preferences.data.first()[weatherPlaceKey]))
         Action.DeviceTelemetry -> resultOf(withContext(Dispatchers.IO) { formatDeviceTelemetryReport(app) })
         is Action.WebSearch -> try {
             resultOf(withContext(Dispatchers.IO) { provider.webSearch(key, model, action.query) })
@@ -607,7 +610,10 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
             resultOf(e.safeMessage("Web search failed."))
         }
         is Action.WeatherReport -> try {
-            resultOf(withContext(Dispatchers.IO) { weather.forecast(action.location) })
+            val report = withContext(Dispatchers.IO) { weather.forecast(action.location) }
+            // The briefing gives the weather for the place asked about last.
+            runCatching { preferences.edit { it[weatherPlaceKey] = action.location } }
+            resultOf(report)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

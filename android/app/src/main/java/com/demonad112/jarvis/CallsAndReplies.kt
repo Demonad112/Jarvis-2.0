@@ -228,7 +228,7 @@ internal fun forgetCallOrMessage(key: String) {
 private fun outsideName(text: CharSequence?): String? =
     text?.toString()?.replace(Regex("\\s+"), " ")?.trim()?.take(60)?.takeIf(String::isNotEmpty)
 
-private fun appLabel(context: Context, packageName: String): String = try {
+internal fun appLabel(context: Context, packageName: String): String = try {
     val packages = context.packageManager
     packages.getApplicationLabel(packages.getApplicationInfo(packageName, 0)).toString()
 } catch (_: PackageManager.NameNotFoundException) {
