@@ -378,6 +378,13 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         }
     }
 
+    /** The Piper voice if it is chosen and on the phone, for words that should not leave it. */
+    fun offlineSpeech(text: String): Speech.InPieces? {
+        val piperId = voicePreset.piperVoiceId
+        if (voiceEngine == VoiceEngineMode.Offline || piperId !in downloadedPiperVoices) return null
+        return Speech.InPieces { emit -> sherpa.generate(text, piperId, emit) }
+    }
+
     private suspend fun synthesizeGemini(text: String, reportErrors: Boolean): ByteArray? {
         if (!ready) return null
         return try {
@@ -646,6 +653,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
             lookupContacts(app, action.query)
         })
         is Action.NotificationReader -> resultOf(readRecentNotifications(app, action.limit))
+        is Action.NotificationAlert -> resultOf(withContext(Dispatchers.IO) { NotificationAlerts.change(app, action) })
         is Action.HomeAssistant -> try {
             val token = withContext(Dispatchers.IO) { haVault.read() }.orEmpty()
             resultOf(withContext(Dispatchers.IO) { homeAssistant.getState(haUrl, token, action.entityId) })
@@ -701,6 +709,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         is Action.Remind,
         is Action.ListManager,
         is Action.CountdownEvents,
+        is Action.NotificationAlert,
         is Action.HomeAssistant,
         is Action.ObsidianVault,
         is Action.DeviceControl,
@@ -715,6 +724,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         launch: (Intent) -> Boolean
     ): String = when (action) {
         is Action.Remind -> saveReminder(requireNotNull(reminder))
+        is Action.NotificationAlert -> withContext(Dispatchers.IO) { NotificationAlerts.change(app, action) }
         is Action.ListManager -> withContext(Dispatchers.IO) {
             when (action.op) {
                 ListOp.Add -> {
