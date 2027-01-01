@@ -32,38 +32,115 @@ internal enum class HomeAssistantOp { States, CallService }
 
 internal enum class ObsidianOp { List, Read, Search, Append }
 
+internal enum class ApprovalCategory(val label: String, val description: String) {
+    ReadOnly("Read-only", "Battery, weather, web search, and reading lists or countdowns"),
+    HardwareControls("Hardware controls", "Flashlight, volume, brightness, Do Not Disturb, and media keys"),
+    AlarmsAndReminders("Alarms & reminders", "Alarms, timers, and one-time reminders"),
+    ListsAndCountdowns("Lists & countdowns", "Adding, removing, or clearing local lists and countdowns"),
+    AppLaunch("App launch", "Opening local apps, media search, Maps, or Android Settings"),
+    OutboundLocked("Outbound & external", "SMS, WhatsApp, email, call drafts, share sheet, calendar, and smart home")
+}
+
+internal enum class InputSource { Voice, Text }
+
+internal val AUTO_SAFE_CATEGORIES: Set<ApprovalCategory> = setOf(
+    ApprovalCategory.HardwareControls,
+    ApprovalCategory.AlarmsAndReminders,
+    ApprovalCategory.ListsAndCountdowns
+)
+
+internal val CONFIGURABLE_APPROVAL_CATEGORIES: List<ApprovalCategory> = listOf(
+    ApprovalCategory.HardwareControls,
+    ApprovalCategory.AlarmsAndReminders,
+    ApprovalCategory.ListsAndCountdowns,
+    ApprovalCategory.AppLaunch
+)
+
+internal fun sanitizeAutoApproveCategories(categories: Set<ApprovalCategory>): Set<ApprovalCategory> =
+    categories.filterTo(mutableSetOf()) {
+        it != ApprovalCategory.ReadOnly && it != ApprovalCategory.OutboundLocked
+    }
+
+internal fun shouldAutoApprove(
+    action: Action,
+    enabledCategories: Set<ApprovalCategory>,
+    voiceOnly: Boolean,
+    source: InputSource,
+    usedUntrustedWebContentThisTurn: Boolean
+): Boolean {
+    if (!action.requiresApproval || action.approvalCategory == ApprovalCategory.ReadOnly) {
+        return true
+    }
+    if (action.approvalCategory == ApprovalCategory.OutboundLocked) {
+        return false
+    }
+    if (usedUntrustedWebContentThisTurn) {
+        return false
+    }
+    if (voiceOnly && source != InputSource.Voice) {
+        return false
+    }
+    return action.approvalCategory in enabledCategories
+}
+
+internal fun formatApprovalPolicySummary(
+    enabledCategories: Set<ApprovalCategory>,
+    voiceOnly: Boolean
+): String {
+    val sanitized = sanitizeAutoApproveCategories(enabledCategories)
+    if (sanitized.isEmpty()) return "Ask first"
+    val suffix = if (voiceOnly) " (voice)" else ""
+    return when (sanitized) {
+        AUTO_SAFE_CATEGORIES -> "Auto-Safe$suffix"
+        CONFIGURABLE_APPROVAL_CATEGORIES.toSet() -> "All local$suffix"
+        else -> "Custom · ${sanitized.size}$suffix"
+    }
+}
+
 internal sealed interface Action {
     val requiresApproval: Boolean
+    val approvalCategory: ApprovalCategory
 
     // Auto-execute (read-only)
     data object Battery : Action {
         override val requiresApproval = false
+        override val approvalCategory = ApprovalCategory.ReadOnly
     }
     data class WebSearch(val query: String) : Action {
         override val requiresApproval = false
+        override val approvalCategory = ApprovalCategory.ReadOnly
     }
     data class WeatherReport(val location: String) : Action {
         override val requiresApproval = false
+        override val approvalCategory = ApprovalCategory.ReadOnly
     }
     data object DeviceTelemetry : Action {
         override val requiresApproval = false
+        override val approvalCategory = ApprovalCategory.ReadOnly
     }
     data class ContactsLookup(val query: String) : Action {
         override val requiresApproval = false
+        override val approvalCategory = ApprovalCategory.ReadOnly
     }
     data class NotificationReader(val limit: Int) : Action {
         override val requiresApproval = false
+        override val approvalCategory = ApprovalCategory.ReadOnly
     }
     data class DocumentReview(val prompt: String) : Action {
         override val requiresApproval = false
+        override val approvalCategory = ApprovalCategory.ReadOnly
     }
 
     // Grouped tools with per-operation approval tiers
     data class ListManager(val op: ListOp, val listName: String, val item: String?) : Action {
         override val requiresApproval get() = op != ListOp.Read && op != ListOp.List
+        override val approvalCategory
+            get() = if (requiresApproval) ApprovalCategory.ListsAndCountdowns else ApprovalCategory.ReadOnly
     }
     data class CountdownEvents(val op: CountdownOp, val title: String?, val dateIso: String?) : Action {
         override val requiresApproval get() = op != CountdownOp.Read
+        override val approvalCategory
+            get() = if (requiresApproval) ApprovalCategory.ListsAndCountdowns else ApprovalCategory.ReadOnly
     }
     data class CalendarControl(
         val op: CalendarOp,
@@ -73,6 +150,8 @@ internal sealed interface Action {
         val location: String?
     ) : Action {
         override val requiresApproval get() = op != CalendarOp.Read
+        override val approvalCategory
+            get() = if (requiresApproval) ApprovalCategory.OutboundLocked else ApprovalCategory.ReadOnly
     }
     data class HomeAssistant(
         val op: HomeAssistantOp,
@@ -81,6 +160,8 @@ internal sealed interface Action {
         val service: String?
     ) : Action {
         override val requiresApproval get() = op != HomeAssistantOp.States
+        override val approvalCategory
+            get() = if (requiresApproval) ApprovalCategory.OutboundLocked else ApprovalCategory.ReadOnly
     }
     data class ObsidianVault(
         val op: ObsidianOp,
@@ -89,20 +170,26 @@ internal sealed interface Action {
         val content: String?
     ) : Action {
         override val requiresApproval get() = op == ObsidianOp.Append
+        override val approvalCategory
+            get() = if (requiresApproval) ApprovalCategory.OutboundLocked else ApprovalCategory.ReadOnly
     }
 
     // F2 Gold Approval Card required
     data class Remind(val title: String, val minutes: Int) : Action {
         override val requiresApproval = true
+        override val approvalCategory = ApprovalCategory.AlarmsAndReminders
     }
     data class Maps(val query: String) : Action {
         override val requiresApproval = true
+        override val approvalCategory = ApprovalCategory.AppLaunch
     }
     data object SettingsScreen : Action {
         override val requiresApproval = true
+        override val approvalCategory = ApprovalCategory.AppLaunch
     }
     data class Draft(val text: String) : Action {
         override val requiresApproval = true
+        override val approvalCategory = ApprovalCategory.OutboundLocked
     }
     data class SetAlarmOrTimer(
         val kind: AlarmKind,
@@ -112,12 +199,15 @@ internal sealed interface Action {
         val label: String?
     ) : Action {
         override val requiresApproval = true
+        override val approvalCategory = ApprovalCategory.AlarmsAndReminders
     }
     data class DeviceControl(val target: DeviceControlTarget, val value: String) : Action {
         override val requiresApproval = true
+        override val approvalCategory = ApprovalCategory.HardwareControls
     }
     data class OpenApp(val appName: String) : Action {
         override val requiresApproval = true
+        override val approvalCategory = ApprovalCategory.AppLaunch
     }
     data class CommsDraft(
         val channel: CommsChannel,
@@ -126,6 +216,7 @@ internal sealed interface Action {
         val body: String?
     ) : Action {
         override val requiresApproval = true
+        override val approvalCategory = ApprovalCategory.OutboundLocked
     }
     data class MediaControl(
         val service: MediaService,
@@ -133,6 +224,11 @@ internal sealed interface Action {
         val query: String?
     ) : Action {
         override val requiresApproval = true
+        override val approvalCategory
+            get() = when (command) {
+                MediaCommand.Pause, MediaCommand.Next, MediaCommand.Previous -> ApprovalCategory.HardwareControls
+                MediaCommand.Search, MediaCommand.Play -> ApprovalCategory.AppLaunch
+            }
     }
 }
 
