@@ -1421,6 +1421,10 @@ class JarvisLive:
         if self._wake_enabled and not self._awake:
             return i18n.t("I am asleep. Wake me first, then send this.")
         if not self._live.ready_for(chat_id) and self._live.queue_full():
+            if get_instant_commands_enabled() and instant_commands.match(
+                text, assistant_name=self._asst_name
+            ):
+                return ""  # done here, without the queue
             return i18n.t(
                 "I am still connecting, and too many messages wait already. "
                 "Send this again in a moment."

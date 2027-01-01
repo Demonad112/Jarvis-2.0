@@ -902,6 +902,8 @@ def test_what_cannot_be_taken_now_is_refused_and_not_written_down(core, ui, tmp_
     refused = core.peer.ask("conversation.send", text="one more")
     assert "connecting" in refused["payload"]["message"]
     assert ui.get_chat_context(core.chat) == []
+    _tools(core, ["status=done action=computer_settings volume=30"])
+    assert core.peer.ask("conversation.send", text="volume down")["kind"] == "ok"
 
 
 def _piece(text="", *, complete=False, interrupted=False):
