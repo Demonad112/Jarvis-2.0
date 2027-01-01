@@ -56,6 +56,7 @@ class PhoneToolsTest {
             "calendar_control",
             "contacts_lookup",
             "notification_reader",
+            "notification_alerts",
             "home_assistant",
             "obsidian_vault",
             "document_review"
