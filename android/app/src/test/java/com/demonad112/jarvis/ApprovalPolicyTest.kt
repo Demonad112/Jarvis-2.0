@@ -181,6 +181,18 @@ class ApprovalPolicyTest {
         assertFalse(ApprovalCategory.ReadOnly in sanitizeAutoApproveCategories(allCategories))
     }
 
+    @Test fun clearingAListAlwaysAsks() {
+        fun auto(op: ListOp, item: String?) = shouldAutoApprove(
+            action = Action.ListManager(op, "shopping", item),
+            enabledCategories = ApprovalCategory.entries.toSet(),
+            voiceOnly = false,
+            source = InputSource.Voice,
+            usedUntrustedWebContentThisTurn = false
+        )
+        assertFalse(auto(ListOp.Clear, null))
+        assertTrue(auto(ListOp.Add, "Milk"))
+    }
+
     @Test fun policySummaryReflectsAskFirstPresetsAndVoiceMode() {
         assertEquals("Ask first", formatApprovalPolicySummary(emptySet(), voiceOnly = true))
         assertEquals("Ask first", formatApprovalPolicySummary(emptySet(), voiceOnly = false))
