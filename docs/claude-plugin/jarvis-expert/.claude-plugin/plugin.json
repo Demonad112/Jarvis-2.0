@@ -1,0 +1,7 @@
+{
+  "name": "jarvis-expert",
+  "version": "0.3.0",
+  "description": "Maintainer-level knowledge of the JARVIS assistant for Windows and Android: architecture, features, UI and UX, safety rules and design decisions, checked against the live code.",
+  "author": { "name": "Demonad112" },
+  "keywords": ["jarvis", "codebase-knowledge", "onboarding", "android"]
+}

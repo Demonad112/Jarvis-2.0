@@ -4,6 +4,8 @@
 
 JARVIS is two programs. The **window** in Rust draws, plays the small sounds of the interface and takes what the person does. The **core** in Python hears, speaks, thinks through a model, and runs every tool. There is one core, whichever window is in front of it.
 
+The [Android app](../android/README.md) is not part of this: it is a program of its own, without this core.
+
 ```mermaid
 flowchart LR
     YOU["You<br/>voice · text · files"] --> WINDOW["Window<br/>JARVIS.exe, Rust"]
