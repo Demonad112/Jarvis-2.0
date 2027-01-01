@@ -14,6 +14,19 @@ Part 1 of the "selected changes" plan, Windows only. `jarvis dev`, the focus ses
 
 ---
 
+# Handoff: Android turns, Stop and local replies (2027-01-01)
+
+- User: "Implement the attached Jarvis 2.0 selected-changes plan". This is its Android part 2 and 3; part 1 and 4 (text as Gemini writes it, partial results) come next.
+- `Turns.kt` owns the running request: job, question, actions, `spoken` and follow-up. New work on a turn goes through `mustOwn`, `ask`, `carryOut` and `answer`, so that Stop or a newer request ends it. For streaming, keep the draft in `Turns` too and clear it in `stop()` and in the `finally` of `start()`.
+- Stop before an action starts prevents it. An action that started runs to its end (`NonCancellable`), and its outcome goes to the notice and the chat. The 90 seconds now cover only the question; before, a slow approved action could be reported as expired although it ran.
+- `send()` while a request runs replaces it. No button does this today: the chat's Send stays off while JARVIS works.
+- `Answer.local` and the new column `Line.local` (database version 3) mark replies made on the phone; `makeSpeech` in `ReplySpeech.kt` never gives those to Gemini's or ElevenLabs' voice. An APK from before this change cannot open the updated database.
+- Includes fc0fa9e (everyday wording offline, Look to talk switch on the HUD), which was not on `main` yet.
+- Seen, not changed: when Android has no voice of its own, the caller's name of an incoming call is spoken by the chosen engine, which can be a cloud one (`IncomingCallPrompt` in `MainActivity.kt`).
+- Not verified: a real phone.
+
+---
+
 # Handoff: jarvis-expert plugin in the repository (2026-12-31)
 
 - `docs/claude-plugin/jarvis-expert/` (0.3.0) is now the source of the Claude Code plugin; under `docs/` so that a merge of it publishes no release. The copy on claude.ai is separate and must be uploaded again after a change.

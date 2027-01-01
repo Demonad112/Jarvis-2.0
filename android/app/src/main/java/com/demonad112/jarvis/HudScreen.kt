@@ -10,6 +10,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -202,6 +206,7 @@ internal fun HudScreen(
     amplitude: () -> Float,
     primary: () -> Unit,
     stop: () -> Unit,
+    localAction: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val orbMode = state.toOrbMode()
@@ -298,6 +303,7 @@ internal fun HudScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(if (!connected) "Connect Gemini" else "Start voice", fontWeight = FontWeight.SemiBold)
                 }
+                if (!connected) LocalActions(localAction)
             }
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(Modifier.fillMaxWidth(), color = Color(0xFF31404B))
@@ -327,6 +333,27 @@ internal fun HudScreen(
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center
                 )
+            }
+        }
+    }
+}
+
+/** Requests the phone answers without Gemini. Each must be one that [InstantCommands] knows. */
+internal val LOCAL_ACTIONS = listOf("Battery level", "What time is it", "Brief me", "Set a 5 minute timer")
+
+@Composable
+private fun LocalActions(send: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("Local actions", color = Ice)
+        }
+        DropdownMenu(open, { open = false }) {
+            LOCAL_ACTIONS.forEach { request ->
+                DropdownMenuItem(text = { Text(request) }, onClick = {
+                    open = false
+                    send(request)
+                })
             }
         }
     }

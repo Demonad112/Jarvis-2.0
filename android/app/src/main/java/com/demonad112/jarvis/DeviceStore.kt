@@ -23,7 +23,9 @@ data class Chat(@PrimaryKey val id: String, val title: String, val created: Long
     indices = [Index("chatId")]
 )
 data class Line(@PrimaryKey(autoGenerate = true) val id: Long = 0, val chatId: String,
-    val role: String, val text: String)
+    val role: String, val text: String,
+    /** Made on the phone, so Read aloud does not send it out either. */
+    @ColumnInfo(defaultValue = "0") val local: Boolean = false)
 
 @Entity
 data class Reminder(@PrimaryKey val id: String, val title: String, val due: Long,
@@ -109,9 +111,15 @@ internal val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+internal val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `Line` ADD COLUMN `local` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 @Database(
     entities = [Chat::class, Line::class, Reminder::class, ListItem::class, CountdownEvent::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class DeviceDb : RoomDatabase() {
@@ -120,7 +128,7 @@ abstract class DeviceDb : RoomDatabase() {
         @Volatile private var instance: DeviceDb? = null
         fun open(context: Context): DeviceDb = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, DeviceDb::class.java, "jarvis.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
                 .also { instance = it }
         }
