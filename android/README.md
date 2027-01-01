@@ -59,7 +59,7 @@ Turn on **Hey JARVIS** under **System → Settings**. While the app is open on t
 
 Turn on **Keep listening after a reply** under **System → Settings**. After JARVIS answers a request that you spoke on the HUD, it listens again as soon as it has finished speaking (or when the answer arrives, with **Read aloud** off). The HUD then says "Listening again". It ends by itself when nobody starts speaking for about 6 seconds, on **Stop**, or when the whole sentence is a closing phrase such as "that's all", "stop listening" or "thank you", which is not sent to Gemini.
 
-It does not listen again after an error, while an approval or a call question is open, on other screens, or when the app is not in front. After 10 follow-ups in a row it waits for you to start again. It is off by default: anything said near the phone in those seconds counts as your next request.
+It does not listen again after an error, while an approval or a call question is open, on other screens, or when the app is not in front. Leaving the app cancels it, also when the answer arrives while you are away. After 10 follow-ups in a row it waits for you to start again. It is off by default: anything said near the phone in those seconds counts as your next request.
 
 ## Look to talk
 

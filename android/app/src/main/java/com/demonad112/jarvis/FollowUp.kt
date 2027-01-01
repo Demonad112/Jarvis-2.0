@@ -69,6 +69,19 @@ internal class FollowUps {
     var inARow by mutableStateOf(0)
         private set
 
+    private var inFront = true
+
+    /** A request was answered. An answer that comes while the app is away never opens the microphone later. */
+    fun answered(listenAgain: Boolean) {
+        due = listenAgain && inFront
+    }
+
+    /** The app came to the front, or left it, which cancels a follow-up that was still to come. */
+    fun movedToFront(now: Boolean) {
+        inFront = now
+        if (!now) due = false
+    }
+
     /** Call this whenever the microphone opens. */
     fun opened(followUp: Boolean) {
         due = false

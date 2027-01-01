@@ -525,7 +525,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 if (answer.isBlank()) throw ProviderError("Gemini did not return a text reply.")
                 dao.addLine(Line(chatId = id, role = "model", text = answer))
                 if (aloud) spoken = UUID.randomUUID().toString() to answer
-                followUps.due = listenAgain
+                followUps.answered(listenAgain)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

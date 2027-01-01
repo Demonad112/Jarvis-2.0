@@ -50,6 +50,24 @@ class FollowUpTest {
         assertEquals(FollowUpStep.Listen, step(inARow = followUps.inARow))
     }
 
+    @Test fun leavingTheAppCancelsTheFollowUp() {
+        val followUps = FollowUps()
+        followUps.answered(listenAgain = true)
+        assertTrue(followUps.due)
+        followUps.movedToFront(false)
+        assertFalse("left before it listened again", followUps.due)
+
+        followUps.answered(listenAgain = true)
+        assertFalse("answered while away", followUps.due)
+        followUps.movedToFront(true)
+        assertFalse("still cancelled after coming back", followUps.due)
+
+        followUps.answered(listenAgain = true)
+        assertTrue("answered in front", followUps.due)
+        followUps.answered(listenAgain = false)
+        assertFalse("the request was typed", followUps.due)
+    }
+
     @Test fun onlyAWholeClosingPhraseEndsTheConversation() {
         listOf(
             "that's all", "That\u2019s all.", "Stop listening", "thank you", "Thanks!", "No, thank you",

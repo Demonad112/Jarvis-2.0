@@ -121,6 +121,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         foreground = true
         inFront = true
+        vm.followUps.movedToFront(true)
         accessChecks++
         micAllowed = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PERMISSION_GRANTED
         voice.refreshRecognition()
@@ -130,6 +131,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         inFront = false
+        vm.followUps.movedToFront(false)
         endWakeRound()
         super.onPause()
     }
