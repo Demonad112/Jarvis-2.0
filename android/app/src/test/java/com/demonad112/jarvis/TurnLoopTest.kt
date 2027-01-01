@@ -137,7 +137,7 @@ class TurnLoopTest {
 
     @Test fun instantCommandMakesNoProviderCall() = runBlocking {
         suspend fun ask(text: String, provider: Provider, phone: FakePhone) = answerRequest(
-            InstantCommands.match(text), provider, "", DEFAULT_MODEL, "rules", listOf(message("user", text))
+            InstantCommands.match(text), text, { true }, provider, "", DEFAULT_MODEL, "rules", listOf(message("user", text))
         ) { action, untrusted -> phone.perform(action, untrusted) }
 
         val unused = FakeProvider()
@@ -197,10 +197,42 @@ class TurnLoopTest {
         assertEquals(listOf(NOT_A_FOLLOW_UP, NOT_A_FOLLOW_UP), provider.requests[2].outcomes)
     }
 
-    @Test fun unreachableGeminiNamesWhatStillWorks() {
-        assertEquals(OFFLINE_REPLY, run(FakeProvider(fails(UnreachableError())), FakePhone()))
+    private fun ask(text: String, provider: Provider, phone: FakePhone, network: Boolean) = runBlocking {
+        answerRequest(InstantCommands.match(text), text, { network }, provider, "key", DEFAULT_MODEL, "rules",
+            listOf(message("user", text))) { action, untrusted -> phone.perform(action, untrusted) }
+    }
+
+    @Test fun withoutANetworkEverydayWordingWorksAndNothingIsAsked() {
+        val unused = FakeProvider()
+        val phone = FakePhone { Step(resultOf("Flashlight turned on.")) }
+        assertEquals("Flashlight turned on.", ask("can you turn on the flash light for me", unused, phone, network = false))
+        assertEquals(listOf<Action>(Action.DeviceControl(DeviceControlTarget.Flashlight, "on")), phone.actions)
+        assertTrue(unused.requests.isEmpty())
+    }
+
+    @Test fun theLooserLookComesOnlyAfterGeminiFailed() {
+        val reached = FakeProvider(says("Which light?"))
+        val idle = FakePhone()
+        assertEquals("Which light?", ask("lights on", reached, idle, network = true))
+        assertTrue(idle.actions.isEmpty())
+
+        val phone = FakePhone { Step(resultOf("Flashlight turned on.")) }
+        assertEquals("Flashlight turned on.", ask("lights on", FakeProvider(fails(UnreachableError())), phone, network = true))
+        assertEquals(1, phone.actions.size)
+    }
+
+    @Test fun offlineReplySaysWhatWasHeard() {
+        val phone = FakePhone()
+        listOf(true, false).forEach { network ->
+            val provider = FakeProvider(fails(UnreachableError()))
+            assertEquals(OfflineCommands.reply("Play some jazz"), ask("Play some jazz", provider, phone, network))
+        }
+        assertTrue(phone.actions.isEmpty())
+    }
+
+    @Test fun otherGeminiErrorsAreShownAsTheyAre() {
         val error = assertThrows(ProviderError::class.java) {
-            run(FakeProvider(fails(ProviderError("Quota reached."))), FakePhone())
+            ask("lights on", FakeProvider(fails(ProviderError("Quota reached."))), FakePhone(), network = true)
         }
         assertEquals("Quota reached.", error.message)
     }

@@ -19,6 +19,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -231,6 +233,13 @@ class MainActivity : ComponentActivity() {
         false
     }
 
+    private fun switchLookToTalk(on: Boolean) {
+        vm.saveLookToTalk(on)
+        if (on && checkSelfPermission(Manifest.permission.CAMERA) != PERMISSION_GRANTED) {
+            phoneData.launch(Manifest.permission.CAMERA)
+        }
+    }
+
     private fun openAppSettings() {
         launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
     }
@@ -384,30 +393,31 @@ class MainActivity : ComponentActivity() {
                         system = { navigate(Screen.SYSTEM) },
                         chat = { navigate(Screen.CHAT) }
                     )
-                    if (vm.lookToTalk) {
-                        val cameraAllowed = remember(accessChecks) {
-                            checkSelfPermission(Manifest.permission.CAMERA) == PERMISSION_GRANTED
-                        }
-                        LookToTalk(
-                            activity = this@MainActivity,
-                            cameraAllowed = cameraAllowed,
-                            canListen = canListen,
-                            canWatch = { inFront ->
-                                shouldWatchForLook(
-                                    switchedOn = vm.lookToTalk,
-                                    cameraAllowed = cameraAllowed,
-                                    canListen = canListen,
-                                    inFront = inFront,
-                                    listening = voice.capture != Capture.OFF || vm.followUps.due,
-                                    thinking = vm.busy || vm.testing,
-                                    speaking = voice.playbackPending || vm.spoken != null,
-                                    callRinging = ringing != null
-                                )
-                            },
-                            onLook = { capture(Screen.HUD) },
-                            onUnavailable = { vm.report(it, error = true) }
-                        )
+                    val cameraAllowed = remember(accessChecks) {
+                        checkSelfPermission(Manifest.permission.CAMERA) == PERMISSION_GRANTED
                     }
+                    LookToTalk(
+                        activity = this@MainActivity,
+                        switchedOn = vm.lookToTalk,
+                        onSwitch = ::switchLookToTalk,
+                        cameraAllowed = cameraAllowed,
+                        canListen = canListen,
+                        canWatch = { inFront ->
+                            shouldWatchForLook(
+                                switchedOn = vm.lookToTalk,
+                                cameraAllowed = cameraAllowed,
+                                canListen = canListen,
+                                inFront = inFront,
+                                listening = voice.capture != Capture.OFF || vm.followUps.due,
+                                thinking = vm.busy || vm.testing,
+                                speaking = voice.playbackPending || vm.spoken != null,
+                                callRinging = ringing != null
+                            )
+                        },
+                        onLook = { capture(Screen.HUD) },
+                        onUnavailable = { vm.report(it, error = true) },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
                     HudScreen(
                         state = state,
                         connected = vm.ready,
@@ -498,7 +508,8 @@ class MainActivity : ComponentActivity() {
                         onApprove = { vm.approve(pending, ::launch) },
                         onDecline = { vm.reject(pending) },
                         onStopTurn = ::stopTurn,
-                        modifier = Modifier.widthIn(max = 400.dp).clickable(enabled = false) {}
+                        // Takes its own taps: one beside a button must not reach the area behind, which declines.
+                        modifier = Modifier.widthIn(max = 400.dp).pointerInput(Unit) { detectTapGestures {} }
                     )
                 }
             }
@@ -749,15 +760,10 @@ class MainActivity : ComponentActivity() {
                         color = Quiet,
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Preference("Look to talk", vm.lookToTalk) {
-                        vm.saveLookToTalk(it)
-                        if (it && checkSelfPermission(Manifest.permission.CAMERA) != PERMISSION_GRANTED) {
-                            phoneData.launch(Manifest.permission.CAMERA)
-                        }
-                    }
+                    Preference("Look to talk", vm.lookToTalk, ::switchLookToTalk)
                     Text(
                         "Look away, then at the phone for a second, and JARVIS listens. Uses the front camera while " +
-                            "the HUD is open. Pictures are not saved or sent. Uses more battery.",
+                            "the HUD is open, where the same switch is. Pictures are not saved or sent. Uses more battery.",
                         color = Quiet,
                         style = MaterialTheme.typography.bodySmall
                     )

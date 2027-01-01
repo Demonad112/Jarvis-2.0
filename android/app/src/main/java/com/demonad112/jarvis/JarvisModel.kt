@@ -3,6 +3,8 @@ package com.demonad112.jarvis
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.text.format.DateFormat
 import android.util.Log
@@ -520,7 +522,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     instructions
                 // A network question or a briefing asked by voice is always answered by voice.
                 var aloud = readAloud
-                val answer = answerRequest(instant, provider, key, model, rules, history) { action, untrusted ->
+                val answer = answerRequest(instant, text, ::hasNetwork, provider, key, model, rules, history) { action, untrusted ->
                     if ((action == Action.NetworkCheck || action == Action.Briefing) && source == InputSource.Voice) aloud = true
                     perform(action, key, source, untrusted, launch)
                 }
@@ -548,6 +550,13 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         review = null
         spoken = null
         followUps.due = false
+    }
+
+    /** False in airplane mode and wherever else the phone has no connection at all. */
+    private fun hasNetwork(): Boolean {
+        val connectivity = app.getSystemService(ConnectivityManager::class.java)
+        return connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     }
 
     private suspend fun loadKey(): String = try {

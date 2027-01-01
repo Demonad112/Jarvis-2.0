@@ -5,6 +5,8 @@ app_id=com.demonad112.jarvis
 captures=app/build/reports/emulator
 mkdir -p "$captures"
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+# Otherwise Android's own question covers the HUD when Look to talk is switched on.
+adb shell pm grant "$app_id" android.permission.CAMERA
 adb shell input keyevent 82
 adb shell wm size 720x1560
 adb shell wm density 280
@@ -46,7 +48,17 @@ PY
 }
 
 wait_for 'Connect Gemini'
+wait_for 'Camera off'
 adb exec-out screencap -p > "$captures/JARVIS-HUD.png"
+tap 'Look to talk'
+for attempt in {1..10}; do
+    dump_ui && ! grep -F 'Camera off' "$captures/ui.xml" >/dev/null && break
+    sleep 1
+done
+grep -E 'Camera on|Camera paused|Needs the microphone|Camera not available' "$captures/ui.xml" >/dev/null
+adb exec-out screencap -p > "$captures/JARVIS-HUD-Look-to-talk.png"
+tap 'Look to talk'
+wait_for 'Camera off'
 tap 'Chat'
 wait_for 'Dictate message'
 adb exec-out screencap -p > "$captures/JARVIS-Chat.png"

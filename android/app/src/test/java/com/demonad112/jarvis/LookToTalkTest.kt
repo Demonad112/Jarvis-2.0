@@ -95,4 +95,16 @@ class LookToTalkTest {
         assertFalse(tracker.seen(true, 9800))
         assertTrue(tracker.seen(true, 10_000))
     }
+
+    @Test fun theSwitchSaysCameraOnOnlyWhileItRuns() {
+        fun status(on: Boolean = true, camera: Boolean = true, mic: Boolean = true, broken: Boolean = false, watching: Boolean = true) =
+            lookStatus(on, camera, mic, broken, watching)
+        assertEquals(LookStatus.CameraOn, status())
+        assertEquals(LookStatus.Off, status(on = false, watching = false))
+        assertEquals(LookStatus.Off, status(on = false, camera = false, mic = false, broken = true, watching = false))
+        assertEquals(LookStatus.NeedsCamera, status(camera = false, watching = false))
+        assertEquals(LookStatus.NeedsMicrophone, status(mic = false, watching = false))
+        assertEquals(LookStatus.Paused, status(watching = false))
+        assertEquals(LookStatus.Unavailable, status(broken = true))
+    }
 }

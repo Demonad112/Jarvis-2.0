@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Runs OfflineVoiceTest and LookToTalkDeviceTest on the connected device. Needs :app:assembleDebug and :app:assembleDebugAndroidTest.
+# Runs OfflineVoiceTest, LookToTalkDeviceTest and OfflineCommandsDeviceTest on the connected device. Needs :app:assembleDebug and :app:assembleDebugAndroidTest.
 app_id=com.demonad112.jarvis
 captures=app/build/reports/emulator
 mkdir -p "$captures"
@@ -19,6 +19,15 @@ for name in offline-voice-sample.wav offline-voice-times.txt; do
     fi
 done
 cat "$captures/offline-voice-times.txt" || true
+
+# On its own and last: it turns on airplane mode, and the voice test needs internet.
+offline=$(adb shell am instrument -w -e class "$app_id.OfflineCommandsDeviceTest" \
+    "$app_id.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r') || true
+echo "$offline"
+if ! grep -qE '^OK \([0-9]+ tests?\)' <<< "$offline"; then
+    adb logcat -d -b crash | tail -n 200
+    exit 1
+fi
 
 if ! grep -qE '^OK \([0-9]+ tests?\)' <<< "$result"; then
     adb logcat -d -s JarvisOfflineVoice:V JarvisWakeWord:V sherpa-onnx:V AndroidRuntime:E | tail -n 200
