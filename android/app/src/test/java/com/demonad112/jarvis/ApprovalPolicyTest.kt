@@ -99,7 +99,7 @@ class ApprovalPolicyTest {
                 enabledCategories = emptySet(),
                 voiceOnly = true,
                 source = InputSource.Text,
-                usedUntrustedWebContentThisTurn = true
+                usedUntrustedContentThisTurn = true
             )
         )
         assertFalse(
@@ -108,12 +108,12 @@ class ApprovalPolicyTest {
                 enabledCategories = emptySet(),
                 voiceOnly = false,
                 source = InputSource.Voice,
-                usedUntrustedWebContentThisTurn = false
+                usedUntrustedContentThisTurn = false
             )
         )
     }
 
-    @Test fun voiceOnlyEnforcesVoiceOriginAndWebSearchBlocksAutoApproval() {
+    @Test fun voiceOnlyEnforcesVoiceOriginAndUntrustedContentBlocksAutoApproval() {
         val flashlight = Action.DeviceControl(DeviceControlTarget.Flashlight, "on")
         val enabled = setOf(ApprovalCategory.HardwareControls)
 
@@ -123,7 +123,7 @@ class ApprovalPolicyTest {
                 enabledCategories = enabled,
                 voiceOnly = true,
                 source = InputSource.Voice,
-                usedUntrustedWebContentThisTurn = false
+                usedUntrustedContentThisTurn = false
             )
         )
         assertFalse(
@@ -132,7 +132,7 @@ class ApprovalPolicyTest {
                 enabledCategories = enabled,
                 voiceOnly = true,
                 source = InputSource.Text,
-                usedUntrustedWebContentThisTurn = false
+                usedUntrustedContentThisTurn = false
             )
         )
         assertTrue(
@@ -141,7 +141,7 @@ class ApprovalPolicyTest {
                 enabledCategories = enabled,
                 voiceOnly = false,
                 source = InputSource.Text,
-                usedUntrustedWebContentThisTurn = false
+                usedUntrustedContentThisTurn = false
             )
         )
         assertFalse(
@@ -150,7 +150,7 @@ class ApprovalPolicyTest {
                 enabledCategories = enabled,
                 voiceOnly = false,
                 source = InputSource.Voice,
-                usedUntrustedWebContentThisTurn = true
+                usedUntrustedContentThisTurn = true
             )
         )
     }
@@ -172,7 +172,7 @@ class ApprovalPolicyTest {
                     enabledCategories = allCategories,
                     voiceOnly = false,
                     source = InputSource.Voice,
-                    usedUntrustedWebContentThisTurn = false
+                    usedUntrustedContentThisTurn = false
                 )
             )
         }
@@ -187,10 +187,36 @@ class ApprovalPolicyTest {
             enabledCategories = ApprovalCategory.entries.toSet(),
             voiceOnly = false,
             source = InputSource.Voice,
-            usedUntrustedWebContentThisTurn = false
+            usedUntrustedContentThisTurn = false
         )
         assertFalse(auto(ListOp.Clear, null))
         assertTrue(auto(ListOp.Add, "Milk"))
+    }
+
+    @Test fun onlyToolsThatReadOutsideTextCountAsUntrusted() {
+        val untrusted = listOf(
+            Action.WebSearch("calgary"),
+            Action.NotificationReader(5),
+            Action.ObsidianVault(ObsidianOp.Read, "Daily.md", null, null),
+            Action.ObsidianVault(ObsidianOp.Search, null, "jarvis", null),
+            Action.DocumentReview("Summarize"),
+            Action.CalendarControl(CalendarOp.Read, 7, null, null, null),
+            Action.ContactsLookup("Alex"),
+            Action.HomeAssistant(HomeAssistantOp.States, "light.office", null, null)
+        )
+        untrusted.forEach { assertTrue("$it", it.readsUntrustedContent) }
+
+        val trusted = listOf(
+            Action.Battery,
+            Action.CurrentTime,
+            Action.DeviceTelemetry,
+            Action.WeatherReport("Calgary"),
+            Action.ListManager(ListOp.Read, "shopping", null),
+            Action.ObsidianVault(ObsidianOp.List, null, null, null),
+            Action.Remind("Tea", 5),
+            Action.DeviceControl(DeviceControlTarget.Flashlight, "on")
+        )
+        trusted.forEach { assertFalse("$it", it.readsUntrustedContent) }
     }
 
     @Test fun policySummaryReflectsAskFirstPresetsAndVoiceMode() {

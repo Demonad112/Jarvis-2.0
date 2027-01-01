@@ -21,6 +21,8 @@ The app stores the key using Android Keystore and sends it to Google only in the
 | | Opening apps, Maps and Settings; media search and keys |
 | | Drafts for SMS, WhatsApp, email, a call or the share sheet |
 
+- These work without internet and without a Gemini key, in English and as one whole sentence: flashlight on or off, volume and brightness up, down or to a number, battery level, a timer in minutes or seconds, "remind me to … in … minutes", and the time. They ask first like any other action.
+- One request can take a few steps, such as "Find Mum's number and text her I'm late": at most 3 rounds and 5 actions. Later rounds can only look up contacts, calendar, notifications, weather and battery, open a draft, or set a reminder. Once JARVIS has read text from outside (web, notifications, notes, documents, calendar, contacts or Home Assistant), every further action in that request asks first.
 - A question expires after 90 seconds. Drafts open in the other app and you send them yourself.
 - Weather comes from Open-Meteo, which receives the place you name. Web search uses Google Search through your Gemini key.
 - Open **System → Reminders → Notification access** before testing delivery. Exact timing is optional and uses Android's special **Alarms & reminders** access. Approximate delivery can be delayed by the OS.
