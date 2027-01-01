@@ -46,6 +46,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     private val wordsKey = stringPreferencesKey("instructions")
     private val speechKey = booleanPreferencesKey("read_aloud")
     private val onlineSpeechKey = booleanPreferencesKey("system_recognition")
+    private val wakeWordKey = booleanPreferencesKey("wake_word")
     private val backgroundKey = stringPreferencesKey("f2_background")
     private val motionKey = stringPreferencesKey("f2_voice_motion")
     private val approvalKey = stringPreferencesKey("f2_approval_placement")
@@ -80,6 +81,8 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     var readAloud by mutableStateOf(false)
         private set
     var systemSpeech by mutableStateOf(false)
+        private set
+    var wakeWord by mutableStateOf(false)
         private set
     var background by mutableStateOf(HudBackground.Titanium)
         private set
@@ -129,6 +132,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     instructions = it[wordsKey].orEmpty()
                     readAloud = it[speechKey] ?: false
                     systemSpeech = it[onlineSpeechKey] ?: false
+                    wakeWord = it[wakeWordKey] ?: false
                     background = HudBackground.fromId(it[backgroundKey])
                     voiceMotion = VoiceMotion.fromId(it[motionKey])
                     approvalPlacement = ApprovalPlacement.fromId(it[approvalKey])
@@ -175,6 +179,10 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 it[onlineSpeechKey] = system
             }
         }
+    }
+
+    fun saveWakeWord(on: Boolean) {
+        viewModelScope.launch { preferences.edit { it[wakeWordKey] = on } }
     }
 
     fun updateAutoApproveCategories(categories: Set<ApprovalCategory>) {

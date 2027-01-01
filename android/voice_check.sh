@@ -21,7 +21,7 @@ done
 cat "$captures/offline-voice-times.txt" || true
 
 if ! grep -qE '^OK \([0-9]+ tests?\)' <<< "$result"; then
-    adb logcat -d -s JarvisOfflineVoice:V sherpa-onnx:V AndroidRuntime:E | tail -n 200
+    adb logcat -d -s JarvisOfflineVoice:V JarvisWakeWord:V sherpa-onnx:V AndroidRuntime:E | tail -n 200
     adb logcat -d -b crash | tail -n 200
     exit 1
 fi

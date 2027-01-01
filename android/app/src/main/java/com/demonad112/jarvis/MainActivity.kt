@@ -7,6 +7,8 @@ import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.VibratorManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -55,6 +57,9 @@ private val Scheme = darkColorScheme(
 class MainActivity : ComponentActivity() {
     private val vm by lazy { ViewModelProvider(this)[JarvisModel::class.java] }
     private lateinit var voice: VoiceSession
+    private lateinit var wake: WakeWord
+    private var wakeRound by mutableStateOf(0)
+    private var inFront by mutableStateOf(false)
     private var micAllowed by mutableStateOf(false)
     private var permissionDestination: Screen? = null
     private var dictated by mutableStateOf<String?>(null)
@@ -92,6 +97,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         permissionDestination = savedInstanceState?.getString("microphoneDestination")?.let(Screen::valueOf)
         voice = VoiceSession(this) { vm.report(it, error = true) }
+        wake = WakeWord(this, onHeard = ::wakeWordHeard, onUnavailable = { vm.report(it, error = true) })
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -111,10 +117,17 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         foreground = true
+        inFront = true
         accessChecks++
         micAllowed = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PERMISSION_GRANTED
         voice.refreshRecognition()
         vm.recoverAlarms()
+    }
+
+    override fun onPause() {
+        inFront = false
+        endWakeRound()
+        super.onPause()
     }
 
     override fun onStop() {
@@ -125,11 +138,25 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        wake.close()
         voice.close()
         super.onDestroy()
     }
 
+    /** Frees the microphone at once. JarvisScreen starts a new round when nothing else needs it. */
+    private fun endWakeRound() {
+        wake.stop()
+        wakeRound++
+    }
+
+    private fun wakeWordHeard() {
+        getSystemService(VibratorManager::class.java).defaultVibrator
+            .vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE))
+        capture(Screen.HUD)
+    }
+
     private fun capture(destination: Screen) {
+        endWakeRound()
         if (vm.busy || vm.testing) return
         vm.report()
         voice.startCapture(vm.systemSpeech) { transcript, source ->
@@ -199,6 +226,20 @@ class MainActivity : ComponentActivity() {
             else -> HudState.Ready
         }
         val active = voice.capture != Capture.OFF || vm.busy || voice.playbackPending
+
+        val awaitWakeWord = shouldListenForWakeWord(
+            switchedOn = vm.wakeWord,
+            micAllowed = micAllowed,
+            inFront = inFront,
+            onHud = screen == Screen.HUD,
+            listening = voice.capture != Capture.OFF,
+            thinking = vm.busy || vm.testing,
+            speaking = voice.playbackPending || vm.spoken != null
+        )
+        DisposableEffect(awaitWakeWord, wakeRound) {
+            if (awaitWakeWord) wake.start()
+            onDispose { wake.stop() }
+        }
 
         fun navigate(destination: Screen) {
             voice.cancelCapture()
@@ -589,6 +630,15 @@ class MainActivity : ComponentActivity() {
                     Preference("Allow system speech recognition", vm.systemSpeech) {
                         vm.savePreferences(vm.instructions, vm.readAloud, it)
                     }
+                    Preference("Hey JARVIS", vm.wakeWord) {
+                        vm.saveWakeWord(it)
+                        if (it && !micAllowed) microphone.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                    Text(
+                        "Listens for Hey JARVIS while the app is open. Uses more battery.",
+                        color = Quiet,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     val piperId = vm.voicePreset.piperVoiceId
                     val piperReady = piperId in vm.downloadedPiperVoices
                     val piperBusy = vm.downloadingPiperVoice == piperId
