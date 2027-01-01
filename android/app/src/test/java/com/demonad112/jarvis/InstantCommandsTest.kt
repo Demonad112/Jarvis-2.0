@@ -36,6 +36,13 @@ class InstantCommandsTest {
         check(Action.CurrentTime, "What time is it?", "what's the time")
     }
 
+    @Test fun network() {
+        check(Action.NetworkCheck, "What's on my Wi-Fi?", "what is on my wifi", "who's on my network",
+            "How is my connection?", "how's the internet", "check my network", "Hey Jarvis, scan my wi-fi")
+        assertNull(InstantCommands.match("turn off my wifi"))
+        assertNull(InstantCommands.match("what's on my calendar"))
+    }
+
     @Test fun timers() {
         check(timer(300), "set a timer for 5 minutes", "Set a timer for five minutes", "set a 5-minute timer")
         check(timer(60), "start a timer for 1 minute")

@@ -21,7 +21,8 @@ internal fun resultOf(text: String): JSONObject = JSONObject().put("outcome", te
 private val Action.allowedAsFollowUp: Boolean
     get() = when (this) {
         is Action.ContactsLookup, is Action.NotificationReader, is Action.WeatherReport,
-        Action.Battery, is Action.CommsDraft, is Action.Remind -> true
+        Action.Battery, is Action.CommsDraft, is Action.StartCall, is Action.ReplyMessage,
+        is Action.Remind -> true
         is Action.CalendarControl -> op == CalendarOp.Read
         else -> false
     }

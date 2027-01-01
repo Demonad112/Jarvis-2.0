@@ -40,6 +40,13 @@ internal object InstantCommands {
     )
     private val time = whole("what time is it(?: now)?|(?:what is|what's|whats) the time|tell me the time")
 
+    private const val NETWORK = "(?:the |my )?(?:wi-?fi|wi fi|network)"
+    private val network = whole(
+        "(?:what is|what's|whats|who is|who's|whos|what devices are|which devices are) (?:connected )?(?:on|to) $NETWORK|" +
+            "(?:how is|how's|hows) (?:the |my )?(?:connection|internet|internet connection|network|wi-?fi|wi fi)(?: doing)?|" +
+            "(?:check|scan) $NETWORK|(?:check )?(?:the |my )?(?:connection|internet connection)|network check"
+    )
+
     private val timer = whole(
         "(?:set|start) (?:a |the )?timer (?:for|to) $NUMBER (minute|second)s?|" +
             "(?:set|start) (?:a |an )?$NUMBER[ -](minute|second) timer"
@@ -83,6 +90,7 @@ internal object InstantCommands {
         }
         if (battery.matches(sentence)) return Action.Battery
         if (time.matches(sentence)) return Action.CurrentTime
+        if (network.matches(sentence)) return Action.NetworkCheck
         timer.groups(sentence)?.let { (amount, unit) ->
             val seconds = (number(amount) ?: return null) * if (unit.equals("minute", ignoreCase = true)) 60 else 1
             if (seconds !in 1..86_400) return null

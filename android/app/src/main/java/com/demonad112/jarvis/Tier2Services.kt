@@ -67,6 +67,7 @@ internal object NotificationInbox {
 class JarvisNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val item = sbn ?: return
+        runCatching { noticeCallOrMessage(this, item) }
         if (item.isOngoing) return
         val extras = item.notification?.extras ?: return
         val title = extras.getCharSequence("android.title")?.toString()?.trim().orEmpty()
@@ -86,7 +87,16 @@ class JarvisNotificationListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         sbn?.key?.let(NotificationInbox::remove)
+        sbn?.key?.let(::forgetCallOrMessage)
     }
+
+    override fun onListenerConnected() {
+        // Messages that came before JARVIS started can be answered too.
+        runCatching { activeNotifications.orEmpty().sortedBy { it.postTime } }.getOrDefault(emptyList())
+            .forEach { runCatching { noticeCallOrMessage(this, it) } }
+    }
+
+    override fun onListenerDisconnected() = IncomingCalls.clear()
 }
 
 internal fun isNotificationListenerEnabled(context: Context): Boolean {

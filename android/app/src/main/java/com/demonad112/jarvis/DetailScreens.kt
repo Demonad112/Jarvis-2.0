@@ -265,7 +265,8 @@ internal fun SystemScreen(
     notifications: Boolean,
     openHistory: () -> Unit,
     openReminders: () -> Unit,
-    openSettings: () -> Unit
+    openSettings: () -> Unit,
+    network: @Composable () -> Unit
 ) {
     val battery = telemetry.battery
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -367,6 +368,7 @@ internal fun SystemScreen(
                 SystemRow("Notifications", if (notifications) "Allowed" else "Disabled")
             }
         }
+        item { network() }
         item {
             Column(Modifier.fillMaxWidth().glass(LitEdge.Right).padding(horizontal = 8.dp, vertical = 4.dp)) {
                 SystemLink("History", openHistory)
