@@ -10,8 +10,13 @@ import okio.Buffer
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class Tier2AndVoiceTest {
     private fun parse(json: String) = PhoneTools.parse(JSONObject(json))
@@ -41,30 +46,115 @@ class Tier2AndVoiceTest {
         assertEquals(0, floatSamplesToPcm16(FloatArray(0), 22050).size)
     }
 
-    @Test fun piperModelManagerDownloadsAtomicallyIntoFilesDir() = runBlocking {
-        val tmpRoot = Files.createTempDirectory("jarvis-piper-test").toFile()
-        try {
-            val client = OkHttpClient.Builder().addInterceptor { chain ->
-                val req = chain.request()
-                val bytes = if (req.url.encodedPath.endsWith(".onnx.json")) {
-                    """{"audio":{"sample_rate":22050}}""".toByteArray()
-                } else {
-                    byteArrayOf(0x01, 0x02, 0x03, 0x04)
-                }
-                Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                    .body(bytes.toResponseBody("application/octet-stream".toMediaType())).build()
-            }.build()
-            val mgr = PiperModelManager(tmpRoot, client)
-            val id = "en_GB-northern_english_male-medium"
-            assertFalse(mgr.isDownloaded(id))
-            mgr.download(id)
-            assertTrue(mgr.isDownloaded(id))
-            assertTrue(id in mgr.downloadedVoices())
-            assertTrue(mgr.delete(id))
-            assertFalse(mgr.isDownloaded(id))
-        } finally {
-            tmpRoot.deleteRecursively()
+    private val voiceId = "en_GB-northern_english_male-medium"
+    private val modelBytes = byteArrayOf(0x01, 0x02, 0x03, 0x04)
+    private val tokenBytes = "_ 0\n".toByteArray()
+    private val speechFiles = listOf("phontab", "phonindex", "phondata", "intonations", "en_dict", "lang/en")
+
+    private fun sha(bytes: ByteArray) =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun zipOf(names: List<String>): ByteArray = ByteArrayOutputStream().also { out ->
+        ZipOutputStream(out).use { zip ->
+            names.forEach { zip.putNextEntry(ZipEntry(it)); zip.write(1); zip.closeEntry() }
         }
+    }.toByteArray()
+
+    private fun withPiper(
+        modelSha: String = sha(modelBytes),
+        test: suspend (PiperModelManager, File, MutableList<String>) -> Unit
+    ) {
+        val root = Files.createTempDirectory("jarvis-piper-test").toFile()
+        val zip = zipOf(speechFiles.map { "espeak-ng-data/$it" })
+        val requests = mutableListOf<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val name = chain.request().url.pathSegments.last().also(requests::add)
+            val bytes = when (name) {
+                "voice.onnx" -> modelBytes
+                "tokens.txt" -> tokenBytes
+                else -> zip
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(bytes.toResponseBody("application/octet-stream".toMediaType())).build()
+        }.build()
+        val spec = PiperModelSpec(
+            voiceId, "Test", "CC0",
+            PiperFile("https://example.com/voice.onnx", modelSha),
+            PiperFile("https://example.com/tokens.txt", sha(tokenBytes))
+        )
+        val speechData = PiperFile("https://example.com/espeak-ng-data.zip", sha(zip))
+        try {
+            runBlocking { test(PiperModelManager(root, client, mapOf(voiceId to spec), speechData), root, requests) }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun piperDownloadNeedsEveryPart() = withPiper { mgr, _, _ ->
+        assertFalse(mgr.isDownloaded(voiceId))
+        mgr.download(voiceId)
+        assertEquals(setOf(voiceId), mgr.downloadedVoices())
+        assertTrue(File(mgr.speechDataDir, "lang/en").isFile)
+
+        listOf(mgr.onnxFile(voiceId), mgr.tokensFile(voiceId), File(mgr.speechDataDir, "phondata")).forEach { part ->
+            val bytes = part.readBytes()
+            assertTrue(part.delete())
+            assertFalse("Still counted as downloaded without ${part.name}", mgr.isDownloaded(voiceId))
+            part.writeBytes(bytes)
+            assertTrue(mgr.isDownloaded(voiceId))
+        }
+        assertTrue(mgr.delete(voiceId))
+        assertFalse(mgr.isDownloaded(voiceId))
+    }
+
+    @Test fun piperDownloadFetchesOnlyMissingOrDamagedFiles() = withPiper { mgr, root, requests ->
+        mgr.download(voiceId)
+        assertEquals(listOf("espeak-ng-data.zip", "tokens.txt", "voice.onnx"), requests)
+        mgr.onnxFile(voiceId).writeBytes(byteArrayOf(9))
+        mgr.download(voiceId)
+        assertEquals("voice.onnx", requests.drop(3).single())
+        assertArrayEquals(modelBytes, mgr.onnxFile(voiceId).readBytes())
+        assertTrue(root.walk().none { it.name.endsWith(".part") || it.name.endsWith(".zip") })
+    }
+
+    @Test fun piperDownloadRefusesAWrongChecksum() = withPiper(modelSha = "0".repeat(64)) { mgr, root, _ ->
+        val error = runCatching { mgr.download(voiceId) }.exceptionOrNull()
+        assertTrue(error is ProviderError)
+        assertTrue(requireNotNull(error?.message).contains("checksum"))
+        assertFalse(mgr.isDownloaded(voiceId))
+        assertFalse(mgr.onnxFile(voiceId).exists())
+        assertTrue(root.walk().none { it.name.endsWith(".part") })
+    }
+
+    @Test fun oldRawPiperVoiceDoesNotCountAndIsDeleted() = withPiper { mgr, root, _ ->
+        val old = File(root, "piper_models/$voiceId").apply { mkdirs() }
+        File(old, "$voiceId.onnx").writeBytes(modelBytes)
+        File(old, "$voiceId.onnx.json").writeText("{}")
+        assertFalse(mgr.isDownloaded(voiceId))
+        assertTrue(mgr.deleteOldModels())
+        assertFalse(File(root, "piper_models").exists())
+    }
+
+    @Test fun unzipRefusesPathsOutsideTheTarget() {
+        val root = Files.createTempDirectory("jarvis-unzip-test").toFile()
+        try {
+            listOf("../outside", "../target-other/file").forEach { name ->
+                assertTrue(name, runCatching {
+                    unzip(zipOf(listOf(name)).inputStream(), File(root, "target"))
+                }.exceptionOrNull() is IOException)
+            }
+            assertEquals(emptyList<File>(), root.walk().filter(File::isFile).toList())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun spokenTextEndsEachLineAndDropsMarks() {
+        assertEquals(
+            "Here is the list.\nMilk.\nBread and 2*3 eggs.\nAnything else?",
+            toSpokenText("## Here is the list:\n\n- **Milk**\n* *Bread* and 2*3 `eggs`\n---\nAnything else?")
+        )
+        assertEquals("", toSpokenText("👍\n..."))
     }
 
     @Test fun elevenLabsClientStreamsPcm24kWithDefaultVoiceAndNoLanguageCode() = runBlocking {

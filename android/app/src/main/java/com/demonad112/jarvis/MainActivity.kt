@@ -229,12 +229,21 @@ class MainActivity : ComponentActivity() {
             if (!foreground) return
             val token = voice.markSynthesisStarting()
             lifecycleScope.launch {
-                val pcm = vm.synthesizeSpeech(text)
+                val speech = vm.synthesizeSpeech(text)
                 if (!foreground || !voice.isPlaybackTokenActive(token)) return@launch
+                val engine = vm.voiceEngine
+                fun systemVoice() = voice.speak(text, vm.voicePreset.localeTag, token)
                 when {
-                    pcm != null -> voice.speakPcm(pcm, token)
-                    vm.voiceEngine == VoiceEngineMode.Auto || vm.voiceEngine == VoiceEngineMode.Offline ->
-                        voice.speak(text, vm.voicePreset.localeTag, token)
+                    speech is Speech.Complete -> voice.speakPcm(speech.pcm, token)
+                    speech is Speech.InPieces -> voice.speakPieces(token, speech.generate) { reason, heard ->
+                        if (engine == VoiceEngineMode.Auto && !heard) {
+                            systemVoice()
+                        } else {
+                            voice.stopPlayback()
+                            vm.report(reason, error = true)
+                        }
+                    }
+                    engine == VoiceEngineMode.Auto || engine == VoiceEngineMode.Offline -> systemVoice()
                     else -> voice.stopPlayback()
                 }
             }
@@ -595,18 +604,16 @@ class MainActivity : ComponentActivity() {
                                 color = F2Secondary
                             )
                             Text(
-                                if (piperReady) "Downloaded locally" +
-                                    if (vm.sherpaRuntimeAvailable) " · sherpa-onnx ready" else " · playback is not available in this build"
-                                else "Not downloaded yet",
+                                if (piperReady) "Downloaded · speaks without internet" else "Not downloaded yet · about 75 MB",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Quiet
                             )
                         }
                         TextButton(
-                            enabled = !piperBusy,
+                            enabled = vm.downloadingPiperVoice == null,
                             onClick = { vm.downloadPiperModel(piperId) }
                         ) {
-                            Text(if (piperBusy) "Downloading…" else if (piperReady) "Re-download" else "Download", color = Ice)
+                            Text(if (piperBusy) "Downloading…" else if (piperReady) "Check files" else "Download", color = Ice)
                         }
                     }
                     Text(

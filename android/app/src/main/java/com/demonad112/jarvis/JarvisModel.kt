@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import androidx.compose.runtime.*
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
@@ -15,6 +16,12 @@ import org.json.JSONObject
 import java.util.UUID
 
 private val Context.preferences by preferencesDataStore("settings")
+
+/** A reply as sound: complete, or made piece by piece while it plays. */
+internal sealed interface Speech {
+    class Complete(val pcm: ByteArray) : Speech
+    class InPieces(val generate: (emit: (ByteArray) -> Boolean) -> Unit) : Speech
+}
 
 internal data class Review(val action: Action, val reminder: Reminder?,
     val reply: CompletableDeferred<JSONObject>)
@@ -99,7 +106,6 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         private set
     var downloadingPiperVoice by mutableStateOf<String?>(null)
         private set
-    val sherpaRuntimeAvailable: Boolean get() = sherpa.isRuntimeAvailable()
     var stagedDocument by mutableStateOf<StagedDocument?>(null)
         private set
     var autoApproveCategories by mutableStateOf(approvalPrefs.readEnabledCategories())
@@ -138,7 +144,10 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 .getOrElse { report("The saved key could not be opened. Replace it in Settings.", error = true); false }
             hasElevenLabsKey = runCatching { withContext(Dispatchers.IO) { elevenLabsVault.read() != null } }.getOrDefault(false)
             hasHaToken = runCatching { withContext(Dispatchers.IO) { haVault.read() != null } }.getOrDefault(false)
-            downloadedPiperVoices = withContext(Dispatchers.IO) { piperModels.downloadedVoices() }
+            downloadedPiperVoices = withContext(Dispatchers.IO) {
+                piperModels.deleteOldModels()
+                piperModels.downloadedVoices()
+            }
         }
         viewModelScope.launch {
             val initial = chats.first().firstOrNull()?.id
@@ -147,7 +156,8 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     }
 
     override fun onCleared() {
-        sherpa.release()
+        // Waits for the sentence being made, so not on the main thread.
+        Thread({ sherpa.release() }, "jarvis-voice-release").start()
         super.onCleared()
     }
 
@@ -256,6 +266,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Log.e("JarvisOfflineVoice", "Download of $voiceId failed", e)
                 report(e.safeMessage("Could not download Piper voice."), error = true)
             } finally {
                 downloadingPiperVoice = null
@@ -332,22 +343,19 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         spoken = UUID.randomUUID().toString() to "All systems online. Voice calibration is ready."
     }
 
-    suspend fun synthesizeSpeech(text: String): ByteArray? {
+    /** Null means the chosen engine has nothing to play; the reason was reported if it matters. */
+    suspend fun synthesizeSpeech(text: String): Speech? {
+        val piperId = voicePreset.piperVoiceId
+        fun offlineNeural() = Speech.InPieces { emit -> sherpa.generate(text, piperId, emit) }
         return when (voiceEngine) {
             VoiceEngineMode.Offline -> null
-            VoiceEngineMode.SherpaOffline -> {
-                val pcm = withContext(Dispatchers.IO) { sherpa.synthesize(text, voicePreset.piperVoiceId) }
-                if (pcm == null) {
-                    report("Offline neural Piper voice is not available in this build. Pick another voice engine.", error = true)
-                }
-                pcm
-            }
-            VoiceEngineMode.ElevenLabs -> synthesizeElevenLabs(text, reportErrors = true)
-            VoiceEngineMode.Gemini -> synthesizeGemini(text, reportErrors = true)
+            VoiceEngineMode.SherpaOffline -> offlineNeural()
+            VoiceEngineMode.ElevenLabs -> synthesizeElevenLabs(text, reportErrors = true)?.let(Speech::Complete)
+            VoiceEngineMode.Gemini -> synthesizeGemini(text, reportErrors = true)?.let(Speech::Complete)
             VoiceEngineMode.Auto -> {
-                synthesizeGemini(text, reportErrors = false)
-                    ?: synthesizeElevenLabs(text, reportErrors = false)
-                    ?: withContext(Dispatchers.IO) { sherpa.synthesize(text, voicePreset.piperVoiceId) }
+                (synthesizeGemini(text, reportErrors = false) ?: synthesizeElevenLabs(text, reportErrors = false))
+                    ?.let(Speech::Complete)
+                    ?: if (withContext(Dispatchers.IO) { piperModels.isDownloaded(piperId) }) offlineNeural() else null
             }
         }
     }
