@@ -47,6 +47,12 @@ internal object InstantCommands {
             "(?:check|scan) $NETWORK|(?:check )?(?:the |my )?(?:connection|internet connection)|network check"
     )
 
+    private val briefing = whole(
+        "brief me(?: on (?:my|the) day| for (?:today|the day)| on today)?(?: now)?|" +
+            "(?:(?:give|read|tell) me |read |start |(?:what is|what's|whats) )?" +
+            "(?:my |the |a |today's |todays )?(?:daily |morning |evening |short |quick )?briefing(?: for today)?"
+    )
+
     private val timer = whole(
         "(?:set|start) (?:a |the )?timer (?:for|to) $NUMBER (minute|second)s?|" +
             "(?:set|start) (?:a |an )?$NUMBER[ -](minute|second) timer"
@@ -91,6 +97,7 @@ internal object InstantCommands {
         if (battery.matches(sentence)) return Action.Battery
         if (time.matches(sentence)) return Action.CurrentTime
         if (network.matches(sentence)) return Action.NetworkCheck
+        if (briefing.matches(sentence)) return Action.Briefing
         timer.groups(sentence)?.let { (amount, unit) ->
             val seconds = (number(amount) ?: return null) * if (unit.equals("minute", ignoreCase = true)) 60 else 1
             if (seconds !in 1..86_400) return null

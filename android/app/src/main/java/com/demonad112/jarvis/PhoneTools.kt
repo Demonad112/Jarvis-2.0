@@ -94,7 +94,7 @@ internal fun shouldAutoApprove(
 internal val Action.readsUntrustedContent: Boolean
     get() = when (this) {
         is Action.WebSearch, is Action.NotificationReader, is Action.DocumentReview,
-        is Action.ContactsLookup, Action.NetworkCheck, is Action.ReplyMessage -> true
+        is Action.ContactsLookup, Action.NetworkCheck, Action.Briefing, is Action.ReplyMessage -> true
         is Action.ObsidianVault -> op == ObsidianOp.Read || op == ObsidianOp.Search
         is Action.CalendarControl -> op == CalendarOp.Read
         is Action.HomeAssistant -> op == HomeAssistantOp.States
@@ -141,6 +141,10 @@ internal sealed interface Action {
         override val approvalCategory = ApprovalCategory.ReadOnly
     }
     data object NetworkCheck : Action {
+        override val requiresApproval = false
+        override val approvalCategory = ApprovalCategory.ReadOnly
+    }
+    data object Briefing : Action {
         override val requiresApproval = false
         override val approvalCategory = ApprovalCategory.ReadOnly
     }
@@ -989,6 +993,7 @@ internal object PhoneTools {
             is Action.DocumentReview -> "Review document?" to action.prompt
             Action.Battery -> "Read device status?" to "Read battery status"
             Action.NetworkCheck -> "Check the network?" to "Read the connection and the devices on your Wi-Fi"
+            Action.Briefing -> "Read your briefing?" to "Read events, weather, reminders and the number of notifications"
             Action.CurrentTime -> "Read the time?" to "Read the phone's clock"
             is Action.WebSearch -> "Search the web?" to action.query
             is Action.WeatherReport -> "Check weather?" to "Weather for ${action.location}"

@@ -43,6 +43,16 @@ class InstantCommandsTest {
         assertNull(InstantCommands.match("what's on my calendar"))
     }
 
+    @Test fun briefing() {
+        check(Action.Briefing, "Brief me", "brief me.", "Hey Jarvis, brief me please", "brief me on my day",
+            "give me my briefing", "Give me a briefing", "read me my morning briefing", "what's my briefing for today?",
+            "daily briefing")
+        assertNull(InstantCommands.match("brief me on the history of Rome"))
+        assertNull(InstantCommands.match("brief me and text Mum"))
+        assertTrue(Action.Briefing.readsUntrustedContent)
+        assertFalse(Action.Briefing.requiresApproval)
+    }
+
     @Test fun timers() {
         check(timer(300), "set a timer for 5 minutes", "Set a timer for five minutes", "set a 5-minute timer")
         check(timer(60), "start a timer for 1 minute")
