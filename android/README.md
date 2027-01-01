@@ -54,6 +54,12 @@ Under **System → Settings**, pick a voice preset, tap **Download** next to **O
 
 Turn on **Hey JARVIS** under **System → Settings**. While the app is open on the HUD, saying "Hey JARVIS" then does the same as **Start voice**: wait for the short vibration, then speak. It pauses while JARVIS listens, thinks or speaks, on other screens, and when the app is not in front. The phrase is found on the phone by a small sherpa-onnx model inside the app; that sound is never saved or sent. It uses more battery, so it is off by default. `app/src/main/assets/kws/keywords.txt` holds the phrase and its threshold (`#0.15`): a higher value means fewer false alarms and more misses.
 
+## Keep listening after a reply
+
+Turn on **Keep listening after a reply** under **System → Settings**. After JARVIS answers a request that you spoke on the HUD, it listens again as soon as it has finished speaking (or when the answer arrives, with **Read aloud** off). The HUD then says "Listening again". It ends by itself when nobody starts speaking for about 6 seconds, on **Stop**, or when the whole sentence is a closing phrase such as "that's all", "stop listening" or "thank you", which is not sent to Gemini.
+
+It does not listen again after an error, while an approval or a call question is open, on other screens, or when the app is not in front. After 10 follow-ups in a row it waits for you to start again. It is off by default: anything said near the phone in those seconds counts as your next request.
+
 ## Look to talk
 
 Turn on **Look to talk** under **System → Settings** and allow the camera. While the HUD is open and the screen is on, look away from the phone and then at it for about a second: that does the same as **Start voice**. JARVIS has to see you look away first, so it does not listen again while you read an answer. The HUD says when the camera is on. The camera stops while JARVIS listens, thinks or speaks, while a call rings, on other screens, and when the app is not in front.

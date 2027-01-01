@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -70,7 +71,7 @@ class MainActivity : ComponentActivity() {
         micAllowed = granted
         val destination = permissionDestination
         permissionDestination = null
-        if (granted) destination?.let(::capture)
+        if (granted) destination?.let { capture(it) }
         else vm.report("Microphone permission declined. You can still type in Chat.", error = true)
     }
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -155,15 +156,18 @@ class MainActivity : ComponentActivity() {
         capture(Screen.HUD)
     }
 
-    private fun capture(destination: Screen) {
+    private fun capture(destination: Screen, followUp: Boolean = false) {
         endWakeRound()
         if (vm.busy || vm.testing) return
-        vm.report()
-        voice.startCapture(vm.systemSpeech) { transcript, source ->
+        vm.followUps.opened(followUp)
+        // A follow-up keeps the last result on screen: nobody asked for it to go.
+        if (!followUp) vm.report()
+        voice.startCapture(vm.systemSpeech, if (followUp) FOLLOW_UP_SILENCE_MS else null) { transcript, source ->
             val call = IncomingCalls.ringing.value
             val choice = if (call == null) null else callChoice(transcript)
             if (call != null && choice != null) IncomingCalls.choose(call.id, choice)?.let { vm.report(it) }
-            else if (destination == Screen.HUD) vm.send(transcript, source, ::launch)
+            else if (followUp && isClosingPhrase(transcript)) Unit
+            else if (destination == Screen.HUD) vm.send(transcript, source, ::launch, listenAgain = true)
             else dictated = transcript
         }
     }
@@ -171,6 +175,7 @@ class MainActivity : ComponentActivity() {
     /** Opens the microphone for the answer to "Answer or decline?", also while a request is running. */
     private fun listenForCall(heard: (String) -> Unit) {
         endWakeRound()
+        vm.followUps.opened(followUp = false)
         voice.startCapture(vm.systemSpeech) { transcript, _ -> heard(transcript) }
     }
 
@@ -242,13 +247,39 @@ class MainActivity : ComponentActivity() {
             micAllowed = micAllowed,
             inFront = inFront,
             onHud = screen == Screen.HUD,
-            listening = voice.capture != Capture.OFF,
+            listening = voice.capture != Capture.OFF || vm.followUps.due,
             thinking = vm.busy || vm.testing,
             speaking = voice.playbackPending || vm.spoken != null
         )
         DisposableEffect(awaitWakeWord, wakeRound) {
             if (awaitWakeWord) wake.start()
             onDispose { wake.stop() }
+        }
+
+        val canListen = micAllowed && (voice.offlineRecognition || (vm.systemSpeech && voice.systemRecognition))
+        val followUp = followUpStep(
+            due = vm.followUps.due,
+            switchedOn = vm.followUpListening,
+            canListen = canListen,
+            inFront = inFront,
+            onHud = screen == Screen.HUD,
+            listening = voice.capture != Capture.OFF,
+            thinking = vm.busy || vm.testing,
+            speaking = voice.playbackPending || vm.spoken != null,
+            approvalOpen = vm.review != null,
+            callRinging = ringing != null,
+            failed = vm.failed,
+            inARow = vm.followUps.inARow
+        )
+        LaunchedEffect(followUp) {
+            when (followUp) {
+                FollowUpStep.Wait -> Unit
+                FollowUpStep.Drop -> vm.followUps.due = false
+                FollowUpStep.Listen -> {
+                    delay(FOLLOW_UP_PAUSE_MS)
+                    capture(Screen.HUD, followUp = true)
+                }
+            }
         }
 
         fun navigate(destination: Screen) {
@@ -331,8 +362,6 @@ class MainActivity : ComponentActivity() {
                         val cameraAllowed = remember(accessChecks) {
                             checkSelfPermission(Manifest.permission.CAMERA) == PERMISSION_GRANTED
                         }
-                        val canListen = micAllowed &&
-                            (voice.offlineRecognition || (vm.systemSpeech && voice.systemRecognition))
                         LookToTalk(
                             activity = this@MainActivity,
                             cameraAllowed = cameraAllowed,
@@ -343,7 +372,7 @@ class MainActivity : ComponentActivity() {
                                     cameraAllowed = cameraAllowed,
                                     canListen = canListen,
                                     inFront = inFront,
-                                    listening = voice.capture != Capture.OFF,
+                                    listening = voice.capture != Capture.OFF || vm.followUps.due,
                                     thinking = vm.busy || vm.testing,
                                     speaking = voice.playbackPending || vm.spoken != null,
                                     callRinging = ringing != null
@@ -357,7 +386,9 @@ class MainActivity : ComponentActivity() {
                         state = state,
                         connected = vm.ready,
                         active = active,
-                        notice = vm.notice,
+                        notice = if (voice.capture == Capture.LISTENING && vm.followUps.active) {
+                            listOf(vm.notice, FOLLOW_UP_HINT).filter(String::isNotBlank).joinToString("\n")
+                        } else vm.notice,
                         motion = vm.voiceMotion,
                         amplitude = { voice.amplitude },
                         primary = { if (vm.ready) requestVoice(Screen.HUD) else connect() },
@@ -701,6 +732,13 @@ class MainActivity : ComponentActivity() {
                     Text(
                         "Look away, then at the phone for a second, and JARVIS listens. Uses the front camera while " +
                             "the HUD is open. Pictures are not saved or sent. Uses more battery.",
+                        color = Quiet,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Preference("Keep listening after a reply", vm.followUpListening, vm::saveFollowUpListening)
+                    Text(
+                        "After it answers a spoken request on the HUD, JARVIS listens again for about 6 seconds. " +
+                            "Say \"that's all\" to stop.",
                         color = Quiet,
                         style = MaterialTheme.typography.bodySmall
                     )

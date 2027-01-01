@@ -337,7 +337,8 @@ internal class VoiceSession(context: Context, private val onError: (String) -> U
         engine?.stop()
     }
 
-    fun startCapture(allowSystem: Boolean, onTranscript: (String, InputSource) -> Unit) {
+    /** With [silenceMs], the capture ends without a message when nobody starts speaking in that time. */
+    fun startCapture(allowSystem: Boolean, silenceMs: Long? = null, onTranscript: (String, InputSource) -> Unit) {
         if (recognizer != null) return
         try {
             refreshRecognition()
@@ -354,14 +355,21 @@ internal class VoiceSession(context: Context, private val onError: (String) -> U
             val speech = if (local) SpeechRecognizer.createOnDeviceSpeechRecognizer(app)
                 else SpeechRecognizer.createSpeechRecognizer(app)
             recognizer = speech
+            val silent = Runnable { if (recognizer === speech) cancelCapture() }
             speech.setRecognitionListener(object : RecognitionListener {
                 private fun active() = recognizer === speech
                 private fun micOn() {
-                    if (active() && capture == Capture.STARTING) capture = Capture.LISTENING
+                    if (active() && capture == Capture.STARTING) {
+                        capture = Capture.LISTENING
+                        if (silenceMs != null) main.postDelayed(silent, silenceMs)
+                    }
                 }
 
                 override fun onReadyForSpeech(params: Bundle?) = micOn()
-                override fun onBeginningOfSpeech() = micOn()
+                override fun onBeginningOfSpeech() {
+                    micOn()
+                    main.removeCallbacks(silent)
+                }
                 override fun onRmsChanged(rmsdB: Float) {
                     if (active() && capture == Capture.LISTENING && rmsdB.isFinite()) {
                         val level = ((rmsdB - 1f) / 9f).coerceIn(0f, 1f)
@@ -370,12 +378,14 @@ internal class VoiceSession(context: Context, private val onError: (String) -> U
                 }
                 override fun onEndOfSpeech() {
                     if (!active()) return
+                    main.removeCallbacks(silent)
                     capture = Capture.PROCESSING
                     amplitude = 0f
                 }
                 override fun onError(error: Int) {
                     if (!active()) return
                     cancelCapture()
+                    if (silenceMs != null && isSilence(error)) return
                     this@VoiceSession.onError(when (error) {
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Allow microphone access to use voice."
                         SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
@@ -392,8 +402,8 @@ internal class VoiceSession(context: Context, private val onError: (String) -> U
                     val transcript = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull { it.isNotBlank() }
                     cancelCapture()
-                    if (transcript == null) onError("No speech was recognized. Try again or type in Chat.")
-                    else onTranscript(transcript, InputSource.Voice)
+                    if (transcript != null) onTranscript(transcript, InputSource.Voice)
+                    else if (silenceMs == null) onError("No speech was recognized. Try again or type in Chat.")
                 }
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onPartialResults(partialResults: Bundle?) = Unit
@@ -403,7 +413,7 @@ internal class VoiceSession(context: Context, private val onError: (String) -> U
             val timeout = Runnable {
                 if (recognizer === speech) {
                     cancelCapture()
-                    onError("Speech recognition timed out. Try again or type in Chat.")
+                    if (silenceMs == null) onError("Speech recognition timed out. Try again or type in Chat.")
                 }
             }
             captureTimeout = timeout
