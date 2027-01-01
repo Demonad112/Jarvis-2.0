@@ -134,6 +134,9 @@ internal sealed interface Action {
     ) : Action {
         override val requiresApproval = true
     }
+    data class WindowsCompanion(val toolName: String, val argsJson: String) : Action {
+        override val requiresApproval = true
+    }
 }
 
 internal object PhoneTools {
@@ -339,6 +342,15 @@ internal object PhoneTools {
                 "Analyze the currently attached document or image in Chat using Gemini multimodal review",
                 listOf("prompt"),
                 FieldSpec("prompt", "STRING")
+            )
+        )
+        .put(
+            declaration(
+                "windows_companion",
+                "Optionally forward a desktop tool call to the paired Windows JARVIS PC over the encrypted companion bridge (always asks approval).",
+                listOf("tool_name"),
+                FieldSpec("tool_name", "STRING"),
+                FieldSpec("args_json", "STRING")
             )
         )
 
@@ -652,6 +664,17 @@ internal object PhoneTools {
                 ?.takeIf { args.length() == 1 }
                 ?.let { Action.DocumentReview(it) }
 
+            "windows_companion" -> {
+                if (!onlyKeys("tool_name", "args_json")) return null
+                val toolName = string("tool_name", 64) ?: return null
+                if (!Regex("^[a-z0-9_]{1,64}$").matches(toolName)) return null
+                val (argsOk, rawArgsJson) = optionalString("args_json", 4000)
+                if (!argsOk) return null
+                val cleanArgs = rawArgsJson ?: "{}"
+                if (runCatching { JSONObject(cleanArgs) }.isFailure) return null
+                Action.WindowsCompanion(toolName, cleanArgs)
+            }
+
             "open_maps" -> string("query", 200)?.takeIf { args.length() == 1 }?.let { Action.Maps(it) }
             "open_settings" -> Action.SettingsScreen.takeIf { args.length() == 0 }
             "share_draft" -> string("text", 2000)?.takeIf { args.length() == 1 }?.let { Action.Draft(it) }
@@ -762,6 +785,11 @@ internal object PhoneTools {
             is Action.ContactsLookup -> "Look up contact?" to action.query
             is Action.NotificationReader -> "Read notifications?" to "Read up to ${action.limit} recent notifications"
             is Action.DocumentReview -> "Review document?" to action.prompt
+            is Action.WindowsCompanion -> "Run on Windows JARVIS?" to buildString {
+                append("Tool: ${action.toolName}")
+                if (action.argsJson != "{}") append("\nArgs: ${action.argsJson.take(240)}")
+                append("\n(Routes through Windows ToolGateway; desktop risk tiers still apply)")
+            }
             Action.Battery -> "Read device status?" to "Read battery status"
             is Action.WebSearch -> "Search the web?" to action.query
             is Action.WeatherReport -> "Check weather?" to "Weather for ${action.location}"
