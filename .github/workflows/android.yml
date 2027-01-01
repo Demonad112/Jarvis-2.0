@@ -16,6 +16,8 @@ jobs:
         working-directory: android
     steps:
       - uses: actions/checkout@v4
+      - name: Check the offline voices on Hugging Face
+        run: python3 scripts/check_voices.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

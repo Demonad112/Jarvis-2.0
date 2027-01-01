@@ -4,10 +4,7 @@ import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.junit.AfterClass
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -18,31 +15,12 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /** Run by voice_check.sh, which copies what this leaves in files/voice-check. */
 @RunWith(AndroidJUnit4::class)
 class OfflineVoiceTest {
-    @Test fun everyVoiceOnTheServerMatchesItsChecksum() {
-        val client = OkHttpClient.Builder().followRedirects(false).build()
-        val wrong = PiperCatalog.specs.values.flatMap { spec ->
-            val model = client.newCall(Request.Builder().url(spec.model.url).head().build()).execute()
-                .use { it.header("X-Linked-ETag")?.trim('"') ?: "HTTP ${it.code}" }
-            val tokens = OkHttpClient().newCall(Request.Builder().url(spec.tokens.url).build()).execute()
-                .use { response ->
-                    MessageDigest.getInstance("SHA-256").digest(requireNotNull(response.body).bytes())
-                        .joinToString("") { "%02x".format(it) }
-                }
-            listOfNotNull(
-                "${spec.voiceId} model: $model".takeIf { model != spec.model.sha256 },
-                "${spec.voiceId} tokens: $tokens".takeIf { tokens != spec.tokens.sha256 }
-            )
-        }
-        assertEquals(emptyList<String>(), wrong)
-    }
-
     @Test fun piperSpeaksASentence() {
         val sound = ByteArrayOutputStream()
         engine.release() // So that the time below includes loading.
@@ -124,6 +102,8 @@ class OfflineVoiceTest {
             engine = SherpaOnnxEngine(models)
         }
 
-        @AfterClass @JvmStatic fun release() = engine.release()
+        @AfterClass @JvmStatic fun release() {
+            if (::engine.isInitialized) engine.release()
+        }
     }
 }
