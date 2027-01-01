@@ -26,6 +26,12 @@ internal enum class MediaService(val label: String) {
 
 internal enum class MediaCommand { Search, Play, Pause, Next, Previous }
 
+internal enum class CalendarOp { Read, Create }
+
+internal enum class HomeAssistantOp { States, CallService }
+
+internal enum class ObsidianOp { List, Read, Search, Append }
+
 internal sealed interface Action {
     val requiresApproval: Boolean
 
@@ -42,6 +48,15 @@ internal sealed interface Action {
     data object DeviceTelemetry : Action {
         override val requiresApproval = false
     }
+    data class ContactsLookup(val query: String) : Action {
+        override val requiresApproval = false
+    }
+    data class NotificationReader(val limit: Int) : Action {
+        override val requiresApproval = false
+    }
+    data class DocumentReview(val prompt: String) : Action {
+        override val requiresApproval = false
+    }
 
     // Grouped tools with per-operation approval tiers
     data class ListManager(val op: ListOp, val listName: String, val item: String?) : Action {
@@ -49,6 +64,31 @@ internal sealed interface Action {
     }
     data class CountdownEvents(val op: CountdownOp, val title: String?, val dateIso: String?) : Action {
         override val requiresApproval get() = op != CountdownOp.Read
+    }
+    data class CalendarControl(
+        val op: CalendarOp,
+        val daysAhead: Int?,
+        val title: String?,
+        val startIso: String?,
+        val location: String?
+    ) : Action {
+        override val requiresApproval get() = op != CalendarOp.Read
+    }
+    data class HomeAssistant(
+        val op: HomeAssistantOp,
+        val entityId: String?,
+        val domain: String?,
+        val service: String?
+    ) : Action {
+        override val requiresApproval get() = op != HomeAssistantOp.States
+    }
+    data class ObsidianVault(
+        val op: ObsidianOp,
+        val noteName: String?,
+        val query: String?,
+        val content: String?
+    ) : Action {
+        override val requiresApproval get() = op == ObsidianOp.Append
     }
 
     // F2 Gold Approval Card required
@@ -242,6 +282,65 @@ internal object PhoneTools {
                 FieldSpec("text", "STRING")
             )
         )
+        // Tier 2 gated tools
+        .put(
+            declaration(
+                "calendar_control",
+                "Read upcoming Android calendar events or open Calendar insert screen (create asks approval).",
+                listOf("op"),
+                FieldSpec("op", "STRING", listOf("read", "create")),
+                FieldSpec("days_ahead", "INTEGER"),
+                FieldSpec("title", "STRING"),
+                FieldSpec("start_iso", "STRING"),
+                FieldSpec("location", "STRING")
+            )
+        )
+        .put(
+            declaration(
+                "contacts_lookup",
+                "Look up phone numbers and emails from Android Contacts by name",
+                listOf("query"),
+                FieldSpec("query", "STRING")
+            )
+        )
+        .put(
+            declaration(
+                "notification_reader",
+                "Read recent phone notifications captured by JARVIS Notification Access",
+                emptyList(),
+                FieldSpec("limit", "INTEGER")
+            )
+        )
+        .put(
+            declaration(
+                "home_assistant",
+                "Read Home Assistant entity states or call a service (call_service asks approval).",
+                listOf("op"),
+                FieldSpec("op", "STRING", listOf("states", "call_service")),
+                FieldSpec("entity_id", "STRING"),
+                FieldSpec("domain", "STRING"),
+                FieldSpec("service", "STRING")
+            )
+        )
+        .put(
+            declaration(
+                "obsidian_vault",
+                "List, read, search, or append Markdown notes in the user-selected Obsidian vault (append asks approval).",
+                listOf("op"),
+                FieldSpec("op", "STRING", listOf("list", "read", "search", "append")),
+                FieldSpec("note_name", "STRING"),
+                FieldSpec("query", "STRING"),
+                FieldSpec("content", "STRING")
+            )
+        )
+        .put(
+            declaration(
+                "document_review",
+                "Analyze the currently attached document or image in Chat using Gemini multimodal review",
+                listOf("prompt"),
+                FieldSpec("prompt", "STRING")
+            )
+        )
 
     fun parse(call: JSONObject): Action? {
         val args = call.optJSONObject("args") ?: JSONObject()
@@ -270,6 +369,12 @@ internal object PhoneTools {
             val d = raw.toDouble()
             if (!d.isFinite() || d % 1.0 != 0.0 || d < min || d > max) return null
             return d.toInt()
+        }
+
+        fun optionalIntInRange(name: String, min: Int, max: Int): Pair<Boolean, Int?> {
+            if (!args.has(name) || args.isNull(name)) return true to null
+            val value = intInRange(name, min, max) ?: return false to null
+            return true to value
         }
 
         return when (call.optString("name")) {
@@ -458,6 +563,95 @@ internal object PhoneTools {
                 Action.MediaControl(service, command, query)
             }
 
+            "calendar_control" -> {
+                if (!onlyKeys("op", "days_ahead", "title", "start_iso", "location")) return null
+                val op = when (string("op", 16)?.lowercase(Locale.US)) {
+                    "read" -> CalendarOp.Read
+                    "create" -> CalendarOp.Create
+                    else -> return null
+                }
+                val (daysOk, days) = optionalIntInRange("days_ahead", 1, 30)
+                val (titleOk, title) = optionalString("title", 180)
+                val (startOk, startIso) = optionalString("start_iso", 40)
+                val (locOk, location) = optionalString("location", 180)
+                if (!daysOk || !titleOk || !startOk || !locOk) return null
+                when (op) {
+                    CalendarOp.Read -> {
+                        if (title != null || startIso != null || location != null) return null
+                        Action.CalendarControl(op, days ?: 7, null, null, null)
+                    }
+                    CalendarOp.Create -> {
+                        if (title == null) return null
+                        if (startIso != null && parseCountdownEpochMs(startIso) == null) return null
+                        Action.CalendarControl(op, null, title, startIso, location)
+                    }
+                }
+            }
+
+            "contacts_lookup" -> string("query", 80)
+                ?.takeIf { args.length() == 1 }
+                ?.let { Action.ContactsLookup(it) }
+
+            "notification_reader" -> {
+                if (!onlyKeys("limit")) return null
+                val (limitOk, limit) = optionalIntInRange("limit", 1, 20)
+                if (!limitOk) return null
+                Action.NotificationReader(limit ?: 8)
+            }
+
+            "home_assistant" -> {
+                if (!onlyKeys("op", "entity_id", "domain", "service")) return null
+                val op = when (string("op", 20)?.lowercase(Locale.US)) {
+                    "states" -> HomeAssistantOp.States
+                    "call_service" -> HomeAssistantOp.CallService
+                    else -> return null
+                }
+                val (entityOk, entityId) = optionalString("entity_id", 120)
+                val (domainOk, domain) = optionalString("domain", 60)
+                val (serviceOk, service) = optionalString("service", 60)
+                if (!entityOk || !domainOk || !serviceOk) return null
+                val safeId = Regex("^[a-z0-9_]+(\\.[a-z0-9_]+)?$")
+                when (op) {
+                    HomeAssistantOp.States -> {
+                        if (domain != null || service != null) return null
+                        if (entityId != null && !safeId.matches(entityId)) return null
+                        Action.HomeAssistant(op, entityId, null, null)
+                    }
+                    HomeAssistantOp.CallService -> {
+                        if (domain == null || service == null) return null
+                        val tokenPattern = Regex("^[a-z0-9_]+$")
+                        if (!tokenPattern.matches(domain) || !tokenPattern.matches(service)) return null
+                        if (entityId != null && !safeId.matches(entityId)) return null
+                        Action.HomeAssistant(op, entityId, domain, service)
+                    }
+                }
+            }
+
+            "obsidian_vault" -> {
+                if (!onlyKeys("op", "note_name", "query", "content")) return null
+                val op = when (string("op", 16)?.lowercase(Locale.US)) {
+                    "list" -> ObsidianOp.List
+                    "read" -> ObsidianOp.Read
+                    "search" -> ObsidianOp.Search
+                    "append" -> ObsidianOp.Append
+                    else -> return null
+                }
+                val (nameOk, noteName) = optionalString("note_name", 120)
+                val (queryOk, query) = optionalString("query", 120)
+                val (contentOk, content) = optionalString("content", 4000)
+                if (!nameOk || !queryOk || !contentOk) return null
+                when (op) {
+                    ObsidianOp.List -> if (noteName != null || query != null || content != null) return null else Action.ObsidianVault(op, null, null, null)
+                    ObsidianOp.Read -> if (noteName == null || query != null || content != null) return null else Action.ObsidianVault(op, noteName, null, null)
+                    ObsidianOp.Search -> if (query == null || noteName != null || content != null) return null else Action.ObsidianVault(op, null, query, null)
+                    ObsidianOp.Append -> if (noteName == null || content == null || query != null) return null else Action.ObsidianVault(op, noteName, null, content)
+                }
+            }
+
+            "document_review" -> string("prompt", 1000)
+                ?.takeIf { args.length() == 1 }
+                ?.let { Action.DocumentReview(it) }
+
             "open_maps" -> string("query", 200)?.takeIf { args.length() == 1 }?.let { Action.Maps(it) }
             "open_settings" -> Action.SettingsScreen.takeIf { args.length() == 0 }
             "share_draft" -> string("text", 2000)?.takeIf { args.length() == 1 }?.let { Action.Draft(it) }
@@ -543,6 +737,31 @@ internal object PhoneTools {
                     action.query?.let { append(" for \"$it\"") }
                 }
             }
+            is Action.CalendarControl -> when (action.op) {
+                CalendarOp.Create -> "Create calendar event?" to buildString {
+                    append(action.title.orEmpty())
+                    action.startIso?.let { append("\nStart: $it") }
+                    action.location?.let { append("\nLocation: $it") }
+                    append("\n(Opens Calendar app to confirm)")
+                }
+                CalendarOp.Read -> "Read calendar?" to "Read upcoming events (${action.daysAhead ?: 7} days)"
+            }
+            is Action.HomeAssistant -> when (action.op) {
+                HomeAssistantOp.CallService -> "Run Home Assistant action?" to buildString {
+                    append("${action.domain}.${action.service}")
+                    action.entityId?.let { append("\nEntity: $it") }
+                }
+                HomeAssistantOp.States -> "Read Home Assistant?" to (action.entityId ?: "Read entity states")
+            }
+            is Action.ObsidianVault -> when (action.op) {
+                ObsidianOp.Append -> "Write to Obsidian vault?" to "Append to \"${action.noteName}\":\n${action.content?.take(200).orEmpty()}"
+                ObsidianOp.List -> "List Obsidian notes?" to "List notes in vault"
+                ObsidianOp.Read -> "Read Obsidian note?" to "Read \"${action.noteName}\""
+                ObsidianOp.Search -> "Search Obsidian vault?" to "Search for \"${action.query}\""
+            }
+            is Action.ContactsLookup -> "Look up contact?" to action.query
+            is Action.NotificationReader -> "Read notifications?" to "Read up to ${action.limit} recent notifications"
+            is Action.DocumentReview -> "Review document?" to action.prompt
             Action.Battery -> "Read device status?" to "Read battery status"
             is Action.WebSearch -> "Search the web?" to action.query
             is Action.WeatherReport -> "Check weather?" to "Weather for ${action.location}"
@@ -598,6 +817,13 @@ internal object PhoneTools {
                 Intent(Intent.ACTION_VIEW, uri)
             }
         }
+        is Action.CalendarControl -> if (action.op == CalendarOp.Create) {
+            calendarInsertIntent(
+                title = requireNotNull(action.title),
+                startEpochMs = action.startIso?.let(::parseCountdownEpochMs),
+                location = action.location
+            )
+        } else null
         else -> null
     }
 }

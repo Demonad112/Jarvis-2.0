@@ -127,9 +127,12 @@ abstract class DeviceDb : RoomDatabase() {
     }
 }
 
-class KeyVault(context: Context) {
-    private val prefs = context.getSharedPreferences("credential", Context.MODE_PRIVATE)
-    private val alias = "jarvis_provider_v1"
+open class SecretVault(
+    context: Context,
+    prefName: String,
+    private val alias: String
+) {
+    private val prefs = context.getSharedPreferences(prefName, Context.MODE_PRIVATE)
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -164,3 +167,5 @@ class KeyVault(context: Context) {
         KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(alias) }
     }
 }
+
+class KeyVault(context: Context) : SecretVault(context, "credential", "jarvis_provider_v1")
