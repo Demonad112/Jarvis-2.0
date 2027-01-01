@@ -70,7 +70,7 @@ internal object PiperCatalog {
         ),
         spec(
             "en_US-joe-medium", "Joe (en-US)", "CC0",
-            model = "5c262f54364ad8c75e5c536c2fba9a54a7375b605fcb14a3876013247a1caa6c",
+            model = "c9dc0dd883bd662937e8986af97efb25636c557469bde904dc4fcc9344cd2918",
             tokens = "da19d3f9a439574f66c072baafced1d1c79f42d8c5981619ea9274a7ab0dbba5"
         )
     ).associateBy(PiperModelSpec::voiceId)
