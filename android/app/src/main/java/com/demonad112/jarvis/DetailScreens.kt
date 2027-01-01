@@ -52,7 +52,7 @@ internal fun ChatScreen(
     connect: () -> Unit,
     dictate: () -> Unit,
     send: () -> Unit,
-    speak: (String) -> Unit,
+    speak: (Line) -> Unit,
     approvalSummary: String = "Ask first"
 ) {
     val listState = rememberLazyListState()
@@ -115,7 +115,7 @@ internal fun ChatScreen(
                 contentPadding = PaddingValues(bottom = 12.dp)
             ) {
                 items(lines, key = { it.id }) { line ->
-                    MessageBubble(line, !active) { speak(line.text) }
+                    MessageBubble(line, !active) { speak(line) }
                 }
                 if (inlineReview != null) {
                     item(key = "inline-approval") {

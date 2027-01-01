@@ -9,8 +9,19 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,8 +31,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -192,15 +208,39 @@ internal class LookWatcher(
     }
 }
 
-/** Runs the camera while [canWatch] says so and the app is in front, and says on screen whether it is on. */
+/** What the switch on the HUD says. Only [CameraOn] means that the camera is running. */
+internal enum class LookStatus(val label: String) {
+    Off("Camera off"), CameraOn("Camera on"), Paused("Camera paused"), Unavailable("Camera not available"),
+    NeedsCamera("Needs camera access"), NeedsMicrophone("Needs the microphone")
+}
+
+internal fun lookStatus(
+    switchedOn: Boolean,
+    cameraAllowed: Boolean,
+    canListen: Boolean,
+    broken: Boolean,
+    watching: Boolean
+): LookStatus = when {
+    !switchedOn -> LookStatus.Off
+    !cameraAllowed -> LookStatus.NeedsCamera
+    !canListen -> LookStatus.NeedsMicrophone
+    broken -> LookStatus.Unavailable
+    watching -> LookStatus.CameraOn
+    else -> LookStatus.Paused
+}
+
+/** The switch on the HUD. Runs the camera while [canWatch] says so and the app is in front. */
 @Composable
 internal fun LookToTalk(
     activity: ComponentActivity,
+    switchedOn: Boolean,
+    onSwitch: (Boolean) -> Unit,
     cameraAllowed: Boolean,
     canListen: Boolean,
     canWatch: (inFront: Boolean) -> Boolean,
     onLook: () -> Unit,
-    onUnavailable: (String) -> Unit
+    onUnavailable: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val looked by rememberUpdatedState(onLook)
     val unavailable by rememberUpdatedState(onUnavailable)
@@ -232,17 +272,46 @@ internal fun LookToTalk(
         }
         onDispose { watcher.stop() }
     }
-    Text(
-        when {
-            !cameraAllowed -> "Look to talk needs the camera permission"
-            !canListen -> "Look to talk needs the microphone"
-            broken -> "Look to talk: camera not available"
-            watching -> "Camera on: look at the phone to talk"
-            else -> "Look to talk: camera paused"
-        },
-        Modifier.fillMaxWidth().padding(top = 6.dp),
-        color = if (watching && !broken) F2Green else Quiet,
-        style = MaterialTheme.typography.labelSmall,
-        textAlign = TextAlign.Center
-    )
+    LookSwitch(switchedOn, lookStatus(switchedOn, cameraAllowed, canListen, broken, watching), onSwitch, modifier)
+}
+
+@Composable
+private fun LookSwitch(on: Boolean, status: LookStatus, onSwitch: (Boolean) -> Unit, modifier: Modifier) {
+    // The same colors as the state below the orb: green for ready, amber for waiting, gray for off.
+    val (accent, ink, fill) = when (status) {
+        LookStatus.CameraOn -> Triple(F2Green, Color(0xFFBDE7D8), Color(0xFF15312B))
+        LookStatus.Off -> Triple(Quiet, F2Secondary, Color(0xFF18222B))
+        else -> Triple(Amber, Color(0xFFF7DBA8), Color(0xFF2B251C))
+    }
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier
+            .heightIn(min = 48.dp)
+            .toggleable(
+                value = on,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Switch,
+                onValueChange = onSwitch
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            Modifier
+                .background(fill, shape)
+                .border(1.dp, accent.copy(alpha = .59f), shape)
+                .padding(horizontal = 11.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Canvas(Modifier.size(width = 24.dp, height = 13.dp)) {
+                val radius = size.height / 2
+                drawRoundRect(accent.copy(alpha = if (on) .45f else .25f), cornerRadius = CornerRadius(radius))
+                drawCircle(accent, radius * .74f, Offset(if (on) size.width - radius else radius, radius))
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("Look to talk", color = ink, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(7.dp))
+            Text(status.label, color = accent, style = MaterialTheme.typography.labelSmall)
+        }
+    }
 }
