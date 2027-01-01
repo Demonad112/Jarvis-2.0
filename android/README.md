@@ -57,7 +57,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 apksigner verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
 ```
 
-With a device or emulator connected, `./gradlew :app:assembleDebug :app:assembleDebugAndroidTest && bash voice_check.sh` downloads a voice, speaks with it and saves a WAV in `app/build/reports/emulator/`. It also checks that the face finder and the front camera work.
+With a device or emulator connected, `./gradlew :app:assembleDebug :app:assembleDebugAndroidTest && bash voice_check.sh` downloads a voice, speaks with it and saves a WAV in `app/build/reports/emulator/`. It also checks that the face finder works and that a camera delivers pictures to it.
 
 On Windows, run `.\gradlew.bat`. Use the SDK Build Tools directory's `apksigner` if it is outside PATH. Debug signing keys can differ by machine or CI run. Installing an update over an existing APK requires the same signing key. For ongoing sideload updates, generate a personal release signing key and keep it outside the repo.
 

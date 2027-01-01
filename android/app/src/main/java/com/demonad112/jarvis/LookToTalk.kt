@@ -115,7 +115,8 @@ internal class FaceFinder {
 internal class LookWatcher(
     private val activity: ComponentActivity,
     private val onLook: () -> Unit,
-    private val onUnavailable: (String) -> Unit
+    private val onUnavailable: (String) -> Unit,
+    private val camera: CameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA
 ) {
     private var round = 0
     private var release: (() -> Unit)? = null
@@ -170,7 +171,7 @@ internal class LookWatcher(
             pictures.clearAnalyzer()
             cameras.unbind(pictures)
         }
-        cameras.bindToLifecycle(activity, CameraSelector.DEFAULT_FRONT_CAMERA, pictures)
+        cameras.bindToLifecycle(activity, camera, pictures)
     }
 
     private fun check(picture: ImageProxy): Boolean =
