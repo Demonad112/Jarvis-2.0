@@ -77,6 +77,10 @@ internal fun shouldAutoApprove(
     if (usedUntrustedWebContentThisTurn) {
         return false
     }
+    // Clearing a whole list cannot be undone, so no setting skips the question.
+    if (action is Action.ListManager && action.op == ListOp.Clear) {
+        return false
+    }
     if (voiceOnly && source != InputSource.Voice) {
         return false
     }

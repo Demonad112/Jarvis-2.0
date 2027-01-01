@@ -119,7 +119,7 @@ internal fun readRecentNotifications(context: Context, limit: Int): String {
 
 internal fun readCalendarEvents(context: Context, daysAhead: Int): String {
     if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PERMISSION_GRANTED) {
-        return "Calendar permission is not granted. Enable Calendar access in Android App Info."
+        return "Calendar permission is not granted. Allow it under System, Settings, Phone access."
     }
     val now = System.currentTimeMillis()
     val end = now + daysAhead.coerceIn(1, 30) * 86_400_000L
@@ -171,7 +171,7 @@ internal fun calendarInsertIntent(title: String, startEpochMs: Long?, location: 
 
 internal fun lookupContacts(context: Context, query: String): String {
     if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PERMISSION_GRANTED) {
-        return "Contacts permission is not granted. Enable Contacts access in Android App Info."
+        return "Contacts permission is not granted. Allow it under System, Settings, Phone access."
     }
     val clean = query.trim()
     if (clean.isEmpty()) return "Provide a name to look up in contacts."

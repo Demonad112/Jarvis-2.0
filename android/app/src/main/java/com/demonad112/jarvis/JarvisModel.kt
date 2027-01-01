@@ -338,7 +338,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
             VoiceEngineMode.SherpaOffline -> {
                 val pcm = withContext(Dispatchers.IO) { sherpa.synthesize(text, voicePreset.piperVoiceId) }
                 if (pcm == null) {
-                    report("Offline neural Piper voice is not ready. Download model or bundle sherpa-onnx AAR.", error = true)
+                    report("Offline neural Piper voice is not available in this build. Pick another voice engine.", error = true)
                 }
                 pcm
             }

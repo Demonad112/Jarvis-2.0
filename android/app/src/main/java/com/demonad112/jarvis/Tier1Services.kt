@@ -330,13 +330,16 @@ internal fun executeDeviceControl(
                     "Opened Display settings to adjust brightness."
                 }
             } else {
-                val opened = launch(Intent(Settings.ACTION_DISPLAY_SETTINGS))
-                if (opened) "Opened Display settings to adjust brightness."
-                else "Could not open Display settings."
+                val opened = launch(writeSettingsIntent(context))
+                if (opened) "Allow JARVIS to modify system settings, then ask again."
+                else "Brightness access is not granted."
             }
         }
     }
 }
+
+internal fun writeSettingsIntent(context: Context): Intent =
+    Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null))
 
 internal fun resolveAppLaunchIntent(context: Context, appName: String): Intent? {
     val clean = appName.trim()

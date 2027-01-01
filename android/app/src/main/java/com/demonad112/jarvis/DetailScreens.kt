@@ -534,7 +534,7 @@ internal fun ActionApprovalsCard(
                 color = if (askFirstSelected) F2Text else Quiet
             )
             Text(
-                "Auto-Safe: Auto-run flashlight, volume, brightness, DND, timers, reminders, and lists; still ask before messages, calls, or opening apps.",
+                "Auto-Safe: Auto-run flashlight, volume, brightness, DND, timers, reminders, and lists; still ask before clearing a list, messages, calls, or opening apps.",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (autoSafeSelected) F2Text else Quiet
             )

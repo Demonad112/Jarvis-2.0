@@ -1,6 +1,7 @@
 package com.demonad112.jarvis
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.net.Uri
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity() {
     private var permissionDestination: Screen? = null
     private var dictated by mutableStateOf<String?>(null)
     private var foreground = false
+    private var accessChecks by mutableStateOf(0)
 
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         micAllowed = granted
@@ -68,6 +70,10 @@ class MainActivity : ComponentActivity() {
     }
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         vm.report(if (it) "Notifications enabled." else "Reminders require notification permission.", error = !it)
+    }
+    private val phoneData = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        accessChecks++
+        if (!granted) vm.report("Not allowed. You can change this in Android App Info.", error = true)
     }
     private val obsidianVaultPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -105,6 +111,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         foreground = true
+        accessChecks++
         micAllowed = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PERMISSION_GRANTED
         voice.refreshRecognition()
         vm.recoverAlarms()
@@ -388,6 +395,41 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @Composable
+    private fun PhoneAccessCard() {
+        // Read so that the card is drawn again after a trip to Android settings.
+        accessChecks
+        val notificationManager = getSystemService(NotificationManager::class.java)
+        Column(Modifier.fillMaxWidth().glass().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Phone access", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = F2Text)
+            AccessRow("Calendar", checkSelfPermission(Manifest.permission.READ_CALENDAR) == PERMISSION_GRANTED) {
+                phoneData.launch(Manifest.permission.READ_CALENDAR)
+            }
+            AccessRow("Contacts", checkSelfPermission(Manifest.permission.READ_CONTACTS) == PERMISSION_GRANTED) {
+                phoneData.launch(Manifest.permission.READ_CONTACTS)
+            }
+            AccessRow("Do Not Disturb", notificationManager.isNotificationPolicyAccessGranted) {
+                launch(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+            }
+            AccessRow("Screen brightness", Settings.System.canWrite(this@MainActivity)) {
+                launch(writeSettingsIntent(this@MainActivity))
+            }
+        }
+    }
+
+    @Composable
+    private fun AccessRow(label: String, granted: Boolean, allow: () -> Unit) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, color = F2Secondary, style = MaterialTheme.typography.bodySmall)
+            if (granted) Text("Allowed", color = Quiet, style = MaterialTheme.typography.bodySmall)
+            else TextButton(onClick = allow) { Text("Allow", color = Ice) }
+        }
+    }
+
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun SettingsScreen() {
@@ -554,7 +596,7 @@ class MainActivity : ComponentActivity() {
                             )
                             Text(
                                 if (piperReady) "Downloaded locally" +
-                                    if (vm.sherpaRuntimeAvailable) " · sherpa-onnx ready" else " · bundle sherpa-onnx AAR for neural playback"
+                                    if (vm.sherpaRuntimeAvailable) " · sherpa-onnx ready" else " · playback is not available in this build"
                                 else "Not downloaded yet",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Quiet
@@ -601,6 +643,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            item { PhoneAccessCard() }
             item {
                 var haUrlInput by remember(vm.haUrl) { mutableStateOf(vm.haUrl) }
                 var haTokenInput by remember { mutableStateOf("") }
