@@ -33,12 +33,12 @@ internal enum class HomeAssistantOp { States, CallService }
 internal enum class ObsidianOp { List, Read, Search, Append }
 
 internal enum class ApprovalCategory(val label: String, val description: String) {
-    ReadOnly("Read-only", "Battery, weather, web search, and reading lists or countdowns"),
+    ReadOnly("Read-only", "Battery, network, weather, web search, and reading lists or countdowns"),
     HardwareControls("Hardware controls", "Flashlight, volume, brightness, Do Not Disturb, and media keys"),
-    AlarmsAndReminders("Alarms & reminders", "Alarms, timers, and one-time reminders"),
+    AlarmsAndReminders("Alarms & reminders", "Alarms, timers, one-time reminders, and notification alerts"),
     ListsAndCountdowns("Lists & countdowns", "Adding, removing, or clearing local lists and countdowns"),
     AppLaunch("App launch", "Opening local apps, media search, Maps, or Android Settings"),
-    OutboundLocked("Outbound & external", "SMS, WhatsApp, email, call drafts, share sheet, calendar, and smart home")
+    OutboundLocked("Outbound & external", "Calls, message replies, SMS, WhatsApp and email drafts, share sheet, calendar, and smart home")
 }
 
 internal enum class InputSource { Voice, Text }
@@ -66,7 +66,7 @@ internal fun shouldAutoApprove(
     enabledCategories: Set<ApprovalCategory>,
     voiceOnly: Boolean,
     source: InputSource,
-    usedUntrustedWebContentThisTurn: Boolean
+    usedUntrustedContentThisTurn: Boolean
 ): Boolean {
     if (!action.requiresApproval || action.approvalCategory == ApprovalCategory.ReadOnly) {
         return true
@@ -74,11 +74,14 @@ internal fun shouldAutoApprove(
     if (action.approvalCategory == ApprovalCategory.OutboundLocked) {
         return false
     }
-    if (usedUntrustedWebContentThisTurn) {
+    if (usedUntrustedContentThisTurn) {
         return false
     }
     // Clearing a whole list cannot be undone, so no setting skips the question.
     if (action is Action.ListManager && action.op == ListOp.Clear) {
+        return false
+    }
+    if (action is Action.NotificationAlert && action.op == AlertOp.Clear) {
         return false
     }
     if (voiceOnly && source != InputSource.Voice) {
@@ -86,6 +89,17 @@ internal fun shouldAutoApprove(
     }
     return action.approvalCategory in enabledCategories
 }
+
+/** True when the result can hold text written by someone else, who could ask for an action in it. */
+internal val Action.readsUntrustedContent: Boolean
+    get() = when (this) {
+        is Action.WebSearch, is Action.NotificationReader, is Action.DocumentReview,
+        is Action.ContactsLookup, Action.NetworkCheck, Action.Briefing, is Action.ReplyMessage -> true
+        is Action.ObsidianVault -> op == ObsidianOp.Read || op == ObsidianOp.Search
+        is Action.CalendarControl -> op == CalendarOp.Read
+        is Action.HomeAssistant -> op == HomeAssistantOp.States
+        else -> false
+    }
 
 internal fun formatApprovalPolicySummary(
     enabledCategories: Set<ApprovalCategory>,
@@ -110,6 +124,10 @@ internal sealed interface Action {
         override val requiresApproval = false
         override val approvalCategory = ApprovalCategory.ReadOnly
     }
+    data object CurrentTime : Action {
+        override val requiresApproval = false
+        override val approvalCategory = ApprovalCategory.ReadOnly
+    }
     data class WebSearch(val query: String) : Action {
         override val requiresApproval = false
         override val approvalCategory = ApprovalCategory.ReadOnly
@@ -119,6 +137,14 @@ internal sealed interface Action {
         override val approvalCategory = ApprovalCategory.ReadOnly
     }
     data object DeviceTelemetry : Action {
+        override val requiresApproval = false
+        override val approvalCategory = ApprovalCategory.ReadOnly
+    }
+    data object NetworkCheck : Action {
+        override val requiresApproval = false
+        override val approvalCategory = ApprovalCategory.ReadOnly
+    }
+    data object Briefing : Action {
         override val requiresApproval = false
         override val approvalCategory = ApprovalCategory.ReadOnly
     }
@@ -145,6 +171,11 @@ internal sealed interface Action {
         override val requiresApproval get() = op != CountdownOp.Read
         override val approvalCategory
             get() = if (requiresApproval) ApprovalCategory.ListsAndCountdowns else ApprovalCategory.ReadOnly
+    }
+    data class NotificationAlert(val op: AlertOp, val watch: AlertWatch?) : Action {
+        override val requiresApproval get() = op != AlertOp.List
+        override val approvalCategory
+            get() = if (requiresApproval) ApprovalCategory.AlarmsAndReminders else ApprovalCategory.ReadOnly
     }
     data class CalendarControl(
         val op: CalendarOp,
@@ -218,6 +249,20 @@ internal sealed interface Action {
         val recipient: String,
         val subject: String?,
         val body: String?
+    ) : Action {
+        override val requiresApproval = true
+        override val approvalCategory = ApprovalCategory.OutboundLocked
+    }
+    data class StartCall(val channel: CommsChannel, val name: String, val number: String) : Action {
+        override val requiresApproval = true
+        override val approvalCategory = ApprovalCategory.OutboundLocked
+    }
+    /** [target] is the conversation that was found; the question shows it, and only it gets the text. */
+    data class ReplyMessage(
+        val person: String,
+        val app: String?,
+        val text: String,
+        val target: ReplyTarget? = null
     ) : Action {
         override val requiresApproval = true
         override val approvalCategory = ApprovalCategory.OutboundLocked
@@ -347,12 +392,41 @@ internal object PhoneTools {
         .put(
             declaration(
                 "comms_draft",
-                "Open a draft in SMS, WhatsApp, Email, or Phone dialer for the user to review and send. Never sends silently.",
+                "Open a draft in SMS, WhatsApp, Email, or Phone dialer for the user to review and send. Never sends silently. " +
+                    "Use start_call to call someone and reply_message to answer a message.",
                 listOf("channel", "recipient"),
                 FieldSpec("channel", "STRING", listOf("sms", "whatsapp", "email", "call")),
                 FieldSpec("recipient", "STRING"),
                 FieldSpec("subject", "STRING"),
                 FieldSpec("body", "STRING")
+            )
+        )
+        .put(
+            declaration(
+                "network_check",
+                "Check the connection, response times, and the devices on the phone's own Wi-Fi by name and address"
+            )
+        )
+        .put(
+            declaration(
+                "start_call",
+                "Call a person after the user approves. channel phone places the call; whatsapp only opens the chat. " +
+                    "Look up the number first if it is not known.",
+                listOf("channel", "name", "number"),
+                FieldSpec("channel", "STRING", listOf("phone", "whatsapp")),
+                FieldSpec("name", "STRING"),
+                FieldSpec("number", "STRING")
+            )
+        )
+        .put(
+            declaration(
+                "reply_message",
+                "Send a reply to a message that is still in the notifications, after the user approves. " +
+                    "person is the conversation's name; app is only needed when it is in two apps.",
+                listOf("person", "text"),
+                FieldSpec("person", "STRING"),
+                FieldSpec("app", "STRING"),
+                FieldSpec("text", "STRING")
             )
         )
         .put(
@@ -409,6 +483,19 @@ internal object PhoneTools {
                 "Read recent phone notifications captured by JARVIS Notification Access",
                 emptyList(),
                 FieldSpec("limit", "INTEGER")
+            )
+        )
+        .put(
+            declaration(
+                "notification_alerts",
+                "Alert the user later, whenever a matching phone notification arrives (for example: tell me if John messages). " +
+                    "add needs app, sender or word, and all that are given must match. remove takes the same fields. " +
+                    "list and clear take none. Changes ask approval.",
+                listOf("op"),
+                FieldSpec("op", "STRING", listOf("add", "list", "remove", "clear")),
+                FieldSpec("app", "STRING"),
+                FieldSpec("sender", "STRING"),
+                FieldSpec("word", "STRING")
             )
         )
         .put(
@@ -543,6 +630,16 @@ internal object PhoneTools {
                 }
             }
 
+            "notification_alerts" -> {
+                if (!onlyKeys("op", "app", "sender", "word")) return null
+                val op = AlertOp.entries.firstOrNull { it.name.equals(string("op", 16), ignoreCase = true) } ?: return null
+                val (appOk, app) = optionalString("app", 60)
+                val (senderOk, sender) = optionalString("sender", 60)
+                val (wordOk, word) = optionalString("word", 60)
+                if (!appOk || !senderOk || !wordOk) return null
+                alertAction(op, AlertWatch(app, sender, word))
+            }
+
             "set_reminder" -> {
                 val title = string("title", 180) ?: return null
                 val minutes = intInRange("minutes", 1, 10080) ?: return null
@@ -636,6 +733,29 @@ internal object PhoneTools {
                         Action.CommsDraft(channel, recipient, null, null)
                     }
                 }
+            }
+
+            "network_check" -> Action.NetworkCheck.takeIf { args.length() == 0 }
+
+            "start_call" -> {
+                if (args.length() != 3) return null
+                val channel = when (string("channel", 16)?.lowercase(Locale.US)) {
+                    "phone" -> CommsChannel.Call
+                    "whatsapp" -> CommsChannel.WhatsApp
+                    else -> return null
+                }
+                val name = string("name", 80) ?: return null
+                val number = string("number", 40)?.let(::dialableNumber) ?: return null
+                Action.StartCall(channel, name, number)
+            }
+
+            "reply_message" -> {
+                if (!onlyKeys("person", "app", "text")) return null
+                val person = string("person", 80) ?: return null
+                val text = string("text", 1000) ?: return null
+                val (appOk, app) = optionalString("app", 40)
+                if (!appOk) return null
+                Action.ReplyMessage(person, app, text)
             }
 
             "media_control" -> {
@@ -806,7 +926,9 @@ internal object PhoneTools {
                 DeviceControlTarget.Flashlight -> "Change device control?" to "Turn flashlight ${action.value}"
                 DeviceControlTarget.Volume -> "Change device control?" to "Set media volume: ${action.value}"
                 DeviceControlTarget.Dnd -> "Change device control?" to "Turn Do Not Disturb ${action.value}"
-                DeviceControlTarget.Brightness -> "Change device control?" to "Set screen brightness to ${action.value}%"
+                DeviceControlTarget.Brightness -> "Change device control?" to
+                    if (action.value.toIntOrNull() == null) "Turn screen brightness ${action.value}"
+                    else "Set screen brightness to ${action.value}%"
             }
             is Action.OpenApp -> "Open app?" to "Launch ${action.appName}"
             is Action.CommsDraft -> when (action.channel) {
@@ -828,6 +950,12 @@ internal object PhoneTools {
                 }
                 CommsChannel.Call -> "Open phone dialer?" to "Dial ${action.recipient}\n(Opens dialer — will not place call automatically)"
             }
+            is Action.StartCall ->
+                if (action.channel == CommsChannel.WhatsApp) "Open WhatsApp chat?" to
+                    "${action.name}\n${action.number}\n(WhatsApp doesn't let other apps start the call)"
+                else "Call now?" to "${action.name}\n${action.number}"
+            is Action.ReplyMessage -> "Send this reply?" to
+                "To: ${action.target?.label ?: action.person}\n${action.text}\n(Sent as soon as you approve)"
             is Action.MediaControl -> when (action.command) {
                 MediaCommand.Pause -> "Control media?" to "Play / pause active media"
                 MediaCommand.Next -> "Control media?" to "Skip to next track"
@@ -859,10 +987,14 @@ internal object PhoneTools {
                 ObsidianOp.Read -> "Read Obsidian note?" to "Read \"${action.noteName}\""
                 ObsidianOp.Search -> "Search Obsidian vault?" to "Search for \"${action.query}\""
             }
+            is Action.NotificationAlert -> alertReviewCopy(action)
             is Action.ContactsLookup -> "Look up contact?" to action.query
             is Action.NotificationReader -> "Read notifications?" to "Read up to ${action.limit} recent notifications"
             is Action.DocumentReview -> "Review document?" to action.prompt
             Action.Battery -> "Read device status?" to "Read battery status"
+            Action.NetworkCheck -> "Check the network?" to "Read the connection and the devices on your Wi-Fi"
+            Action.Briefing -> "Read your briefing?" to "Read events, weather, reminders and the number of notifications"
+            Action.CurrentTime -> "Read the time?" to "Read the phone's clock"
             is Action.WebSearch -> "Search the web?" to action.query
             is Action.WeatherReport -> "Check weather?" to "Weather for ${action.location}"
             Action.DeviceTelemetry -> "Read device telemetry?" to "Read battery, network, storage, and RAM"

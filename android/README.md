@@ -15,27 +15,85 @@ The app stores the key using Android Keystore and sends it to Google only in the
 
 | Runs at once | Asks first |
 |---|---|
-| Battery and device status, web search, weather | Reminders, alarms and timers |
+| Battery and device status, network check, web search, weather | Reminders, alarms, timers and notification alerts |
 | Reading lists and countdowns | Changing lists and countdowns |
 | | Flashlight, volume, do not disturb, brightness |
 | | Opening apps, Maps and Settings; media search and keys |
 | | Drafts for SMS, WhatsApp, email, a call or the share sheet |
+| | Starting a call and replying to a message, always |
 
+- These work without internet and without a Gemini key, in English and as one whole sentence: flashlight on or off, volume and brightness up, down or to a number, battery level, a timer in minutes or seconds, "remind me to … in … minutes", the time, and "what's on my Wi-Fi" or "how is my connection". Actions ask first as usual.
+- One request can take a few steps, such as "Find Mum's number and text her I'm late": at most 3 rounds and 5 actions. If you decline a question or it expires, the remaining actions are skipped. Later rounds can only look up contacts, calendar, notifications, weather and battery, open a draft, start a call, send a reply, or set a reminder. Once JARVIS has read text from outside (web, notifications, notes, documents, calendar, contacts, device names or Home Assistant), every further action in that request asks first.
 - A question expires after 90 seconds. Drafts open in the other app and you send them yourself.
 - Weather comes from Open-Meteo, which receives the place you name. Web search uses Google Search through your Gemini key.
+- Say "tell me if John messages" or "let me know if WhatsApp mentions the meeting" to be alerted when such a notification arrives. Say "list my alerts", "stop alerts for John" or "clear my alerts" to manage them. This needs notification listener access under **System → Settings**. Matching happens on the phone. With JARVIS open and quiet it says a short line in a voice on the phone; otherwise you get a notification. Neither holds the message's text.
 - Open **System → Reminders → Notification access** before testing delivery. Exact timing is optional and uses Android's special **Alarms & reminders** access. Approximate delivery can be delayed by the OS.
 - On-device speech recognition and offline playback depend on the device's language packs and installed services. System speech recognition is opt-in and may use the installed provider's network service. The mic is used in the foreground. The HUD waveform uses microphone levels when the recognition service supplies them. The orb follows Android’s animation setting.
 - **Stop** cancels capture, the current model request or pending approval, and playback. A reminder already scheduled can be cancelled on the Reminders screen.
 
+## Network check
+
+Ask "what's on my Wi-Fi" or "how is my connection", or open **System → Network**. JARVIS says the kind of connection, the Wi-Fi signal, how fast the router and the internet answer, and which other devices it found. Asked by voice, it answers by voice. The list with addresses is under **System → Network**.
+
+- It looks only at the phone's own Wi-Fi or wired network, at most the 256 addresses around the phone, for a few seconds. The internet time is measured to Google's Gemini server.
+- A device that is asleep or ignores pings is missing. Names come from the router and the devices, and many give none. A VPN or a guest Wi-Fi can hide devices.
+
+## Briefing
+
+Say or type "brief me" or "give me my briefing". In under a minute JARVIS tells what is left of today: calendar events, the weather, reminders and countdowns due today, and how many notifications came in from which apps. Asked by voice, it answers by voice. It works without a Gemini key, only reads, and never runs by itself.
+
+- It names at most three of each and counts the rest. Of notifications it says only the number and the app, never the sender or the text.
+- The weather is for the last place you asked about, so ask "what's the weather in Calgary" once. It is the only part that needs internet; without it, the briefing says so and gives the rest.
+- Calendar and notifications need the access you can allow under **System → Settings**; without it that part is left out. Notifications are counted from when Android last started JARVIS, without the ones you cleared.
+
+## Calls and replies
+
+Both need **Notification access** for JARVIS (System → Settings → Open Notification Listener access).
+
+- **Incoming call:** while JARVIS is on screen, it says who is calling, asks "Answer or decline?" and listens once. Say it or tap it; without a choice nothing happens. It works for the phone app and for apps such as WhatsApp that show answer and decline buttons. If the phone app's notification has no such buttons, JARVIS needs **Answer calls** under Phone access.
+- **Starting a call:** "Call Mum" shows the name and number and asks first. With **Make calls** under Phone access the call starts when you approve; otherwise the dialer opens. WhatsApp lets no other app start a call, so JARVIS opens the chat and you tap the call button.
+- **Replying:** "Reply to Mum that I'm on my way" works while her message is still in the notifications and its app offers a reply field there. JARVIS shows the conversation, the app and the text, and sends when you approve. For a new message it opens a draft.
+- No approval setting covers calls and replies.
+
+## Offline voice
+
+Under **System → Settings**, pick a voice preset, tap **Download** next to **Offline Piper** (about 75 MB, once per voice) and choose the engine **Offline Neural**. It then speaks without internet and starts with the first sentence while the rest is still being made. The voices are Piper models converted for [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) from Hugging Face, and the shared pronunciation data comes from the sherpa-onnx releases on GitHub.
+
+## Hey JARVIS
+
+Turn on **Hey JARVIS** under **System → Settings**. While the app is open on the HUD, saying "Hey JARVIS" then does the same as **Start voice**: wait for the short vibration, then speak. It pauses while JARVIS listens, thinks or speaks, on other screens, and when the app is not in front. The phrase is found on the phone by a small sherpa-onnx model inside the app; that sound is never saved or sent. It uses more battery, so it is off by default. `app/src/main/assets/kws/keywords.txt` holds the phrase and its threshold (`#0.15`): a higher value means fewer false alarms and more misses.
+
+## Keep listening after a reply
+
+Turn on **Keep listening after a reply** under **System → Settings**. After JARVIS answers a request that you spoke on the HUD, it listens again as soon as it has finished speaking (or when the answer arrives, with **Read aloud** off). The HUD then says "Listening again". It ends by itself when nobody starts speaking for about 6 seconds, on **Stop**, or when the whole sentence is a closing phrase such as "that's all", "stop listening" or "thank you", which is not sent to Gemini.
+
+It does not listen again after an error, while an approval or a call question is open, on other screens, or when the app is not in front. Leaving the app cancels it, also when the answer arrives while you are away. After 10 follow-ups in a row it waits for you to start again. It is off by default: anything said near the phone in those seconds counts as your next request.
+
+## Look to talk
+
+Turn on **Look to talk** under **System → Settings** and allow the camera. While the HUD is open and the screen is on, look away from the phone and then at it for about a second: that does the same as **Start voice**. JARVIS has to see you look away first, so it does not listen again while you read an answer. The HUD says when the camera is on. The camera stops while JARVIS listens, thinks or speaks, while a call rings, on other screens, and when the app is not in front.
+
+It checks where a head points, not the eyes and not whose face it is. This happens on the phone with [ML Kit face detection](https://developers.google.com/ml-kit/vision/face-detection), whose model is part of the app; no picture is saved or sent. ML Kit does collect [usage data for Google](https://developers.google.com/ml-kit/android-data-disclosure), such as the phone model, speed and errors, not pictures. This app leaves out the part that uploads it (`TransportBackendDiscovery` in `AndroidManifest.xml`), but some may still go through Google Play services. It uses more battery, so it is off by default.
+
 ## Build
 
 Open this directory in Android Studio with Android SDK Platform 36 and Build Tools 36.0.0 installed. Use JDK 17 or a compatible newer JDK.
+
+Before the first build, fetch the speech library for the offline voices and the "Hey JARVIS" model (70 MB, checked against their checksums). Run it again after an update of the script; it skips what is already there. In Git Bash on Windows, run the same command:
+
+```sh
+bash scripts/fetch_sherpa_onnx.sh
+```
+
+Then build:
 
 ```sh
 ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 apksigner verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
 ```
+
+With a device or emulator connected, `./gradlew :app:assembleDebug :app:assembleDebugAndroidTest && bash voice_check.sh` downloads a voice, speaks with it, checks that "Hey Jarvis" is recognised and saves a WAV in `app/build/reports/emulator/`. It also checks that the face finder works and that a camera delivers pictures to it.
 
 On Windows, run `.\gradlew.bat`. Use the SDK Build Tools directory's `apksigner` if it is outside PATH. Debug signing keys can differ by machine or CI run. Installing an update over an existing APK requires the same signing key. For ongoing sideload updates, generate a personal release signing key and keep it outside the repo.
 

@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.text.format.DateFormat
+import android.util.Log
 import androidx.compose.runtime.*
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
@@ -16,8 +18,14 @@ import java.util.UUID
 
 private val Context.preferences by preferencesDataStore("settings")
 
+/** A reply as sound: complete, or made piece by piece while it plays. */
+internal sealed interface Speech {
+    class Complete(val pcm: ByteArray) : Speech
+    class InPieces(val generate: (emit: (ByteArray) -> Boolean) -> Unit) : Speech
+}
+
 internal data class Review(val action: Action, val reminder: Reminder?,
-    val reply: CompletableDeferred<JSONObject>)
+    val reply: CompletableDeferred<Step>)
 
 internal class JarvisModel(private val app: Application) : AndroidViewModel(app) {
     private val dao = DeviceDb.open(app).dao()
@@ -26,25 +34,31 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     private val haVault = SecretVault(app, "credential_home_assistant", "jarvis_ha_v1")
     private val provider: Provider = Gemini()
     private val weather = WeatherClient()
+    private val briefing = BriefingReader(app, dao, weather)
     private val elevenLabs = ElevenLabsClient()
     private val homeAssistant = HomeAssistantClient()
     private val piperModels = PiperModelManager(app.filesDir)
     private val sherpa = SherpaOnnxEngine(piperModels)
     private val approvalPrefs = ApprovalPrefs(app)
     val alarms = Reminders(app)
+    val network = NetworkMonitor(app)
 
     private val preferences = app.preferences
     private val modelKey = stringPreferencesKey("model")
     private val wordsKey = stringPreferencesKey("instructions")
     private val speechKey = booleanPreferencesKey("read_aloud")
     private val onlineSpeechKey = booleanPreferencesKey("system_recognition")
+    private val wakeWordKey = booleanPreferencesKey("wake_word")
     private val backgroundKey = stringPreferencesKey("f2_background")
     private val motionKey = stringPreferencesKey("f2_voice_motion")
     private val approvalKey = stringPreferencesKey("f2_approval_placement")
+    private val lookKey = booleanPreferencesKey("look_to_talk")
+    private val followUpKey = booleanPreferencesKey("follow_up_listening")
     private val voiceEngineKey = stringPreferencesKey("voice_engine")
     private val voicePresetKey = stringPreferencesKey("voice_preset")
     private val geminiVoiceKey = stringPreferencesKey("gemini_voice")
     private val elevenLabsVoiceKey = stringPreferencesKey("elevenlabs_voice")
+    private val weatherPlaceKey = stringPreferencesKey("weather_place")
     private val haUrlKey = stringPreferencesKey("home_assistant_url")
     private val obsidianUriKey = stringPreferencesKey("obsidian_vault_uri")
 
@@ -73,8 +87,15 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         private set
     var systemSpeech by mutableStateOf(false)
         private set
+    var wakeWord by mutableStateOf(false)
+        private set
     var background by mutableStateOf(HudBackground.Titanium)
         private set
+    var lookToTalk by mutableStateOf(false)
+        private set
+    var followUpListening by mutableStateOf(false)
+        private set
+    val followUps = FollowUps()
     var voiceMotion by mutableStateOf(VoiceMotion.Calm)
         private set
     var approvalPlacement by mutableStateOf(ApprovalPlacement.Center)
@@ -99,7 +120,6 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         private set
     var downloadingPiperVoice by mutableStateOf<String?>(null)
         private set
-    val sherpaRuntimeAvailable: Boolean get() = sherpa.isRuntimeAvailable()
     var stagedDocument by mutableStateOf<StagedDocument?>(null)
         private set
     var autoApproveCategories by mutableStateOf(approvalPrefs.readEnabledCategories())
@@ -122,9 +142,12 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     instructions = it[wordsKey].orEmpty()
                     readAloud = it[speechKey] ?: false
                     systemSpeech = it[onlineSpeechKey] ?: false
+                    wakeWord = it[wakeWordKey] ?: false
                     background = HudBackground.fromId(it[backgroundKey])
                     voiceMotion = VoiceMotion.fromId(it[motionKey])
                     approvalPlacement = ApprovalPlacement.fromId(it[approvalKey])
+                    lookToTalk = it[lookKey] ?: false
+                    followUpListening = it[followUpKey] ?: false
                     voiceEngine = VoiceEngineMode.fromId(it[voiceEngineKey])
                     voicePreset = VoicePreset.fromId(it[voicePresetKey])
                     geminiVoice = it[geminiVoiceKey]?.takeIf(GEMINI_VOICES::contains) ?: DEFAULT_GEMINI_VOICE
@@ -138,7 +161,10 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 .getOrElse { report("The saved key could not be opened. Replace it in Settings.", error = true); false }
             hasElevenLabsKey = runCatching { withContext(Dispatchers.IO) { elevenLabsVault.read() != null } }.getOrDefault(false)
             hasHaToken = runCatching { withContext(Dispatchers.IO) { haVault.read() != null } }.getOrDefault(false)
-            downloadedPiperVoices = withContext(Dispatchers.IO) { piperModels.downloadedVoices() }
+            downloadedPiperVoices = withContext(Dispatchers.IO) {
+                piperModels.deleteOldModels()
+                piperModels.downloadedVoices()
+            }
         }
         viewModelScope.launch {
             val initial = chats.first().firstOrNull()?.id
@@ -147,13 +173,22 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     }
 
     override fun onCleared() {
-        sherpa.release()
+        // Waits for the sentence being made, so not on the main thread.
+        Thread({ sherpa.release() }, "jarvis-voice-release").start()
         super.onCleared()
     }
 
     fun report(text: String = "", error: Boolean = false) {
         notice = text
         failed = error
+    }
+
+    fun saveLookToTalk(on: Boolean) {
+        viewModelScope.launch { preferences.edit { it[lookKey] = on } }
+    }
+
+    fun saveFollowUpListening(on: Boolean) {
+        viewModelScope.launch { preferences.edit { it[followUpKey] = on } }
     }
 
     fun savePreferences(words: String, aloud: Boolean, system: Boolean) {
@@ -164,6 +199,10 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 it[onlineSpeechKey] = system
             }
         }
+    }
+
+    fun saveWakeWord(on: Boolean) {
+        viewModelScope.launch { preferences.edit { it[wakeWordKey] = on } }
     }
 
     fun updateAutoApproveCategories(categories: Set<ApprovalCategory>) {
@@ -256,6 +295,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Log.e("JarvisOfflineVoice", "Download of $voiceId failed", e)
                 report(e.safeMessage("Could not download Piper voice."), error = true)
             } finally {
                 downloadingPiperVoice = null
@@ -332,24 +372,28 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         spoken = UUID.randomUUID().toString() to "All systems online. Voice calibration is ready."
     }
 
-    suspend fun synthesizeSpeech(text: String): ByteArray? {
+    /** Null means the chosen engine has nothing to play; the reason was reported if it matters. */
+    suspend fun synthesizeSpeech(text: String): Speech? {
+        val piperId = voicePreset.piperVoiceId
+        fun offlineNeural() = Speech.InPieces { emit -> sherpa.generate(text, piperId, emit) }
         return when (voiceEngine) {
             VoiceEngineMode.Offline -> null
-            VoiceEngineMode.SherpaOffline -> {
-                val pcm = withContext(Dispatchers.IO) { sherpa.synthesize(text, voicePreset.piperVoiceId) }
-                if (pcm == null) {
-                    report("Offline neural Piper voice is not available in this build. Pick another voice engine.", error = true)
-                }
-                pcm
-            }
-            VoiceEngineMode.ElevenLabs -> synthesizeElevenLabs(text, reportErrors = true)
-            VoiceEngineMode.Gemini -> synthesizeGemini(text, reportErrors = true)
+            VoiceEngineMode.SherpaOffline -> offlineNeural()
+            VoiceEngineMode.ElevenLabs -> synthesizeElevenLabs(text, reportErrors = true)?.let(Speech::Complete)
+            VoiceEngineMode.Gemini -> synthesizeGemini(text, reportErrors = true)?.let(Speech::Complete)
             VoiceEngineMode.Auto -> {
-                synthesizeGemini(text, reportErrors = false)
-                    ?: synthesizeElevenLabs(text, reportErrors = false)
-                    ?: withContext(Dispatchers.IO) { sherpa.synthesize(text, voicePreset.piperVoiceId) }
+                (synthesizeGemini(text, reportErrors = false) ?: synthesizeElevenLabs(text, reportErrors = false))
+                    ?.let(Speech::Complete)
+                    ?: if (withContext(Dispatchers.IO) { piperModels.isDownloaded(piperId) }) offlineNeural() else null
             }
         }
+    }
+
+    /** The Piper voice if it is chosen and on the phone, for words that should not leave it. */
+    fun offlineSpeech(text: String): Speech.InPieces? {
+        val piperId = voicePreset.piperVoiceId
+        if (voiceEngine == VoiceEngineMode.Offline || piperId !in downloadedPiperVoices) return null
+        return Speech.InPieces { emit -> sherpa.generate(text, piperId, emit) }
     }
 
     private suspend fun synthesizeGemini(text: String, reportErrors: Boolean): ByteArray? {
@@ -438,18 +482,25 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         viewModelScope.launch { dao.deleteChat(id) }
     }
 
+    fun checkNetwork() {
+        viewModelScope.launch { network.check() }
+    }
+
     fun send(
         input: String,
         source: InputSource = InputSource.Text,
-        launch: (Intent) -> Boolean = ::launchFromApplication
+        launch: (Intent) -> Boolean = ::launchFromApplication,
+        listenAgain: Boolean = false
     ) {
         val text = input.trim().take(8000)
-        if (text.isBlank() || busy || testing || !ready) return
+        if (text.isBlank() || busy || testing) return
         busy = true
+        followUps.due = false
         report()
         turn = viewModelScope.launch {
             try {
-                val key = loadKey()
+                val instant = InstantCommands.match(text)
+                val key = if (instant == null) loadKey() else ""
                 val id = current.value ?: UUID.randomUUID().toString().also {
                     dao.addChat(Chat(it, text.take(56), System.currentTimeMillis()))
                     current.value = it
@@ -461,38 +512,22 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 val docNote = stagedDocument?.let { " Attached document ready for document_review: ${it.name}." }.orEmpty()
                 val rules = "You are JARVIS, a concise Android assistant. Use phone tools for actual phone actions, " +
                     "web search, weather, telemetry, lists, countdowns, alarms/timers, device controls, apps, drafts, media, " +
-                    "calendar, contacts, notifications, Home Assistant, Obsidian vault, and document review.$docNote " +
+                    "calendar, contacts, notifications, network check, calls, message replies, Home Assistant, Obsidian vault, " +
+                    "and document review.$docNote " +
+                    "If a step needs something first, such as a phone number, look it up, then continue with the next tool. " +
                     "Only report what the tool confirms. Clarify ambiguous times. " +
-                    "One reminder is a relative delay in minutes. Never claim a draft was sent or a call was placed. " +
+                    "One reminder is a relative delay in minutes. Never claim a draft was sent, or a call or reply was made, unless the tool says so. " +
                     instructions
-                val result = provider.reply(key, model, rules, history, true)
-                val calls = parts(result).mapNotNull { it.optJSONObject("functionCall") }
-                val answer = if (calls.isEmpty()) visibleText(result) else {
-                    val results = if (calls.size > 3) calls.map { it to resultOf("Too many actions in one turn.") }
-                    else {
-                        val parsedCalls = calls.map { call -> call to PhoneTools.parse(call) }
-                        var usedUntrustedWebContent = parsedCalls.any { it.second is Action.WebSearch }
-                        parsedCalls.map { (call, parsed) ->
-                            val outcome = perform(parsed, key, source, usedUntrustedWebContent, launch)
-                            if (parsed is Action.WebSearch) usedUntrustedWebContent = true
-                            call to outcome
-                        }
-                    }
-                    history += result
-                    history += functionResults(results)
-                    val outcomes = results.joinToString("\n") { it.second.optString("outcome") }
-                    val followUp = try {
-                        visibleText(provider.reply(key, model, rules, history, false))
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: ProviderError) {
-                        ""
-                    }
-                    followUp.ifBlank { outcomes }
+                // A network question or a briefing asked by voice is always answered by voice.
+                var aloud = readAloud
+                val answer = answerRequest(instant, provider, key, model, rules, history) { action, untrusted ->
+                    if ((action == Action.NetworkCheck || action == Action.Briefing) && source == InputSource.Voice) aloud = true
+                    perform(action, key, source, untrusted, launch)
                 }
                 if (answer.isBlank()) throw ProviderError("Gemini did not return a text reply.")
                 dao.addLine(Line(chatId = id, role = "model", text = answer))
-                if (readAloud) spoken = UUID.randomUUID().toString() to answer
+                if (aloud) spoken = UUID.randomUUID().toString() to answer
+                followUps.answered(listenAgain)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -512,6 +547,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         turn?.cancel()
         review = null
         spoken = null
+        followUps.due = false
     }
 
     private suspend fun loadKey(): String = try {
@@ -536,12 +572,22 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         action: Action?,
         key: String,
         source: InputSource,
-        usedUntrustedWebContentThisTurn: Boolean,
+        usedUntrustedContentThisTurn: Boolean,
         launch: (Intent) -> Boolean
-    ): JSONObject {
-        if (action == null) return resultOf("Unsupported action or invalid arguments.")
+    ): Step {
+        if (action == null) return Step(resultOf("Unsupported action or invalid arguments."))
         if (!action.requiresApproval) {
-            return executeReadOnly(action, key)
+            return Step(executeReadOnly(action, key))
+        }
+        if (action is Action.ReplyMessage && action.target == null) {
+            if (!isNotificationListenerEnabled(app)) {
+                return Step(resultOf("Notification access is off. ${restrictedSettingsHelperHint()}"))
+            }
+            return when (val pick = pickReply(ReplyTargets.snapshot(), action.person, action.app)) {
+                is ReplyPick.Found ->
+                    perform(action.copy(target = pick.target), key, source, usedUntrustedContentThisTurn, launch)
+                is ReplyPick.Problem -> Step(resultOf(pick.message))
+            }
         }
         val reminder = (action as? Action.Remind)?.let {
             Reminder(UUID.randomUUID().toString(), it.title,
@@ -552,18 +598,18 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 enabledCategories = autoApproveCategories,
                 voiceOnly = autoApproveVoiceOnly,
                 source = source,
-                usedUntrustedWebContentThisTurn = usedUntrustedWebContentThisTurn
+                usedUntrustedContentThisTurn = usedUntrustedContentThisTurn
             )
         ) {
             val outcome = executeApprovedAction(action, reminder, launch)
             report(outcome)
-            return resultOf(outcome)
+            return Step(resultOf(outcome))
         }
         val pending = Review(action, reminder, CompletableDeferred())
         review = pending
         return withTimeoutOrNull(90_000) { pending.reply.await() }
             .also { if (review === pending) review = null }
-            ?: resultOf("Approval expired.")
+            ?: Step(resultOf("Approval expired."), declined = true)
     }
 
     private suspend fun executeReadOnly(action: Action, key: String): JSONObject = when (action) {
@@ -572,6 +618,9 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
             resultOf(battery.percent?.let { "Battery at $it%, ${battery.condition.lowercase()}." }
                 ?: "Battery status is unavailable.")
         }
+        Action.CurrentTime -> resultOf("It's ${DateFormat.getTimeFormat(app).format(java.util.Date())}.")
+        Action.NetworkCheck -> network.check().toResult()
+        Action.Briefing -> resultOf(briefing.read(preferences.data.first()[weatherPlaceKey]))
         Action.DeviceTelemetry -> resultOf(withContext(Dispatchers.IO) { formatDeviceTelemetryReport(app) })
         is Action.WebSearch -> try {
             resultOf(withContext(Dispatchers.IO) { provider.webSearch(key, model, action.query) })
@@ -581,7 +630,10 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
             resultOf(e.safeMessage("Web search failed."))
         }
         is Action.WeatherReport -> try {
-            resultOf(withContext(Dispatchers.IO) { weather.forecast(action.location) })
+            val report = withContext(Dispatchers.IO) { weather.forecast(action.location) }
+            // The briefing gives the weather for the place asked about last.
+            runCatching { preferences.edit { it[weatherPlaceKey] = action.location } }
+            resultOf(report)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -620,6 +672,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
             lookupContacts(app, action.query)
         })
         is Action.NotificationReader -> resultOf(readRecentNotifications(app, action.limit))
+        is Action.NotificationAlert -> resultOf(withContext(Dispatchers.IO) { NotificationAlerts.change(app, action) })
         is Action.HomeAssistant -> try {
             val token = withContext(Dispatchers.IO) { haVault.read() }.orEmpty()
             resultOf(withContext(Dispatchers.IO) { homeAssistant.getState(haUrl, token, action.entityId) })
@@ -667,7 +720,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         viewModelScope.launch {
             val outcome = executeApprovedAction(pending.action, pending.reminder, launch)
             if (shouldReportOutcome(pending.action)) report(outcome)
-            pending.reply.complete(resultOf(outcome))
+            pending.reply.complete(Step(resultOf(outcome)))
         }
     }
 
@@ -675,9 +728,12 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         is Action.Remind,
         is Action.ListManager,
         is Action.CountdownEvents,
+        is Action.NotificationAlert,
         is Action.HomeAssistant,
         is Action.ObsidianVault,
-        is Action.DeviceControl -> true
+        is Action.DeviceControl,
+        is Action.StartCall,
+        is Action.ReplyMessage -> true
         else -> false
     }
 
@@ -687,6 +743,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         launch: (Intent) -> Boolean
     ): String = when (action) {
         is Action.Remind -> saveReminder(requireNotNull(reminder))
+        is Action.NotificationAlert -> withContext(Dispatchers.IO) { NotificationAlerts.change(app, action) }
         is Action.ListManager -> withContext(Dispatchers.IO) {
             when (action.op) {
                 ListOp.Add -> {
@@ -777,6 +834,8 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
             else "Could not find an installed app matching \"${action.appName}\"."
         }
         is Action.MediaControl -> executeMediaControl(app, action, launch)
+        is Action.StartCall -> startCall(app, action, launch)
+        is Action.ReplyMessage -> sendReply(action)
         else -> {
             val intent = PhoneTools.intent(action)
             val opened = intent != null && launch(intent)
@@ -803,7 +862,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     fun reject(pending: Review) {
         if (review !== pending) return
         review = null
-        pending.reply.complete(resultOf("You declined the action."))
+        pending.reply.complete(Step(resultOf("You declined the action."), declined = true))
     }
 
     fun addReminder(title: String, minutes: Int, exact: Boolean) {
@@ -840,5 +899,4 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     }
 }
 
-private fun resultOf(text: String) = JSONObject().put("outcome", text)
 private fun Exception.safeMessage(fallback: String) = (this as? ProviderError)?.message ?: fallback

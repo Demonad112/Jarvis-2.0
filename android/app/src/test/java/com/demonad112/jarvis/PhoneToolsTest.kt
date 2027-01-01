@@ -49,6 +49,9 @@ class PhoneToolsTest {
             "device_control",
             "open_app",
             "comms_draft",
+            "network_check",
+            "start_call",
+            "reply_message",
             "media_control",
             "open_maps",
             "open_settings",
@@ -56,6 +59,7 @@ class PhoneToolsTest {
             "calendar_control",
             "contacts_lookup",
             "notification_reader",
+            "notification_alerts",
             "home_assistant",
             "obsidian_vault",
             "document_review"

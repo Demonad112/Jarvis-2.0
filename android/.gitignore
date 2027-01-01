@@ -4,3 +4,6 @@
 local.properties
 *.jks
 *.keystore
+app/libs/
+app/src/main/assets/kws/*
+!app/src/main/assets/kws/keywords.txt

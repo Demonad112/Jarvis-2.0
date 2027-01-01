@@ -41,9 +41,11 @@ internal class WeatherClient(
         .retryOnConnectionFailure(false)
         .build()
 ) {
-    suspend fun forecast(location: String): String {
+    suspend fun forecast(location: String): String = today(location).report()
+
+    suspend fun today(location: String): DayWeather {
         val query = location.trim()
-        if (query.isEmpty()) return "Provide a city or place name for weather."
+        if (query.isEmpty()) throw ProviderError("Provide a city or place name for weather.")
 
         val geoUrl = HttpUrl.Builder()
             .scheme("https")
@@ -56,7 +58,7 @@ internal class WeatherClient(
             .build()
         val geoJson = getJson(geoUrl)
         val place = geoJson.optJSONArray("results")?.optJSONObject(0)
-            ?: return "No location found matching \"$query\"."
+            ?: throw ProviderError("No location found matching \"$query\".")
 
         val name = place.optString("name", query)
         val admin = place.optString("admin1").takeIf(String::isNotBlank)
@@ -64,7 +66,7 @@ internal class WeatherClient(
         val displayPlace = listOfNotNull(name, admin, country).distinct().joinToString(", ")
         val lat = place.optDouble("latitude", Double.NaN)
         val lon = place.optDouble("longitude", Double.NaN)
-        if (!lat.isFinite() || !lon.isFinite()) return "Location coordinates were unavailable for \"$query\"."
+        if (!lat.isFinite() || !lon.isFinite()) throw ProviderError("Location coordinates were unavailable for \"$query\".")
 
         val forecastUrl = HttpUrl.Builder()
             .scheme("https")
@@ -86,32 +88,22 @@ internal class WeatherClient(
 
         val weather = getJson(forecastUrl)
         val current = weather.optJSONObject("current")
-            ?: return "Weather forecast data was unavailable for $displayPlace."
-        val temp = current.optDouble("temperature_2m", Double.NaN)
-        val feels = current.optDouble("apparent_temperature", Double.NaN)
-        val humidity = current.optInt("relative_humidity_2m", -1)
-        val wind = current.optDouble("wind_speed_10m", Double.NaN)
-        val code = current.optInt("weather_code", -1)
-        val condition = wmoWeatherDescription(code)
-
+            ?: throw ProviderError("Weather forecast data was unavailable for $displayPlace.")
         val daily = weather.optJSONObject("daily")
-        val hi = daily?.optJSONArray("temperature_2m_max")?.optDouble(0, Double.NaN) ?: Double.NaN
-        val lo = daily?.optJSONArray("temperature_2m_min")?.optDouble(0, Double.NaN) ?: Double.NaN
-        val precip = daily?.optJSONArray("precipitation_probability_max")?.optInt(0, -1) ?: -1
-
-        val parts = mutableListOf<String>()
-        parts += "$displayPlace: $condition"
-        if (temp.isFinite()) {
-            val feelsPart = if (feels.isFinite()) " (feels like ${feels.roundToInt()}°C)" else ""
-            parts += "${temp.roundToInt()}°C$feelsPart"
-        }
-        if (hi.isFinite() && lo.isFinite()) {
-            parts += "High ${hi.roundToInt()}°C / Low ${lo.roundToInt()}°C"
-        }
-        if (humidity >= 0) parts += "Humidity $humidity%"
-        if (wind.isFinite()) parts += "Wind ${wind.roundToInt()} km/h"
-        if (precip >= 0) parts += "Precip chance $precip%"
-        return parts.joinToString(". ") + "."
+        fun degrees(value: Double?) = value?.takeIf(Double::isFinite)?.roundToInt()
+        fun today(name: String) = degrees(daily?.optJSONArray(name)?.optDouble(0, Double.NaN))
+        return DayWeather(
+            place = displayPlace,
+            city = name,
+            code = current.optInt("weather_code", -1),
+            temperature = degrees(current.optDouble("temperature_2m", Double.NaN)),
+            feelsLike = degrees(current.optDouble("apparent_temperature", Double.NaN)),
+            high = today("temperature_2m_max"),
+            low = today("temperature_2m_min"),
+            humidity = current.optInt("relative_humidity_2m", -1).takeIf { it >= 0 },
+            wind = degrees(current.optDouble("wind_speed_10m", Double.NaN)),
+            rainChance = daily?.optJSONArray("precipitation_probability_max")?.optInt(0, -1)?.takeIf { it >= 0 }
+        )
     }
 
     private suspend fun getJson(url: HttpUrl): JSONObject {
@@ -139,6 +131,32 @@ internal class WeatherClient(
             })
         }
     }
+}
+
+/** Temperatures in °C, wind in km/h, chances in percent; null when the service did not say. */
+internal data class DayWeather(
+    val place: String,
+    val city: String,
+    val code: Int,
+    val temperature: Int? = null,
+    val feelsLike: Int? = null,
+    val high: Int? = null,
+    val low: Int? = null,
+    val humidity: Int? = null,
+    val wind: Int? = null,
+    val rainChance: Int? = null
+) {
+    /** Null for a code without a name. */
+    val condition: String? get() = wmoWeatherDescription(code).takeUnless { it.startsWith("Weather code") }
+
+    fun report(): String = listOfNotNull(
+        "$place: ${wmoWeatherDescription(code)}",
+        temperature?.let { "$it°C" + feelsLike?.let { feels -> " (feels like $feels°C)" }.orEmpty() },
+        if (high != null && low != null) "High $high°C / Low $low°C" else null,
+        humidity?.let { "Humidity $it%" },
+        wind?.let { "Wind $it km/h" },
+        rainChance?.let { "Precip chance $it%" }
+    ).joinToString(". ") + "."
 }
 
 internal fun wmoWeatherDescription(code: Int): String = when (code) {
@@ -310,7 +328,11 @@ internal fun executeDeviceControl(
         }
 
         DeviceControlTarget.Brightness -> {
-            val pct = action.value.toIntOrNull()?.coerceIn(5, 100)
+            val pct = when (action.value) {
+                "up" -> brightnessPercent(context)?.plus(20)
+                "down" -> brightnessPercent(context)?.minus(20)
+                else -> action.value.toIntOrNull()
+            }?.coerceIn(5, 100)
             if (pct != null && Settings.System.canWrite(context)) {
                 val level = ((pct / 100f) * 255f).roundToInt().coerceIn(1, 255)
                 runCatching {
@@ -337,6 +359,10 @@ internal fun executeDeviceControl(
         }
     }
 }
+
+private fun brightnessPercent(context: Context): Int? = runCatching {
+    (Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f * 100).roundToInt()
+}.getOrNull()
 
 internal fun writeSettingsIntent(context: Context): Intent =
     Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null))

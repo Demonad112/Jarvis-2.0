@@ -1,6 +1,7 @@
 package com.demonad112.jarvis
 
 import android.Manifest
+import android.app.Notification
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
@@ -38,11 +39,13 @@ internal data class CapturedNotification(
     val appPackage: String,
     val title: String,
     val text: String,
-    val postedAt: Long
+    val postedAt: Long,
+    /** True for the line an app puts above its grouped notifications. */
+    val groupSummary: Boolean = false
 )
 
 internal object NotificationInbox {
-    private const val MAX_ITEMS = 30
+    const val MAX_ITEMS = 30
     private val items = ArrayDeque<CapturedNotification>()
 
     @Synchronized
@@ -67,6 +70,7 @@ internal object NotificationInbox {
 class JarvisNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val item = sbn ?: return
+        runCatching { noticeCallOrMessage(this, item) }
         if (item.isOngoing) return
         val extras = item.notification?.extras ?: return
         val title = extras.getCharSequence("android.title")?.toString()?.trim().orEmpty()
@@ -76,17 +80,29 @@ class JarvisNotificationListener : NotificationListenerService() {
         NotificationInbox.record(
             CapturedNotification(
                 key = item.key,
+                groupSummary = item.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0,
                 appPackage = item.packageName.orEmpty(),
                 title = title.take(120),
                 text = text.take(300),
                 postedAt = item.postTime
             )
         )
+        NotificationAlerts.onPosted(this, item, title, text)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         sbn?.key?.let(NotificationInbox::remove)
+        sbn?.key?.let(::forgetCallOrMessage)
+        sbn?.key?.let(NotificationAlerts::onRemoved)
     }
+
+    override fun onListenerConnected() {
+        // Messages that came before JARVIS started can be answered too.
+        runCatching { activeNotifications.orEmpty().sortedBy { it.postTime } }.getOrDefault(emptyList())
+            .forEach { runCatching { noticeCallOrMessage(this, it) } }
+    }
+
+    override fun onListenerDisconnected() = IncomingCalls.clear()
 }
 
 internal fun isNotificationListenerEnabled(context: Context): Boolean {

@@ -1,12 +1,15 @@
 package com.demonad112.jarvis
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.VibratorManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -33,6 +36,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -55,17 +59,21 @@ private val Scheme = darkColorScheme(
 class MainActivity : ComponentActivity() {
     private val vm by lazy { ViewModelProvider(this)[JarvisModel::class.java] }
     private lateinit var voice: VoiceSession
+    private lateinit var wake: WakeWord
+    private var wakeRound by mutableStateOf(0)
+    private var inFront by mutableStateOf(false)
     private var micAllowed by mutableStateOf(false)
     private var permissionDestination: Screen? = null
     private var dictated by mutableStateOf<String?>(null)
     private var foreground = false
     private var accessChecks by mutableStateOf(0)
+    private val alertSpeaker = ::sayAlert
 
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         micAllowed = granted
         val destination = permissionDestination
         permissionDestination = null
-        if (granted) destination?.let(::capture)
+        if (granted) destination?.let { capture(it) }
         else vm.report("Microphone permission declined. You can still type in Chat.", error = true)
     }
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -92,6 +100,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         permissionDestination = savedInstanceState?.getString("microphoneDestination")?.let(Screen::valueOf)
         voice = VoiceSession(this) { vm.report(it, error = true) }
+        wake = WakeWord(this, onHeard = ::wakeWordHeard, onUnavailable = { vm.report(it, error = true) })
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -111,31 +120,69 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         foreground = true
+        inFront = true
+        vm.followUps.movedToFront(true)
         accessChecks++
         micAllowed = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PERMISSION_GRANTED
         voice.refreshRecognition()
         vm.recoverAlarms()
+        NotificationAlerts.speaker = alertSpeaker
+    }
+
+    override fun onPause() {
+        inFront = false
+        vm.followUps.movedToFront(false)
+        endWakeRound()
+        super.onPause()
     }
 
     override fun onStop() {
         foreground = false
+        if (NotificationAlerts.speaker === alertSpeaker) NotificationAlerts.speaker = null
         voice.cancelCapture()
         voice.stopPlayback()
         super.onStop()
     }
 
     override fun onDestroy() {
+        wake.close()
         voice.close()
         super.onDestroy()
     }
 
-    private fun capture(destination: Screen) {
-        if (vm.busy || vm.testing || (destination == Screen.HUD && !vm.ready)) return
-        vm.report()
-        voice.startCapture(vm.systemSpeech) { transcript, source ->
-            if (destination == Screen.HUD) vm.send(transcript, source, ::launch)
+    /** Frees the microphone at once. JarvisScreen starts a new round when nothing else needs it. */
+    private fun endWakeRound() {
+        wake.stop()
+        wakeRound++
+    }
+
+    private fun wakeWordHeard() {
+        getSystemService(VibratorManager::class.java).defaultVibrator
+            .vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE))
+        capture(Screen.HUD)
+    }
+
+    private fun capture(destination: Screen, followUp: Boolean = false) {
+        endWakeRound()
+        if (vm.busy || vm.testing) return
+        vm.followUps.opened(followUp)
+        // A follow-up keeps the last result on screen: nobody asked for it to go.
+        if (!followUp) vm.report()
+        voice.startCapture(vm.systemSpeech, if (followUp) FOLLOW_UP_SILENCE_MS else null) { transcript, source ->
+            val call = IncomingCalls.ringing.value
+            val choice = if (call == null) null else callChoice(transcript)
+            if (call != null && choice != null) IncomingCalls.choose(call.id, choice)?.let { vm.report(it) }
+            else if (followUp && isClosingPhrase(transcript)) Unit
+            else if (destination == Screen.HUD) vm.send(transcript, source, ::launch, listenAgain = true)
             else dictated = transcript
         }
+    }
+
+    /** Opens the microphone for the answer to "Answer or decline?", also while a request is running. */
+    private fun listenForCall(heard: (String) -> Unit) {
+        endWakeRound()
+        vm.followUps.opened(followUp = false)
+        voice.startCapture(vm.systemSpeech) { transcript, _ -> heard(transcript) }
     }
 
     private fun requestVoice(destination: Screen) {
@@ -146,6 +193,26 @@ class MainActivity : ComponentActivity() {
             permissionDestination = destination
             microphone.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    /** Says a notification alert with a voice on the phone, unless JARVIS is listening, thinking or speaking or a call rings. */
+    private fun sayAlert(line: String, failed: () -> Unit): Boolean {
+        val quiet = foreground && !getSystemService(KeyguardManager::class.java).isKeyguardLocked &&
+            voice.capture == Capture.OFF && !voice.playbackPending && vm.spoken == null &&
+            !vm.busy && !vm.testing && IncomingCalls.ringing.value == null
+        if (!quiet) return false
+        val piper = vm.offlineSpeech(line)
+        if (piper == null && !voice.canSpeak) return false
+        vm.report(line)
+        if (piper == null) {
+            voice.speak(line, vm.voicePreset.localeTag)
+        } else {
+            voice.speakPieces(voice.markSynthesisStarting(), piper.generate) { _, _ ->
+                voice.stopPlayback()
+                failed()
+            }
+        }
+        return true
     }
 
     private fun stopTurn() {
@@ -200,6 +267,47 @@ class MainActivity : ComponentActivity() {
         }
         val active = voice.capture != Capture.OFF || vm.busy || voice.playbackPending
 
+        val ringing by IncomingCalls.ringing.collectAsState()
+        val awaitWakeWord = shouldListenForWakeWord(
+            switchedOn = vm.wakeWord,
+            micAllowed = micAllowed,
+            inFront = inFront,
+            onHud = screen == Screen.HUD,
+            listening = voice.capture != Capture.OFF || vm.followUps.due,
+            thinking = vm.busy || vm.testing,
+            speaking = voice.playbackPending || vm.spoken != null
+        )
+        DisposableEffect(awaitWakeWord, wakeRound) {
+            if (awaitWakeWord) wake.start()
+            onDispose { wake.stop() }
+        }
+
+        val canListen = micAllowed && (voice.offlineRecognition || (vm.systemSpeech && voice.systemRecognition))
+        val followUp = followUpStep(
+            due = vm.followUps.due,
+            switchedOn = vm.followUpListening,
+            canListen = canListen,
+            inFront = inFront,
+            onHud = screen == Screen.HUD,
+            listening = voice.capture != Capture.OFF,
+            thinking = vm.busy || vm.testing,
+            speaking = voice.playbackPending || vm.spoken != null,
+            approvalOpen = vm.review != null,
+            callRinging = ringing != null,
+            failed = vm.failed,
+            inARow = vm.followUps.inARow
+        )
+        LaunchedEffect(followUp) {
+            when (followUp) {
+                FollowUpStep.Wait -> Unit
+                FollowUpStep.Drop -> vm.followUps.due = false
+                FollowUpStep.Listen -> {
+                    delay(FOLLOW_UP_PAUSE_MS)
+                    capture(Screen.HUD, followUp = true)
+                }
+            }
+        }
+
         fun navigate(destination: Screen) {
             voice.cancelCapture()
             setupFromHud = false
@@ -229,12 +337,21 @@ class MainActivity : ComponentActivity() {
             if (!foreground) return
             val token = voice.markSynthesisStarting()
             lifecycleScope.launch {
-                val pcm = vm.synthesizeSpeech(text)
+                val speech = vm.synthesizeSpeech(text)
                 if (!foreground || !voice.isPlaybackTokenActive(token)) return@launch
+                val engine = vm.voiceEngine
+                fun systemVoice() = voice.speak(text, vm.voicePreset.localeTag, token)
                 when {
-                    pcm != null -> voice.speakPcm(pcm, token)
-                    vm.voiceEngine == VoiceEngineMode.Auto || vm.voiceEngine == VoiceEngineMode.Offline ->
-                        voice.speak(text, vm.voicePreset.localeTag, token)
+                    speech is Speech.Complete -> voice.speakPcm(speech.pcm, token)
+                    speech is Speech.InPieces -> voice.speakPieces(token, speech.generate) { reason, heard ->
+                        if (engine == VoiceEngineMode.Auto && !heard) {
+                            systemVoice()
+                        } else {
+                            voice.stopPlayback()
+                            vm.report(reason, error = true)
+                        }
+                    }
+                    engine == VoiceEngineMode.Auto || engine == VoiceEngineMode.Offline -> systemVoice()
                     else -> voice.stopPlayback()
                 }
             }
@@ -267,11 +384,37 @@ class MainActivity : ComponentActivity() {
                         system = { navigate(Screen.SYSTEM) },
                         chat = { navigate(Screen.CHAT) }
                     )
+                    if (vm.lookToTalk) {
+                        val cameraAllowed = remember(accessChecks) {
+                            checkSelfPermission(Manifest.permission.CAMERA) == PERMISSION_GRANTED
+                        }
+                        LookToTalk(
+                            activity = this@MainActivity,
+                            cameraAllowed = cameraAllowed,
+                            canListen = canListen,
+                            canWatch = { inFront ->
+                                shouldWatchForLook(
+                                    switchedOn = vm.lookToTalk,
+                                    cameraAllowed = cameraAllowed,
+                                    canListen = canListen,
+                                    inFront = inFront,
+                                    listening = voice.capture != Capture.OFF || vm.followUps.due,
+                                    thinking = vm.busy || vm.testing,
+                                    speaking = voice.playbackPending || vm.spoken != null,
+                                    callRinging = ringing != null
+                                )
+                            },
+                            onLook = { capture(Screen.HUD) },
+                            onUnavailable = { vm.report(it, error = true) }
+                        )
+                    }
                     HudScreen(
                         state = state,
                         connected = vm.ready,
                         active = active,
-                        notice = vm.notice,
+                        notice = if (voice.capture == Capture.LISTENING && vm.followUps.active) {
+                            listOf(vm.notice, FOLLOW_UP_HINT).filter(String::isNotBlank).joinToString("\n")
+                        } else vm.notice,
                         motion = vm.voiceMotion,
                         amplitude = { voice.amplitude },
                         primary = { if (vm.ready) requestVoice(Screen.HUD) else connect() },
@@ -326,7 +469,8 @@ class MainActivity : ComponentActivity() {
                             notifications = vm.alarms.notifications(),
                             openHistory = { navigate(Screen.HISTORY) },
                             openReminders = { navigate(Screen.REMINDERS) },
-                            openSettings = { navigate(Screen.SETTINGS) }
+                            openSettings = { navigate(Screen.SETTINGS) },
+                            network = { NetworkCard(vm.network, vm::checkNetwork) { vm.report(); speakReply(it) } }
                         )
                         Screen.HISTORY -> HistoryScreen { id ->
                             vm.open(id)
@@ -358,6 +502,16 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+
+            IncomingCallPrompt(
+                voice = voice,
+                // Android's own voice: it starts at once and keeps the caller's name on the phone.
+                say = { if (voice.canSpeak) voice.speak(it, vm.voicePreset.localeTag) else speakReply(it) },
+                canListen = { foreground && micAllowed },
+                listen = ::listenForCall,
+                report = { vm.report(it) },
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 70.dp).widthIn(max = 400.dp)
+            )
         }
     }
 
@@ -407,6 +561,12 @@ class MainActivity : ComponentActivity() {
             }
             AccessRow("Contacts", checkSelfPermission(Manifest.permission.READ_CONTACTS) == PERMISSION_GRANTED) {
                 phoneData.launch(Manifest.permission.READ_CONTACTS)
+            }
+            AccessRow("Make calls", checkSelfPermission(Manifest.permission.CALL_PHONE) == PERMISSION_GRANTED) {
+                phoneData.launch(Manifest.permission.CALL_PHONE)
+            }
+            AccessRow("Answer calls", checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PERMISSION_GRANTED) {
+                phoneData.launch(Manifest.permission.ANSWER_PHONE_CALLS)
             }
             AccessRow("Do Not Disturb", notificationManager.isNotificationPolicyAccessGranted) {
                 launch(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
@@ -580,6 +740,34 @@ class MainActivity : ComponentActivity() {
                     Preference("Allow system speech recognition", vm.systemSpeech) {
                         vm.savePreferences(vm.instructions, vm.readAloud, it)
                     }
+                    Preference("Hey JARVIS", vm.wakeWord) {
+                        vm.saveWakeWord(it)
+                        if (it && !micAllowed) microphone.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                    Text(
+                        "Listens for Hey JARVIS while the app is open. Uses more battery.",
+                        color = Quiet,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Preference("Look to talk", vm.lookToTalk) {
+                        vm.saveLookToTalk(it)
+                        if (it && checkSelfPermission(Manifest.permission.CAMERA) != PERMISSION_GRANTED) {
+                            phoneData.launch(Manifest.permission.CAMERA)
+                        }
+                    }
+                    Text(
+                        "Look away, then at the phone for a second, and JARVIS listens. Uses the front camera while " +
+                            "the HUD is open. Pictures are not saved or sent. Uses more battery.",
+                        color = Quiet,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Preference("Keep listening after a reply", vm.followUpListening, vm::saveFollowUpListening)
+                    Text(
+                        "After it answers a spoken request on the HUD, JARVIS listens again for about 6 seconds. " +
+                            "Say \"that's all\" to stop.",
+                        color = Quiet,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     val piperId = vm.voicePreset.piperVoiceId
                     val piperReady = piperId in vm.downloadedPiperVoices
                     val piperBusy = vm.downloadingPiperVoice == piperId
@@ -595,18 +783,16 @@ class MainActivity : ComponentActivity() {
                                 color = F2Secondary
                             )
                             Text(
-                                if (piperReady) "Downloaded locally" +
-                                    if (vm.sherpaRuntimeAvailable) " · sherpa-onnx ready" else " · playback is not available in this build"
-                                else "Not downloaded yet",
+                                if (piperReady) "Downloaded · speaks without internet" else "Not downloaded yet · about 75 MB",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Quiet
                             )
                         }
                         TextButton(
-                            enabled = !piperBusy,
+                            enabled = vm.downloadingPiperVoice == null,
                             onClick = { vm.downloadPiperModel(piperId) }
                         ) {
-                            Text(if (piperBusy) "Downloading…" else if (piperReady) "Re-download" else "Download", color = Ice)
+                            Text(if (piperBusy) "Downloading…" else if (piperReady) "Check files" else "Download", color = Ice)
                         }
                     }
                     Text(
