@@ -1,10 +1,12 @@
 package com.demonad112.jarvis
 
+import android.Manifest
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.AfterClass
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -17,6 +19,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.min
 
 /** Run by voice_check.sh, which copies what this leaves in files/voice-check. */
 @RunWith(AndroidJUnit4::class)
@@ -70,6 +73,59 @@ class OfflineVoiceTest {
             assertNull(failure.get())
         } finally {
             instrumentation.runOnMainSync { session.close() }
+        }
+    }
+
+    @Test fun heyJarvisIsHeardAndOrdinarySpeechIsNot() {
+        val spotter = WakeSpotter(InstrumentationRegistry.getInstrumentation().targetContext.assets)
+        try {
+            for (sentence in listOf(
+                "What is the weather like in Calgary tomorrow?",
+                "Please put the chairs back in the garage after dinner."
+            )) assertEquals(sentence, 0, timesHeard(spotter, sentence))
+            assertEquals(1, timesHeard(spotter, "Hey Jarvis"))
+            spotter.restart()
+            // About as soft as speech at arm's length from a phone.
+            assertEquals("Soft speech", 1, timesHeard(spotter, "Hey Jarvis", volume = 0.05f))
+        } finally {
+            spotter.release()
+        }
+    }
+
+    /** The emulator has no real microphone, so this only shows that opening and freeing it is safe. */
+    @Test fun wakeWordLetsGoOfTheMicrophoneAtOnce() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.RECORD_AUDIO)
+        val heard = AtomicInteger()
+        val failure = AtomicReference<String>()
+        lateinit var wake: WakeWord
+        instrumentation.runOnMainSync { wake = WakeWord(context, { heard.incrementAndGet() }, { failure.set(it) }) }
+        repeat(3) {
+            instrumentation.runOnMainSync { wake.start() }
+            Thread.sleep(1500)
+            instrumentation.runOnMainSync {
+                val started = SystemClock.elapsedRealtime()
+                wake.stop()
+                val took = SystemClock.elapsedRealtime() - started
+                assertTrue("Stopping took $took ms", took < 1000)
+            }
+        }
+        instrumentation.runOnMainSync { wake.close() }
+        assertNull(failure.get())
+        assertEquals(0, heard.get())
+    }
+
+    /** Speaks with the offline voice straight into the spotter, followed by a second of silence. */
+    private fun timesHeard(spotter: WakeSpotter, sentence: String, volume: Float = 1f): Int {
+        val sound = ByteArrayOutputStream()
+        engine.generate(sentence, VOICE) { sound.write(it); true }
+        val pcm = ByteBuffer.wrap(sound.toByteArray()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val samples = FloatArray(pcm.remaining() + PCM_SAMPLE_RATE)
+        for (i in 0 until pcm.remaining()) samples[i] = pcm.get(i) / 32768f * volume
+        val piece = PCM_SAMPLE_RATE / 10
+        return (samples.indices step piece).count {
+            spotter.heard(samples.copyOfRange(it, min(it + piece, samples.size)), PCM_SAMPLE_RATE)
         }
     }
 
