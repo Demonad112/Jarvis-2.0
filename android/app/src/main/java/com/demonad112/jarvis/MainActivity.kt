@@ -69,6 +69,18 @@ class MainActivity : ComponentActivity() {
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         vm.report(if (it) "Notifications enabled." else "Reminders require notification permission.", error = !it)
     }
+    private val obsidianVaultPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                contentResolver.takePersistableUriPermission(uri, flags)
+            }
+            vm.saveObsidianVault(uri)
+        }
+    }
+    private val documentPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.stageDocument(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -212,7 +224,8 @@ class MainActivity : ComponentActivity() {
                 if (!foreground || !voice.isPlaybackTokenActive(token)) return@launch
                 when {
                     pcm != null -> voice.speakPcm(pcm, token)
-                    vm.voiceEngine != VoiceEngineMode.Gemini -> voice.speak(text, vm.voicePreset.localeTag, token)
+                    vm.voiceEngine == VoiceEngineMode.Auto || vm.voiceEngine == VoiceEngineMode.Offline ->
+                        voice.speak(text, vm.voicePreset.localeTag, token)
                     else -> voice.stopPlayback()
                 }
             }
@@ -506,11 +519,147 @@ class MainActivity : ComponentActivity() {
                     Preference("Allow system speech recognition", vm.systemSpeech) {
                         vm.savePreferences(vm.instructions, vm.readAloud, it)
                     }
+                    val piperId = vm.voicePreset.piperVoiceId
+                    val piperReady = piperId in vm.downloadedPiperVoices
+                    val piperBusy = vm.downloadingPiperVoice == piperId
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Offline Piper: $piperId (${vm.voicePreset.piperLicense})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = F2Secondary
+                            )
+                            Text(
+                                if (piperReady) "Downloaded locally" +
+                                    if (vm.sherpaRuntimeAvailable) " · sherpa-onnx ready" else " · bundle sherpa-onnx AAR for neural playback"
+                                else "Not downloaded yet",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Quiet
+                            )
+                        }
+                        TextButton(
+                            enabled = !piperBusy,
+                            onClick = { vm.downloadPiperModel(piperId) }
+                        ) {
+                            Text(if (piperBusy) "Downloading…" else if (piperReady) "Re-download" else "Download", color = Ice)
+                        }
+                    }
                     Text(
-                        "Auto mode uses Gemini voice (Charon default) and falls back to offline Android speech.",
+                        "Auto mode prefers Gemini voice (Charon default), then ElevenLabs, then offline neural Piper, then Android speech.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Quiet
                     )
+                }
+            }
+            item {
+                var elKey by remember { mutableStateOf("") }
+                var elVoice by remember(vm.elevenLabsVoice) { mutableStateOf(vm.elevenLabsVoice) }
+                Column(Modifier.fillMaxWidth().glass().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("ElevenLabs TTS (optional)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = F2Text)
+                    Text("Streams pcm_24000 directly into AudioTrack for live HUD metering.", color = F2Secondary, style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        elKey, { elKey = it.take(300) }, Modifier.fillMaxWidth(),
+                        label = { Text(if (vm.hasElevenLabsKey) "Replace ElevenLabs API key" else "ElevenLabs API key") },
+                        visualTransformation = PasswordVisualTransformation(), singleLine = true
+                    )
+                    OutlinedTextField(
+                        elVoice, { elVoice = it.take(80) }, Modifier.fillMaxWidth(),
+                        label = { Text("Voice ID (default $ELEVENLABS_DEFAULT_VOICE)") }, singleLine = true
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { vm.saveElevenLabs(elKey, elVoice); elKey = "" },
+                            shape = RoundedCornerShape(9.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = Color(0xFF1B150C))
+                        ) { Text("Save ElevenLabs", fontWeight = FontWeight.SemiBold) }
+                        if (vm.hasElevenLabsKey) TextButton(onClick = { vm.clearElevenLabsKey(); elKey = "" }) {
+                            Text("Remove key", color = F2Rose)
+                        }
+                    }
+                }
+            }
+            item {
+                var haUrlInput by remember(vm.haUrl) { mutableStateOf(vm.haUrl) }
+                var haTokenInput by remember { mutableStateOf("") }
+                val listenerOn = isNotificationListenerEnabled(this@MainActivity)
+                Column(Modifier.fillMaxWidth().glass().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("Tier 2 integrations", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = F2Text)
+                    OutlinedTextField(
+                        haUrlInput, { haUrlInput = it.take(200) }, Modifier.fillMaxWidth(),
+                        label = { Text("Home Assistant URL (HTTPS or LAN)") }, singleLine = true
+                    )
+                    OutlinedTextField(
+                        haTokenInput, { haTokenInput = it.take(400) }, Modifier.fillMaxWidth(),
+                        label = { Text(if (vm.hasHaToken) "Replace Home Assistant token" else "Home Assistant token") },
+                        visualTransformation = PasswordVisualTransformation(), singleLine = true
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { vm.saveHomeAssistant(haUrlInput, haTokenInput); haTokenInput = "" },
+                            shape = RoundedCornerShape(9.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = Color(0xFF1B150C))
+                        ) { Text("Save Home Assistant", fontWeight = FontWeight.SemiBold) }
+                        if (vm.hasHaToken || vm.haUrl.isNotBlank()) {
+                            TextButton(onClick = { vm.clearHomeAssistant(); haTokenInput = "" }) {
+                                Text("Clear", color = F2Rose)
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = Color(0xFF2F3A44))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (vm.obsidianVaultUri.isNotBlank()) "Obsidian vault linked" else "Obsidian vault not linked",
+                            color = F2Secondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Row {
+                            TextButton(onClick = { obsidianVaultPicker.launch(null) }) { Text("Select folder", color = Ice) }
+                            if (vm.obsidianVaultUri.isNotBlank()) {
+                                TextButton(onClick = { vm.clearObsidianVault() }) { Text("Unlink", color = F2Rose) }
+                            }
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            vm.stagedDocument?.let { "Attached: ${it.name}" } ?: "No document attached for review",
+                            color = F2Secondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Row {
+                            TextButton(onClick = { documentPicker.launch(arrayOf("application/pdf", "text/*", "image/*")) }) {
+                                Text("Attach file", color = Ice)
+                            }
+                            if (vm.stagedDocument != null) {
+                                TextButton(onClick = { vm.clearStagedDocument() }) { Text("Clear", color = F2Rose) }
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = Color(0xFF2F3A44))
+                    Text(
+                        if (listenerOn) "Notification reader: enabled" else "Notification reader: off",
+                        color = if (listenerOn) F2Green else F2Secondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        restrictedSettingsHelperHint(),
+                        color = Quiet,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    TextButton(onClick = { launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) {
+                        Text("Open Notification Listener access", color = Ice)
+                    }
                 }
             }
             item {
