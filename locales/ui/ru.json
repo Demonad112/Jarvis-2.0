@@ -1570,6 +1570,20 @@
     "It is {time}.": "Сейчас {time}.",
     "Today is {date}.": "Сегодня {date}.",
     "Locking the screen.": "Блокирую экран.",
-    "Opening {app}.": "Открываю {app}."
+    "Opening {app}.": "Открываю {app}.",
+    "Volume increased to {value}%.": "Громкость увеличена до {value}%.",
+    "Volume decreased to {value}%.": "Громкость уменьшена до {value}%.",
+    "Brightness increased to {value}%.": "Яркость увеличена до {value}%.",
+    "Brightness decreased to {value}%.": "Яркость уменьшена до {value}%.",
+    "The volume still reads {value}%. It may already be at its limit.": "Громкость по-прежнему {value}%. Возможно, это уже предел.",
+    "The brightness still reads {value}%. It may already be at its limit.": "Яркость по-прежнему {value}%. Возможно, это уже предел.",
+    "I asked for {asked}%, but the volume reads {value}%.": "Я просил {asked}%, но громкость сейчас {value}%.",
+    "I asked for it, but I could not check that it worked.": "Команда отправлена, но проверить, что она сработала, не удалось.",
+    "This waits for your approval.": "Жду вашего подтверждения.",
+    "Not done: it was not approved.": "Не сделано: подтверждения не было.",
+    "Not done: {reason}": "Не сделано: {reason}",
+    "That did not work: {reason}": "Не получилось: {reason}",
+    "I am asleep. Wake me first, then send this.": "Я сплю. Сначала разбудите меня, потом отправьте это.",
+    "I am still connecting, and too many messages wait already. Send this again in a moment.": "Я ещё подключаюсь, и в очереди уже слишком много сообщений. Отправьте это чуть позже."
   }
 }

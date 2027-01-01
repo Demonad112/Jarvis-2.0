@@ -92,7 +92,7 @@ impl Look {
             Look::Core(State::Listening) => [1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.04, 0.0],
             Look::Core(State::Thinking) => [0.0, 1.0, 0.0, 1.0, 1.0, 0.72, 0.0, 1.0, 0.0],
             Look::Core(State::Speaking) => [0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.12, 1.0, 0.25],
-            Look::Core(State::Sleeping | State::Locked) => {
+            Look::Core(State::Connecting | State::Sleeping | State::Locked) => {
                 [0.0, 0.0, 0.0, 0.85, 0.85, 0.0, 0.0, 1.0, 0.2]
             }
             Look::Muted => [0.0, 0.0, 0.0, 0.7, 0.15, 0.5, 0.0, 1.0, 0.0],
@@ -387,6 +387,11 @@ fn strokes(look: Look) -> &'static [Stroke] {
     ];
     match look {
         Look::Core(State::Listening) => &MIC,
+        // Two lines that do not meet yet.
+        Look::Core(State::Connecting) => &[
+            ([-0.45, -0.22, 0.45, -0.22], 0.12),
+            ([-0.45, 0.22, 0.45, 0.22], 0.12),
+        ],
         Look::Core(State::Thinking) => &[
             ([-0.45, 0.0, -0.45, 0.0], 0.16),
             ([0.0, 0.0, 0.0, 0.0], 0.16),
@@ -552,7 +557,8 @@ fn blend(grid: &[Skin], u: f32, v: f32) -> Skin {
 mod tests {
     use super::*;
 
-    const EVERY: [Look; 7] = [
+    const EVERY: [Look; 8] = [
+        Look::Core(State::Connecting),
         Look::Core(State::Sleeping),
         Look::Core(State::Listening),
         Look::Core(State::Thinking),

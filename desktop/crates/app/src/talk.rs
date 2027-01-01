@@ -60,8 +60,14 @@ pub struct Talk {
     waiting: bool,
     /// Something was approved; how it went is told in a remark.
     approved: bool,
+    /// It was approved just now and nothing was told of it yet.
+    working: bool,
     /// The turn whose words are being shown.
     turn: i64,
+    /// The last turn that a newer request took the place of.
+    replaced: i64,
+    /// What was shown before a remark about the core itself covered it.
+    covered: Option<Body>,
     core: Core,
     chat: String,
     /// There is no model yet; the core waits for the setup.
@@ -82,7 +88,10 @@ impl Talk {
             cards: 0,
             waiting: false,
             approved: false,
+            working: false,
             turn: 0,
+            replaced: 0,
+            covered: None,
             core: Core::Starting,
             chat: String::new(),
             new: false,
@@ -92,16 +101,24 @@ impl Talk {
     pub fn learn(&mut self, update: Update) {
         match update {
             Update::Starting => self.core = Core::Starting,
-            Update::Quiet(true) => {
-                self.body = Some(Body::Told(Word::NotAnswering, String::new()));
-            }
-            Update::Quiet(false) => {
-                if matches!(self.body, Some(Body::Told(Word::NotAnswering, _))) {
-                    self.body = None;
-                }
-            }
+            Update::Quiet(true) => self.cover(Word::NotAnswering),
+            Update::Quiet(false) => self.uncover(),
             Update::StartedAgain => {
-                self.answered(Body::Told(Word::StartedAgain, String::new()));
+                self.uncover();
+                let lost = Word::MaybeLost.say(self.language);
+                let lost = if self.note == lost { lost } else { "" };
+                if self.body.is_none() {
+                    return self.answered(Body::Told(Word::StartedAgain, lost.to_owned()));
+                }
+                // What was reported last, such as the outcome of an action, stays.
+                self.waiting = false;
+                let again = Word::StartedAgain.say(self.language);
+                self.note = format!("{again} {lost}").trim_end().to_owned();
+            }
+            Update::Unsent(command) => {
+                self.returned(&command);
+                self.waiting = false;
+                self.note = Word::MaybeLost.say(self.language).to_owned();
             }
             Update::Left => {}                        // the window closes
             Update::Version(_) | Update::Called => {} // see assistant.rs
@@ -111,7 +128,10 @@ impl Talk {
                 self.trusted.clear();
                 self.card = None;
                 self.cards = 0;
-                self.answered(Body::Told(words::of_reason(reason), String::new()));
+                self.working = false;
+                self.waiting = false;
+                self.note.clear();
+                self.cover(words::of_reason(reason));
             }
             Update::Refused(command, problem) => {
                 if problem.code == ErrorCode::Locked {
@@ -121,6 +141,10 @@ impl Talk {
                 if matches!(command, Command::Send { .. }) {
                     self.waiting = false;
                 }
+                if matches!(command, Command::ApproveQuestion { .. }) {
+                    self.working = false;
+                }
+                self.returned(&command);
                 self.body = Some(Body::Problem(problem.message));
             }
             Update::Event(event) => self.happen(event),
@@ -137,14 +161,10 @@ impl Talk {
                 configured,
                 ..
             } => {
-                if matches!(self.core, Core::Stopped(_))
-                    || matches!(
-                        self.body,
-                        Some(Body::Told(Word::NotAnswering | Word::Failed, _))
-                    )
-                {
-                    self.body = None;
-                }
+                self.uncover();
+                // Another core counts its turns from the beginning.
+                (self.turn, self.replaced) = (0, 0);
+                self.working = false;
                 self.language = Language::from_code(&language);
                 self.core = Core::Running(state);
                 self.muted = muted;
@@ -180,6 +200,7 @@ impl Talk {
             Event::Said { chat_id, line } if chat_id == self.chat => match line.role {
                 Role::You => {
                     self.clear();
+                    self.replaced = self.turn;
                     self.heard = line.text;
                     self.waiting = true;
                 }
@@ -205,7 +226,10 @@ impl Talk {
                 Severity::Error => self.answered(Body::Problem(text)),
                 Severity::Warning => self.body = Some(Body::Problem(text)),
                 // Remarks of the log, of interest only when nothing else comes.
-                Severity::Info if self.waiting || self.approved => self.note = text,
+                Severity::Info if self.waiting || self.approved => {
+                    self.working = false;
+                    self.note = text;
+                }
                 Severity::Info => {}
             },
             // It has a window of its own, see desk.rs.
@@ -270,8 +294,12 @@ impl Talk {
         match &self.body {
             // What was refused stays; the finished answer joins it.
             Some(Body::Told(Word::NeedsApproval, _)) => {}
-            Some(Body::Writing(_)) if done && turn == self.turn => self.body = None,
-            _ if done => {}
+            // Cut off: the finished line would have taken its place by now.
+            Some(Body::Writing(_)) if done && turn == self.turn => {
+                self.body = None;
+                self.waiting = false;
+            }
+            _ if done || turn <= self.replaced => {}
             _ => {
                 self.turn = turn;
                 self.body = Some(Body::Writing(text));
@@ -291,13 +319,67 @@ impl Talk {
             self.body = Some(body);
         }
         self.waiting = false;
+        self.working = false;
         self.note.clear();
+    }
+
+    /// Tells something of the core itself. An answer or a failure that it covers
+    /// comes back with the core.
+    fn cover(&mut self, word: Word) {
+        let shown = self.body.take();
+        if matches!(
+            shown,
+            Some(Body::Answer(_) | Body::Problem(_) | Body::Told(Word::NeedsApproval, _))
+        ) {
+            self.covered = shown;
+        }
+        self.body = Some(Body::Told(word, String::new()));
+    }
+
+    /// The remark is out of date; one that the person has put away stays away.
+    fn uncover(&mut self) {
+        let stopped = [
+            Word::NotAnswering,
+            Word::Failed,
+            Word::NotFound,
+            Word::NotSetUp,
+            Word::AlreadyRunning,
+        ];
+        if matches!(&self.body, Some(Body::Told(word, _)) if stopped.contains(word)) {
+            self.body = self.covered.take();
+        }
+    }
+
+    /// The person sends this. A core that runs repeats it at once; until then it
+    /// is seen here, with why nothing happens yet.
+    pub fn send(&mut self, text: &str) {
+        if matches!(self.core, Core::Starting | Core::Running(State::Connecting)) {
+            self.clear();
+            self.heard = text.to_owned();
+            self.note = Word::WillTake.say(self.language).to_owned();
+        }
+    }
+
+    /// These words are in the line again, so they no longer wait here.
+    fn returned(&mut self, command: &Command) {
+        if let Command::Send { text, .. } = command
+            && self.heard == *text
+        {
+            self.heard.clear();
+            self.note.clear();
+        }
+    }
+
+    /// The chat that is open, for what is written into it.
+    pub fn chat(&self) -> Option<String> {
+        (!self.chat.is_empty()).then(|| self.chat.clone())
     }
 
     /// The person's answer to the question on the screen.
     pub fn decide(&mut self, answer: Answer) -> Option<Command> {
         let Question { id, nonce, .. } = self.question.take()?;
         self.approved = answer != Answer::No;
+        self.working = self.approved;
         Some(if self.approved {
             let lasting = answer == Answer::UntilLock;
             Command::ApproveQuestion { id, nonce, lasting }
@@ -308,10 +390,12 @@ impl Talk {
 
     pub fn clear(&mut self) {
         self.body = None;
+        self.covered = None;
         self.heard.clear();
         self.note.clear();
         self.waiting = false;
         self.approved = false;
+        self.working = false;
     }
 
     pub fn has_body(&self) -> bool {
@@ -345,6 +429,7 @@ impl Talk {
     /// The person no longer wants the answer.
     pub fn give_up(&mut self) {
         self.waiting = false;
+        self.working = false;
         self.note.clear();
     }
 
@@ -355,9 +440,15 @@ impl Talk {
         match self.doing() {
             Core::Starting => Word::Starting,
             Core::Stopped(_) => Word::Stopped,
+            Core::Running(State::Listening | State::Thinking) if self.writes() => Word::Writing,
+            Core::Running(State::Listening | State::Thinking) if self.working => Word::Working,
             Core::Running(State::Listening) if self.muted => Word::Muted,
             Core::Running(state) => words::of_state(state),
         }
+    }
+
+    fn writes(&self) -> bool {
+        matches!(self.body, Some(Body::Writing(_)))
     }
 
     pub fn look(&self) -> Look {
@@ -385,7 +476,7 @@ impl Talk {
     /// What pressing the orb does now: always the next useful thing.
     pub fn press(&self) -> Option<(Word, Command)> {
         match self.doing() {
-            Core::Starting | Core::Running(State::Locked) => None,
+            Core::Starting | Core::Running(State::Locked | State::Connecting) => None,
             Core::Stopped(_) => Some((Word::TryAgain, Command::Wake {})),
             Core::Running(State::Sleeping) => Some((Word::WakeUp, Command::Wake {})),
             Core::Running(State::Thinking | State::Speaking) => {
@@ -489,9 +580,87 @@ mod tests {
     #[test]
     fn an_answer_that_was_cut_off_leaves_nothing() {
         let mut talk = running(State::Listening);
+        said(&mut talk, "a", Role::You, "hi");
         writing(&mut talk, "a", 1, "Hel", false);
+        assert_eq!(talk.status(), Word::Writing);
+        assert!(talk.busy());
         writing(&mut talk, "a", 1, "", true);
         assert_eq!(talk.body, None);
+        assert_eq!(
+            talk.status(),
+            Word::Listening,
+            "nothing is awaited any more"
+        );
+    }
+
+    #[test]
+    fn an_answer_that_was_replaced_does_not_come_back() {
+        let mut talk = running(State::Listening);
+        said(&mut talk, "a", Role::You, "tell me a story");
+        writing(&mut talk, "a", 1, "Once", false);
+        said(&mut talk, "a", Role::You, "volume up");
+        writing(&mut talk, "a", 1, "Once upon", false);
+        assert_eq!(talk.body, None);
+        said(&mut talk, "a", Role::Assistant, "Volume increased to 62%.");
+        writing(&mut talk, "a", 1, "Once upon a time", false);
+        let receipt = Body::Answer("Volume increased to 62%.".into());
+        assert_eq!(talk.body, Some(receipt));
+        said(&mut talk, "a", Role::You, "and now?");
+        writing(&mut talk, "a", 2, "Now", false);
+        assert_eq!(talk.body, Some(Body::Writing("Now".into())));
+    }
+
+    #[test]
+    fn what_was_done_is_still_told_after_the_core_came_back() {
+        let snapshot = |talk: &mut Talk| {
+            talk.learn(Update::Event(Event::Snapshot {
+                name: "JARVIS".into(),
+                language: "en".into(),
+                state: State::Connecting,
+                muted: false,
+                configured: true,
+                chat_id: "a".into(),
+                lines: vec![],
+                chats: vec![],
+                look: crate::look::tests::plain(),
+            }));
+        };
+        let done = Some(Body::Answer("Volume increased to 62%.".into()));
+        let mut talk = running(State::Listening);
+        said(&mut talk, "a", Role::You, "volume up");
+        said(&mut talk, "a", Role::Assistant, "Volume increased to 62%.");
+        talk.learn(Update::Quiet(true));
+        talk.learn(Update::Quiet(false));
+        assert_eq!(talk.body, done);
+        talk.learn(Update::Quiet(true));
+        talk.learn(Update::Starting);
+        snapshot(&mut talk);
+        talk.learn(Update::StartedAgain);
+        assert_eq!(talk.body, done);
+        assert_eq!(talk.note, Word::StartedAgain.say(Language::English));
+        assert_eq!(talk.status(), Word::Connecting);
+        talk.learn(Update::Stopped(Reason::Failed));
+        talk.learn(Update::Starting);
+        snapshot(&mut talk);
+        assert_eq!(talk.body, done);
+    }
+
+    #[test]
+    fn what_waits_for_the_core_is_seen_until_it_is_taken() {
+        let mut talk = Talk::new(Language::English);
+        talk.send("volume up");
+        assert_eq!(talk.heard, "volume up");
+        assert_eq!(talk.note, Word::WillTake.say(Language::English));
+        assert_eq!(talk.chat(), None);
+        talk.learn(Update::Stopped(Reason::Failed));
+        let (text, chat_id) = ("volume up".to_owned(), None);
+        talk.learn(Update::Unsent(Command::Send { text, chat_id }));
+        assert_eq!(talk.heard, "", "it is in the line again");
+        assert_eq!(talk.note, Word::MaybeLost.say(Language::English));
+        let mut talk = running(State::Listening);
+        talk.send("volume up");
+        assert!(!talk.has_body(), "a core that runs repeats it");
+        assert_eq!(talk.chat(), Some("a".into()));
     }
 
     #[test]
@@ -552,10 +721,12 @@ mod tests {
         let lasting = false;
         let approval = Command::ApproveQuestion { id, nonce, lasting };
         assert_eq!(talk.decide(Answer::Once), Some(approval));
+        assert_eq!(talk.status(), Word::Working);
         assert_eq!(talk.decide(Answer::Once), None, "one press, one answer");
         notice(&mut talk, Severity::Info, "Confirmed");
         assert_eq!(talk.note, "Confirmed");
         assert!(!talk.busy());
+        assert_eq!(talk.status(), Word::Listening);
         ask(&mut talk, "2", Danger::High);
         let id = "2".to_owned();
         assert_eq!(
@@ -590,6 +761,7 @@ mod tests {
             (State::Thinking, Some(Word::Interrupt)),
             (State::Speaking, Some(Word::Interrupt)),
             (State::Locked, None),
+            (State::Connecting, None),
         ] {
             assert_eq!(running(state).press().map(|(word, _)| word), word);
         }

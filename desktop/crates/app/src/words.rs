@@ -43,6 +43,17 @@ macro_rules! words {
 
 words! {
     Starting: "Starting", "Запускаюсь", "Ishga tushyapman";
+    Connecting: "Connecting", "Подключаюсь", "Ulanyapman";
+    Writing: "Writing", "Пишу ответ", "Javob yozyapman";
+    Working: "Doing it", "Выполняю", "Bajaryapman";
+    WillTake: "I will take this as soon as I am running.",
+        "Займусь этим, как только запущусь.",
+        "Ishga tushishim bilan shu ishga kirishaman.";
+    MaybeLost: "This may not have reached me, so it is back in the line.",
+        "Возможно, это до меня не дошло, поэтому текст снова в строке.",
+        "Bu menga yetib kelmagan boʻlishi mumkin, shuning uchun matn yana qatorda.";
+    NotTaken: "Not sent:", "Не отправлено:", "Yuborilmadi:";
+    BringBack: "Put it into the line", "Вернуть в строку", "Qatorga qaytarish";
     Sleeping: "Asleep", "Сплю", "Uxlayapman";
     Listening: "Listening", "Слушаю", "Tinglayapman";
     Thinking: "Thinking", "Думаю", "Oʻylayapman";
@@ -357,6 +368,7 @@ words! {
 
 pub fn of_state(state: State) -> Word {
     match state {
+        State::Connecting => Word::Connecting,
         State::Sleeping => Word::Sleeping,
         State::Listening => Word::Listening,
         State::Thinking => Word::Thinking,

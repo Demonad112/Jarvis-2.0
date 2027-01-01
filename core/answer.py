@@ -99,6 +99,10 @@ class Writing:
             self._text, self._chat = text, chat_id
             self._pass_on()
 
+    @property
+    def under_way(self) -> bool:
+        return self._open
+
     def end(self) -> None:
         """The finished line replaces it, or nothing is to be seen of it."""
         with self._lock:

@@ -151,6 +151,9 @@ pub struct Assistant {
     updater: Option<Updater>,
     /// What there is to say about a newer version, until it was read.
     version: Option<News>,
+    /// Messages that came back while something newer stood in the line, the one
+    /// to offer first at the front.
+    returned: Vec<String>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -253,6 +256,7 @@ impl Assistant {
             on_stage: false,
             updater,
             version: None,
+            returned: vec![],
             link,
             _subscriptions: subscriptions,
         };
@@ -443,7 +447,9 @@ impl Assistant {
         let (language, status) = (self.talk.language, self.talk.status());
         let light = match status {
             Word::Asking | Word::Stopped => Light::Needed,
-            Word::Listening | Word::Thinking | Word::Speaking => Light::On,
+            Word::Listening | Word::Thinking | Word::Speaking | Word::Writing | Word::Working => {
+                Light::On
+            }
             _ => Light::Off,
         };
         let turn = if self.away { Word::ShowMe } else { Word::Hide };
@@ -623,13 +629,10 @@ impl Assistant {
         self.copied
             .update(cx, |copied, cx| copied.learn(&update, cx));
         let language = self.talk.language;
-        if let Update::Refused(Command::Send { text, .. }, _) = &update {
-            let text = text.clone();
-            self.input.update(cx, |input, cx| {
-                if input.value().is_empty() {
-                    input.set_value(text, window, cx);
-                }
-            });
+        if let Update::Refused(command, _) | Update::Unsent(command) = &update
+            && let Command::Send { text, .. } | Command::GiveFiles { text, .. } = command
+        {
+            self.give_back(text.clone(), window, cx);
         }
         let shown = (self.talk.body.clone(), self.talk.question.clone());
         self.talk.learn(update);
@@ -777,6 +780,7 @@ impl Assistant {
                     || this.talk.busy()
                     || this.talk.stopped()
                     || matches!(this.version, Some(News::Looking | News::Coming(..)))
+                    || !this.returned.is_empty()
                     || !this.input.read(cx).value().is_empty();
                 if needed {
                     this.used(window, cx);
@@ -792,12 +796,85 @@ impl Assistant {
         if text.is_empty() || text.chars().count() > LONGEST_MESSAGE {
             return;
         }
-        self.link.send(Command::Send {
-            text,
-            chat_id: None,
-        });
+        self.talk.send(&text);
+        // Named, so that it stays with this chat however long it has to wait.
+        let chat_id = self.talk.chat();
+        self.link.send(Command::Send { text, chat_id });
         self.input
             .update(cx, |input, cx| input.set_value("", window, cx));
+        cx.notify();
+    }
+
+    /// A message that was not taken: into the line when that is free, else
+    /// beside it, so that neither it nor what was typed since is lost.
+    fn give_back(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        let now = self.input.read(cx).value().trim().to_owned();
+        if text.is_empty() || text == now {
+            return;
+        }
+        self.folded = false;
+        if now.is_empty() {
+            self.input
+                .update(cx, |input, cx| input.set_value(text, window, cx));
+        } else {
+            self.returned.push(text);
+        }
+        cx.notify();
+    }
+
+    /// Into the line with it; what stands there takes its place.
+    fn bring_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.returned.is_empty() {
+            return;
+        }
+        let text = self.returned.remove(0);
+        let now = self.input.read(cx).value().trim().to_owned();
+        if !now.is_empty() {
+            self.returned.push(now);
+        }
+        self.write(&text, window, cx);
+    }
+
+    fn returned_line(
+        &self,
+        colors: &Colors,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let text = self.returned.first()?;
+        let language = self.talk.language;
+        let told = format!("{} {text}", Word::NotTaken.say(language));
+        let back = Button::new("bring back")
+            .label(Word::BringBack.say(language))
+            .on_click(cx.listener(|this, _, window, cx| this.bring_back(window, cx)));
+        let drop = Button::new("drop returned")
+            .ghost()
+            .label(Word::Remove.say(language))
+            .on_click(cx.listener(|this, _, _, cx| {
+                if !this.returned.is_empty() {
+                    this.returned.remove(0);
+                }
+                cx.notify();
+            }));
+        Some(
+            div()
+                .id("returned")
+                .role(Role::Status)
+                .aria_label(told.clone())
+                .px(dp(space::EDGE))
+                .pb(dp(space::EDGE))
+                .flex()
+                .flex_col()
+                .gap(dp(space::THINGS))
+                .child(
+                    div()
+                        .w_full()
+                        .text_size(dp(text::NOTE))
+                        .text_color(colors.bad)
+                        .line_clamp(2)
+                        .child(told),
+                )
+                .child(actions().child(back).child(drop)),
+        )
     }
 
     /// Files from the button or dropped on the window or the ball. What was
@@ -1563,6 +1640,7 @@ impl Render for Assistant {
                 .child(bar)
                 .when(self.more, |card| card.child(self.others(&colors, cx)))
                 .children(self.version_line(&colors, cx))
+                .children(self.returned_line(&colors, cx))
                 .children(quiet)
                 .children(body)
         };
@@ -1753,7 +1831,7 @@ mod tests {
     fn send(text: &str) -> Command {
         Command::Send {
             text: text.into(),
-            chat_id: None,
+            chat_id: Some("a".into()),
         }
     }
 
@@ -1777,6 +1855,59 @@ mod tests {
         };
         bench.learn(Update::Refused(send("hello"), problem));
         assert_eq!(bench.written(), "hello");
+    }
+
+    #[gpui_kit::test]
+    fn what_was_typed_since_and_what_came_back_are_both_kept(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench.write("newer");
+        bench.learn(Update::Unsent(send("older")));
+        let given = Command::GiveFiles {
+            paths: vec!["C:/a.pdf".into()],
+            text: "shorten it".into(),
+        };
+        bench.learn(Update::Unsent(given));
+        let kept = |bench: &mut Bench<_>| {
+            let kept = |view: &Assistant, _: &App| view.returned.clone();
+            bench.view.read_with(bench.cx, kept)
+        };
+        assert_eq!(bench.written(), "newer");
+        assert_eq!(kept(&mut bench), ["older", "shorten it"]);
+        let back = |bench: &mut Bench<_>| {
+            bench
+                .view
+                .update_in(bench.cx, |view, window, cx| view.bring_back(window, cx));
+        };
+        back(&mut bench);
+        assert_eq!(bench.written(), "older");
+        assert_eq!(kept(&mut bench), ["shorten it", "newer"]);
+        bench.cx.simulate_keystrokes("enter");
+        assert_eq!((bench.sent)(), [send("older")]);
+        back(&mut bench);
+        assert_eq!(bench.written(), "shorten it");
+        assert_eq!(kept(&mut bench), ["newer"]);
+    }
+
+    #[gpui_kit::test]
+    fn a_message_stays_with_the_chat_it_was_written_in(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench.write("for the first");
+        bench.cx.simulate_keystrokes("enter");
+        bench.tell(Event::ChatOpened {
+            chat_id: "b".into(),
+            lines: vec![],
+            chats: vec![],
+        });
+        bench.write("for the second");
+        bench.cx.simulate_keystrokes("enter");
+        let chats: Vec<_> = (bench.sent)()
+            .into_iter()
+            .map(|command| match command {
+                Command::Send { chat_id, .. } => chat_id.unwrap(),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(chats, ["a", "b"]);
     }
 
     #[gpui_kit::test]

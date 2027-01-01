@@ -186,6 +186,7 @@ from memory.config_manager import (
     get_brief_options,
     get_proactive_audio_enabled,
     get_push_to_talk_enabled,
+    get_assistant_name,
     get_read_answers,
     get_duck_media_on_listen,
     get_ignore_system_audio,
@@ -813,7 +814,9 @@ class JarvisLive:
         self._inputlock.register_interface(self.ui)
         self.ui.on_plan_mode_change = self._set_plan_mode
         self.ui.on_connected_apps_changed = self._on_connected_apps_changed
-        self._asst_name = "JARVI    S"  # updated each session from config
+        # Updated for each session. Known before the first one too: an answer given
+        # without a network is stored and shown as JARVIS's only under his name.
+        self._asst_name = get_assistant_name().strip()
         self._connected_app_tool_map = {}
         self.audio_in_queue = None
         self.out_queue = None
@@ -834,6 +837,9 @@ class JarvisLive:
             False  # True while a vision capture/inject cycle is in flight
         )
         self._interrupted = False  # True while draining audio after user interrupt
+        # What still comes of an answer that a newer message took the place of is
+        # not shown and not kept, or it would stand as the answer to that message.
+        self._replaced = False
         self._discard_response_until_turn_complete = False
         # Transcript-driven mouth shapes for the avatar. Fed from the receive
         # loop as words arrive, drained by the playback loop against the audio.
@@ -860,6 +866,7 @@ class JarvisLive:
         self.ui.on_push_to_talk = self.set_push_to_talk
         self.ui.ptt_hold = self._on_ptt
         self.ui.on_text_command = self._on_text_command
+        self.ui.why_not_now = self._why_not_now
         self.ui.on_remote_clicked = self._make_remote_key
         self.ui.on_interrupt = self.interrupt
         self.ui.on_stop_everything = self.stop_everything
@@ -1386,18 +1393,39 @@ class JarvisLive:
             error,
         )
 
-    def _try_instant_command(self, text: str) -> str | None:
-        """Run an unambiguous local command strictly through ToolGateway, or None."""
+    def _try_instant_command(self, text: str, chat_id: str = "") -> str | None:
+        """Run an unambiguous local command strictly through ToolGateway and say
+        what came of it. None only when the text is no such command: the model
+        is never asked to do again what was tried here."""
         if not get_instant_commands_enabled():
             return None
         fast = instant_commands.match(text, assistant_name=self._asst_name)
         if fast is None:
             return None
-        caller = Caller("conversation", confirm_gate.current_session())
-        handled, reply = instant_commands.dispatch(
-            fast, self._tools, caller=caller, translate=i18n.t
+        chat_id = chat_id or self._live.chat_id
+
+        def later(receipt: instant_commands.Receipt) -> None:
+            self.ui.write_chat_log(f"{self._asst_name}: {receipt.text}", chat_id)
+
+        self._stopped = False  # a new request, as any other typed or spoken one
+        receipt = instant_commands.dispatch(
+            fast, self._tools, caller=self._tool_caller(), translate=i18n.t, later=later
         )
-        return reply if handled else None
+        return receipt.text
+
+    def _why_not_now(self, text: str, chat_id: str) -> str:
+        """Why a message cannot be taken now, for an interface that asks before
+        it lets go of the words. "" when it can."""
+        if stop.asked_for(text):
+            return ""
+        if self._wake_enabled and not self._awake:
+            return i18n.t("I am asleep. Wake me first, then send this.")
+        if not self._live.ready_for(chat_id) and self._live.queue_full():
+            return i18n.t(
+                "I am still connecting, and too many messages wait already. "
+                "Send this again in a moment."
+            )
+        return ""
 
     def _on_text_command(
         self, text: str, chat_id: str | None = None, *, typed: bool = True
@@ -1429,9 +1457,9 @@ class JarvisLive:
             and not (self._wake_enabled and not self._awake)
             and get_instant_commands_enabled()
         ):
-            fast_reply = self._try_instant_command(user_text)
+            fast_reply = self._try_instant_command(user_text, target_chat_id)
             if fast_reply is not None:
-                self.ui.write_chat_log(f"You: {user_text}", target_chat_id)
+                # The person's own line was written where it was typed.
                 self.ui.write_chat_log(
                     f"{self._asst_name}: {fast_reply}", target_chat_id
                 )
@@ -1502,6 +1530,11 @@ class JarvisLive:
     async def _send_typed(self, session, text: str, aloud: bool = True) -> None:
         await self._tool_runner.hand_over()
         day_meter.asked()
+        # A message ends the answer that Gemini Live is giving. A local model
+        # finishes it first, so there the answer stays what it is.
+        if self._live.pipeline is None and self._writing.under_way:
+            self._replaced = True
+            self._writing.end()
         with answer.sending(aloud):
             await session.send_client_content(
                 turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True
@@ -3270,6 +3303,8 @@ class JarvisLive:
                         server_content = getattr(response, "server_content", None)
                         if server_content is not None and server_content.turn_complete:
                             self._discard_response_until_turn_complete = False
+                            if self._replaced:
+                                self._replaced, out_buf = False, []
                         continue
 
                     #  Session resumption ─
@@ -3329,7 +3364,11 @@ class JarvisLive:
                             # out_buf had been flushed and emptied, the repeat
                             # sailed straight back in, which logged the answer
                             # twice AND made the avatar mouth it twice.
-                            if txt and not _is_repeat_chunk(txt, out_buf):
+                            if (
+                                txt
+                                and not self._replaced
+                                and not _is_repeat_chunk(txt, out_buf)
+                            ):
                                 out_buf.append(txt)
                                 # Hand the words to the mouth as they arrive, so
                                 # the avatar can form the consonants the audio
@@ -3342,6 +3381,14 @@ class JarvisLive:
                                         " ".join(out_buf),
                                         self._turn_chat_id or self._live.chat_id,
                                     )
+
+                        # The server ends it with "interrupted", then
+                        # "turn_complete"; what comes after is the new answer.
+                        if self._replaced and (
+                            getattr(sc, "interrupted", False) or sc.turn_complete
+                        ):
+                            self._replaced = False
+                            out_buf = []
 
                         if sc.input_transcription and sc.input_transcription.text:
                             txt = _clean_transcript(sc.input_transcription.text)
@@ -4513,7 +4560,7 @@ class JarvisLive:
         self._vision_close_pending = False
         self._vision_busy = False
         self._vision_last_time = 0.0
-        self._interrupted = False
+        self._interrupted = self._replaced = False
         self._answering = self._stopped = False
         self._discard_response_until_turn_complete = False
         self._way.reset()
@@ -4653,7 +4700,7 @@ class JarvisLive:
 
     async def waiting_to_reconnect(self) -> None:
         self.set_speaking(False)
-        self.ui.set_state("SLEEPING")
+        self.ui.set_state("CONNECTING")
         if self._dashboard:
             await self._dashboard.broadcast({"type": "status", "state": "sleeping"})
 

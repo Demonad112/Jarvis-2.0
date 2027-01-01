@@ -3,10 +3,12 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 16;
+pub const MINOR: i64 = 17;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
+    #[serde(rename = "connecting")]
+    Connecting,
     #[serde(rename = "sleeping")]
     Sleeping,
     #[serde(rename = "listening")]

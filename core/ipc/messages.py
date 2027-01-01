@@ -16,12 +16,15 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 16
+MINOR = 17
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
 
-State = Literal["sleeping", "listening", "thinking", "speaking", "locked"]
+# "connecting": no session with the model is open, and one is being opened.
+State = Literal[
+    "connecting", "sleeping", "listening", "thinking", "speaking", "locked"
+]
 Role = Literal["you", "assistant"]
 Severity = Literal["info", "warning", "error"]
 PanelLevel = Literal["normal", "warning", "critical"]

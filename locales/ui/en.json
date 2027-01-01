@@ -1570,6 +1570,20 @@
     "It is {time}.": "It is {time}.",
     "Today is {date}.": "Today is {date}.",
     "Locking the screen.": "Locking the screen.",
-    "Opening {app}.": "Opening {app}."
+    "Opening {app}.": "Opening {app}.",
+    "Volume increased to {value}%.": "Volume increased to {value}%.",
+    "Volume decreased to {value}%.": "Volume decreased to {value}%.",
+    "Brightness increased to {value}%.": "Brightness increased to {value}%.",
+    "Brightness decreased to {value}%.": "Brightness decreased to {value}%.",
+    "The volume still reads {value}%. It may already be at its limit.": "The volume still reads {value}%. It may already be at its limit.",
+    "The brightness still reads {value}%. It may already be at its limit.": "The brightness still reads {value}%. It may already be at its limit.",
+    "I asked for {asked}%, but the volume reads {value}%.": "I asked for {asked}%, but the volume reads {value}%.",
+    "I asked for it, but I could not check that it worked.": "I asked for it, but I could not check that it worked.",
+    "This waits for your approval.": "This waits for your approval.",
+    "Not done: it was not approved.": "Not done: it was not approved.",
+    "Not done: {reason}": "Not done: {reason}",
+    "That did not work: {reason}": "That did not work: {reason}",
+    "I am asleep. Wake me first, then send this.": "I am asleep. Wake me first, then send this.",
+    "I am still connecting, and too many messages wait already. Send this again in a moment.": "I am still connecting, and too many messages wait already. Send this again in a moment."
   }
 }

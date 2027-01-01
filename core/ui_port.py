@@ -127,6 +127,9 @@ class UiEvents(Protocol):
     """Set by the core, called by the interface. None until the core sets them."""
 
     on_text_command: Callable[..., Any] | None
+    # (text, chat) -> why it cannot be taken now, "" when it can. Asked first, an
+    # interface can leave the words with the person instead of losing them.
+    why_not_now: Callable[[str, str], str] | None
     on_interrupt: Callable[[], None] | None
     on_stop_everything: Callable[[], str] | None
     on_chat_switch: Callable[..., None] | None

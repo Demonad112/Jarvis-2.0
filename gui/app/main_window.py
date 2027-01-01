@@ -8147,6 +8147,7 @@ class MainWindow(QMainWindow):
         self.ptt_hold = None  # callable: (held: bool) -> None — windowed chord
         self.wake_get_state = None  # callable: () -> dict {enabled, awake, ready}
         self.is_connected = None  # callable: () -> bool
+        self.why_not_now = None  # callable: (text, chat) -> str; see UiEvents
         self._muted = False
         self._auth_lock_active = False
         self.on_auth_lock = None
@@ -18992,6 +18993,14 @@ class JarvisUI:
     @wake_get_state.setter
     def wake_get_state(self, cb):
         self._win.wake_get_state = cb
+
+    @property
+    def why_not_now(self):
+        return self._win.why_not_now
+
+    @why_not_now.setter
+    def why_not_now(self, cb):
+        self._win.why_not_now = cb
 
     @property
     def is_connected(self):

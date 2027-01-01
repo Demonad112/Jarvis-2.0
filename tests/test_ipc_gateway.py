@@ -1,5 +1,6 @@
 """The connection for an interface in another process, over the real endpoint."""
 
+import asyncio
 import json
 import secrets
 import struct
@@ -8,6 +9,7 @@ import sys
 import threading
 import time
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -18,6 +20,7 @@ from core.system import endpoint as transport
 from core.ui_port import all_members
 from jarvis_core.remote import RemoteUi, read_invitation
 from memory.config_manager import LOOK_DEFAULTS
+from tests.test_live_session import Session, forever, world  # noqa: F401
 
 SECRET = secrets.token_hex(32)
 
@@ -775,3 +778,256 @@ def test_the_window_is_told_where_the_orb_on_the_desk_is(ui, endpoint, monkeypat
     assert peer.event("stage")["payload"] == told
     situation.stage(False)
     assert peer.event("stage")["payload"]["open"] is False
+
+
+# ── the whole way: the window's words, the real core, a scripted model ───────
+
+
+@pytest.fixture
+def core(ui, endpoint, world):  # noqa: F811
+    """The assistant behind the connection, with no session yet: as without a
+    network. `core.peer` is the window."""
+    import main
+
+    core = main.JarvisLive(ui)
+    core._listen_audio = core._play_audio = forever
+    core._monitors.jobs = lambda: []
+    core._attach_desktop_tasks_once = lambda: None
+    ui.core_started()
+    core.peer = Peer(endpoint)
+    core.chat = core.peer.event("snapshot")["payload"]["chat_id"]
+    return core
+
+
+def _lines(events):
+    said = [one["payload"] for one in events if one["type"] == "said"]
+    return [(one["line"]["role"], one["line"]["text"]) for one in said]
+
+
+def _tools(core, answers, decide=None):
+    """Only the handler is not real. Returns what it was asked to do."""
+    from core.tool_gateway import Tool, ToolGateway
+    from core.tool_policy import ALLOW, Decision
+
+    asked = []
+
+    def run(args):
+        asked.append(args)
+        return answers.pop(0)
+
+    core._tools = ToolGateway(
+        lambda name: Tool(name, run),
+        lambda *_: decide or Decision(ALLOW),
+        blocked=core._tool_blocked,
+    )
+    return asked
+
+
+def test_a_local_command_is_one_line_and_one_true_answer(core):
+    """The request stood there twice, and "Volume increased." whatever happened."""
+    asked = _tools(
+        core,
+        [
+            "status=done action=computer_settings volume=62 verified=true",
+            'status=unverified action=computer_settings reason="it reads 100%" value=100',
+            'status=failed action=computer_settings reason="no device" -- did NOT',
+        ],
+    )
+    for answer in (
+        "Volume increased to 62%.",
+        "The volume still reads 100%. It may already be at its limit.",
+        "That did not work: no device",
+    ):
+        assert core.peer.ask("conversation.send", text="volume up")["kind"] == "ok"
+        assert _lines(core.peer.events) == [("you", "volume up"), ("assistant", answer)]
+    assert len(asked) == 3
+    assert core.peer.ask("conversation.send", text="what time is it")["kind"] == "ok"
+    (you, (role, told)) = _lines(core.peer.events)
+    assert you == ("you", "what time is it") and role == "assistant" and "It is" in told
+    assert core._live.queued() == [], "none of it waits for the model"
+
+
+def test_after_stop_a_local_command_is_a_new_request(core):
+    _tools(core, ["status=done action=computer_settings volume=30"])
+    core._stopped = True
+    core.peer.ask("conversation.send", text="volume down")
+    assert _lines(core.peer.events)[1] == ("assistant", "Volume decreased to 30%.")
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+def test_a_local_command_that_must_be_approved_tells_its_end(
+    core, ui, tmp_path, monkeypatch, allowed
+):
+    from core import approval_log, confirm, trust
+    from core.tool_policy import ASK, Decision
+
+    monkeypatch.setattr(trust, "_listeners", [])
+    monkeypatch.setattr(approval_log, "path", lambda: tmp_path / "approvals.jsonl")
+    ui.set_confirm_approver(confirm.bind(ui.show_confirm, ui.hide_confirm))
+    asked = _tools(
+        core,
+        ["status=done action=computer_settings volume=62 verified=true"],
+        Decision(ASK, title="Change the volume?", risk=confirm.Risk.HIGH),
+    )
+    peer = core.peer
+    peer.send("conversation.send", text="volume up")
+    question = peer.event("question")["payload"]
+    told = peer.event("said")["payload"]["line"]["text"]
+    assert told == "This waits for your approval." and asked == []
+    if allowed:
+        answer = {"id": question["id"], "nonce": question["nonce"], "lasting": False}
+        peer.send("question.approve", **answer)
+        end = "Volume increased to 62%."
+    else:
+        peer.send("question.cancel", id=question["id"])
+        end = "Not done: it was not approved."
+    assert peer.event("said")["payload"]["line"]["text"] == end
+    assert len(asked) == int(allowed)
+    confirm.cancel()
+
+
+def test_what_cannot_be_taken_now_is_refused_and_not_written_down(core, ui, tmp_path):
+    """The window puts the words back into its line; see assistant.rs."""
+    file = tmp_path / "a.txt"
+    file.write_text("x")
+    core._wake_enabled, core._awake = True, False
+    refused = core.peer.ask("conversation.send", text="hello")
+    assert refused["payload"]["code"] == "failed"
+    assert "asleep" in refused["payload"]["message"]
+    given = core.peer.ask("files.give", paths=[str(file)], text="shorten it")
+    assert given["kind"] == "error" and ui.current_file is None
+    core._awake = True
+    while core._live.queue_message(core.chat, "waits"):
+        pass
+    refused = core.peer.ask("conversation.send", text="one more")
+    assert "connecting" in refused["payload"]["message"]
+    assert ui.get_chat_context(core.chat) == []
+
+
+def _piece(text="", *, complete=False, interrupted=False):
+    content = SimpleNamespace(
+        output_transcription=SimpleNamespace(text=text) if text else None,
+        input_transcription=None,
+        turn_complete=complete,
+        interrupted=interrupted,
+    )
+    return SimpleNamespace(
+        session_resumption_update=None,
+        data=None,
+        server_content=content,
+        tool_call=None,
+    )
+
+
+class _Scripted(Session):
+    """Says what the test lets it say, a piece at a time."""
+
+    def __init__(self, world, serve):  # noqa: F811
+        super().__init__(world, serve)
+        self.loop, self.inbox = asyncio.get_running_loop(), asyncio.Queue()
+
+    def say(self, *pieces):
+        for piece in pieces:
+            self.loop.call_soon_threadsafe(self.inbox.put_nowait, piece)
+
+    async def receive(self):
+        while True:
+            yield await self.inbox.get()
+
+
+def _wait(condition, what):
+    deadline = time.monotonic() + 10
+    while not condition():
+        assert time.monotonic() < deadline, what
+        time.sleep(0.01)
+
+
+@pytest.fixture
+def talking(core, world, monkeypatch):  # noqa: F811
+    """The same core while its conversation runs, on a thread of its own."""
+    monkeypatch.setattr("tests.test_live_session.Session", _Scripted)
+    thread = threading.Thread(target=lambda: asyncio.run(core.run()), daemon=True)
+    thread.start()
+    _wait(lambda: core.session is not None, "it never connected")
+    yield core
+    core.request_shutdown()
+    thread.join(20)
+    assert not thread.is_alive()
+
+
+def _until_said(peer, text):
+    """Every frame up to this finished line of JARVIS."""
+    seen = []
+    while True:
+        frame = peer.read()
+        if frame["kind"] == "event":
+            seen.append(frame)
+            if ("assistant", text) in _lines([frame]):
+                return seen
+
+
+def _written(events):
+    pieces = [one["payload"] for one in events if one["type"] == "answer.writing"]
+    return [one["text"] for one in pieces if not one["done"]]
+
+
+def test_a_streamed_answer_is_one_line_in_the_chat_it_belongs_to(talking, ui, world):  # noqa: F811
+    peer, chat = talking.peer, talking.chat
+    peer.send("conversation.send", text="how far is the moon", chat_id=chat)
+    session = world.sessions[0]
+    _wait(lambda: session.sent, "the message never went out")
+    session.say(_piece("About"), _piece("384,000"))
+    time.sleep(0.2)
+    session.say(_piece("km."), _piece(complete=True))
+    seen = _until_said(peer, "About 384,000 km.")
+    assert _written(seen)[0] == "About"
+    assert {
+        one["payload"]["chat_id"] for one in seen if one["type"] in ("answer.writing", "said")
+    } == {chat}
+    assert peer.event("answer.writing")["payload"]["done"] is True
+    assert peer.ask("conversation.new")["kind"] == "ok"
+    assert _lines(peer.events) == [], "it is said once"
+    kept = [row["text"] for row in ui.get_chat_context(chat)]
+    assert kept == ["how far is the moon", "About 384,000 km."]
+    assert ui.get_chat_context(ui.active_chat_id) == []
+
+
+def test_a_message_takes_the_place_of_the_answer_under_way(talking, ui, world):  # noqa: F811
+    """Its rest used to appear as the answer to the newer message."""
+    peer, chat = talking.peer, talking.chat
+    peer.send("conversation.send", text="tell me a story")
+    session = world.sessions[0]
+    _wait(lambda: session.sent, "the message never went out")
+    session.say(_piece("Once upon"))
+    while peer.event("answer.writing")["payload"]["text"] != "Once upon":
+        pass
+    peer.send("conversation.send", text="just the title")
+    _wait(lambda: len(session.sent) == 2, "the second one never went out")
+    session.say(
+        _piece("a time"),
+        _piece(interrupted=True),
+        _piece(complete=True),
+        _piece("The Fox"),
+        _piece(complete=True),
+    )
+    seen = _until_said(peer, "The Fox")
+    assert _written(seen) == ["The Fox"]
+    assert [line for line in _lines(seen) if line[0] == "assistant"] == [
+        ("assistant", "The Fox")
+    ]
+    kept = [row["text"] for row in ui.get_chat_context(chat)]
+    assert kept == ["tell me a story", "just the title", "The Fox"]
+
+
+def test_a_reconnect_keeps_what_was_done_and_does_it_once(talking, endpoint, world):  # noqa: F811
+    asked = _tools(talking, ["status=done action=computer_settings volume=62"])
+    peer = talking.peer
+    peer.ask("conversation.send", text="volume up")
+    talking._live.request_reconnect(reason="audio device")
+    _wait(lambda: len(world.sessions) == 2 and talking.session, "no new session")
+    assert peer.event("state")["payload"] == {"state": "connecting"}
+    assert peer.event("state")["payload"] == {"state": "listening"}
+    # The window comes back as well.
+    lines = Peer(endpoint).event("snapshot")["payload"]["lines"]
+    assert [line["text"] for line in lines] == ["volume up", "Volume increased to 62%."]
+    assert world.sessions[1].sent == [] and len(asked) == 1

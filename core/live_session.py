@@ -198,6 +198,10 @@ class LiveSession:
             self.open_chat_id == chat_id == self.chat_id
         )
 
+    def queue_full(self) -> bool:
+        with self._queued_lock:
+            return len(self._queued) >= _QUEUE_LIMIT
+
     def queue_message(self, chat_id: str, text: str, aloud: bool = True) -> bool:
         """Keep a message until its chat is connected. False: too many wait."""
         with self._queued_lock:
@@ -436,7 +440,7 @@ class LiveSession:
             at_once = False
             try:
                 print("[JARVIS] Connecting...")
-                self._ui.set_state("THINKING")
+                self._ui.set_state("CONNECTING")
                 self._resumed = False
                 model = gemini.live_model()
                 self._host.model_chosen(model)
