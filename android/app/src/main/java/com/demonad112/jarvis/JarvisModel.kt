@@ -40,6 +40,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     private val sherpa = SherpaOnnxEngine(piperModels)
     private val approvalPrefs = ApprovalPrefs(app)
     val alarms = Reminders(app)
+    val network = NetworkMonitor(app)
 
     private val preferences = app.preferences
     private val modelKey = stringPreferencesKey("model")
@@ -447,6 +448,10 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         viewModelScope.launch { dao.deleteChat(id) }
     }
 
+    fun checkNetwork() {
+        viewModelScope.launch { network.check() }
+    }
+
     fun send(
         input: String,
         source: InputSource = InputSource.Text,
@@ -471,17 +476,21 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 val docNote = stagedDocument?.let { " Attached document ready for document_review: ${it.name}." }.orEmpty()
                 val rules = "You are JARVIS, a concise Android assistant. Use phone tools for actual phone actions, " +
                     "web search, weather, telemetry, lists, countdowns, alarms/timers, device controls, apps, drafts, media, " +
-                    "calendar, contacts, notifications, Home Assistant, Obsidian vault, and document review.$docNote " +
+                    "calendar, contacts, notifications, network check, calls, message replies, Home Assistant, Obsidian vault, " +
+                    "and document review.$docNote " +
                     "If a step needs something first, such as a phone number, look it up, then continue with the next tool. " +
                     "Only report what the tool confirms. Clarify ambiguous times. " +
-                    "One reminder is a relative delay in minutes. Never claim a draft was sent or a call was placed. " +
+                    "One reminder is a relative delay in minutes. Never claim a draft was sent, or a call or reply was made, unless the tool says so. " +
                     instructions
+                // A network question asked by voice is always answered by voice.
+                var aloud = readAloud
                 val answer = answerRequest(instant, provider, key, model, rules, history) { action, untrusted ->
+                    if (action == Action.NetworkCheck && source == InputSource.Voice) aloud = true
                     perform(action, key, source, untrusted, launch)
                 }
                 if (answer.isBlank()) throw ProviderError("Gemini did not return a text reply.")
                 dao.addLine(Line(chatId = id, role = "model", text = answer))
-                if (readAloud) spoken = UUID.randomUUID().toString() to answer
+                if (aloud) spoken = UUID.randomUUID().toString() to answer
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -532,6 +541,16 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         if (!action.requiresApproval) {
             return Step(executeReadOnly(action, key))
         }
+        if (action is Action.ReplyMessage && action.target == null) {
+            if (!isNotificationListenerEnabled(app)) {
+                return Step(resultOf("Notification access is off. ${restrictedSettingsHelperHint()}"))
+            }
+            return when (val pick = pickReply(ReplyTargets.snapshot(), action.person, action.app)) {
+                is ReplyPick.Found ->
+                    perform(action.copy(target = pick.target), key, source, usedUntrustedContentThisTurn, launch)
+                is ReplyPick.Problem -> Step(resultOf(pick.message))
+            }
+        }
         val reminder = (action as? Action.Remind)?.let {
             Reminder(UUID.randomUUID().toString(), it.title,
                 System.currentTimeMillis() + it.minutes * 60_000L, alarms.exactAccess())
@@ -562,6 +581,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 ?: "Battery status is unavailable.")
         }
         Action.CurrentTime -> resultOf("It's ${DateFormat.getTimeFormat(app).format(java.util.Date())}.")
+        Action.NetworkCheck -> network.check().toResult()
         Action.DeviceTelemetry -> resultOf(withContext(Dispatchers.IO) { formatDeviceTelemetryReport(app) })
         is Action.WebSearch -> try {
             resultOf(withContext(Dispatchers.IO) { provider.webSearch(key, model, action.query) })
@@ -667,7 +687,9 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         is Action.CountdownEvents,
         is Action.HomeAssistant,
         is Action.ObsidianVault,
-        is Action.DeviceControl -> true
+        is Action.DeviceControl,
+        is Action.StartCall,
+        is Action.ReplyMessage -> true
         else -> false
     }
 
@@ -767,6 +789,8 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
             else "Could not find an installed app matching \"${action.appName}\"."
         }
         is Action.MediaControl -> executeMediaControl(app, action, launch)
+        is Action.StartCall -> startCall(app, action, launch)
+        is Action.ReplyMessage -> sendReply(action)
         else -> {
             val intent = PhoneTools.intent(action)
             val opened = intent != null && launch(intent)

@@ -179,6 +179,15 @@ class TurnLoopTest {
         assertEquals(listOf<Action>(Action.ContactsLookup("Mum")), phone.automatic)
     }
 
+    @Test fun aCallOrReplyAfterALookupStillAsks() {
+        val call = "start_call" to """{"channel":"phone","name":"Mum","number":"+14035550199"}"""
+        val reply = "reply_message" to """{"person":"Mum","text":"Calling you"}"""
+        val phone = FakePhone()
+        run(FakeProvider(calls(lookup), calls(call, reply), says("Done.")), phone)
+        assertEquals(3, phone.actions.filterNotNull().size)
+        assertEquals(listOf<Action>(Action.ContactsLookup("Mum")), phone.automatic)
+    }
+
     @Test fun toolOutsideTheListIsRefusedAsAFollowUp() {
         val createEvent = "calendar_control" to """{"op":"create","title":"Dentist"}"""
         val provider = FakeProvider(calls(flashlight), calls(flashlight, createEvent), says("Only once."))

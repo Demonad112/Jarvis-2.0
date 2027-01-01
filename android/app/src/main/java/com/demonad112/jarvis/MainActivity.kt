@@ -133,9 +133,17 @@ class MainActivity : ComponentActivity() {
         if (vm.busy || vm.testing) return
         vm.report()
         voice.startCapture(vm.systemSpeech) { transcript, source ->
-            if (destination == Screen.HUD) vm.send(transcript, source, ::launch)
+            val call = IncomingCalls.ringing.value
+            val choice = if (call == null) null else callChoice(transcript)
+            if (call != null && choice != null) IncomingCalls.choose(call.id, choice)?.let { vm.report(it) }
+            else if (destination == Screen.HUD) vm.send(transcript, source, ::launch)
             else dictated = transcript
         }
+    }
+
+    /** Opens the microphone for the answer to "Answer or decline?", also while a request is running. */
+    private fun listenForCall(heard: (String) -> Unit) {
+        voice.startCapture(vm.systemSpeech) { transcript, _ -> heard(transcript) }
     }
 
     private fun requestVoice(destination: Screen) {
@@ -335,7 +343,8 @@ class MainActivity : ComponentActivity() {
                             notifications = vm.alarms.notifications(),
                             openHistory = { navigate(Screen.HISTORY) },
                             openReminders = { navigate(Screen.REMINDERS) },
-                            openSettings = { navigate(Screen.SETTINGS) }
+                            openSettings = { navigate(Screen.SETTINGS) },
+                            network = { NetworkCard(vm.network, vm::checkNetwork) { vm.report(); speakReply(it) } }
                         )
                         Screen.HISTORY -> HistoryScreen { id ->
                             vm.open(id)
@@ -367,6 +376,16 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+
+            IncomingCallPrompt(
+                voice = voice,
+                // Android's own voice: it starts at once and keeps the caller's name on the phone.
+                say = { if (voice.canSpeak) voice.speak(it, vm.voicePreset.localeTag) else speakReply(it) },
+                canListen = { foreground && micAllowed },
+                listen = ::listenForCall,
+                report = { vm.report(it) },
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 70.dp).widthIn(max = 400.dp)
+            )
         }
     }
 
@@ -416,6 +435,12 @@ class MainActivity : ComponentActivity() {
             }
             AccessRow("Contacts", checkSelfPermission(Manifest.permission.READ_CONTACTS) == PERMISSION_GRANTED) {
                 phoneData.launch(Manifest.permission.READ_CONTACTS)
+            }
+            AccessRow("Make calls", checkSelfPermission(Manifest.permission.CALL_PHONE) == PERMISSION_GRANTED) {
+                phoneData.launch(Manifest.permission.CALL_PHONE)
+            }
+            AccessRow("Answer calls", checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PERMISSION_GRANTED) {
+                phoneData.launch(Manifest.permission.ANSWER_PHONE_CALLS)
             }
             AccessRow("Do Not Disturb", notificationManager.isNotificationPolicyAccessGranted) {
                 launch(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
