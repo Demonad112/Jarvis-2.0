@@ -52,6 +52,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     private val motionKey = stringPreferencesKey("f2_voice_motion")
     private val approvalKey = stringPreferencesKey("f2_approval_placement")
     private val lookKey = booleanPreferencesKey("look_to_talk")
+    private val followUpKey = booleanPreferencesKey("follow_up_listening")
     private val voiceEngineKey = stringPreferencesKey("voice_engine")
     private val voicePresetKey = stringPreferencesKey("voice_preset")
     private val geminiVoiceKey = stringPreferencesKey("gemini_voice")
@@ -90,6 +91,9 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         private set
     var lookToTalk by mutableStateOf(false)
         private set
+    var followUpListening by mutableStateOf(false)
+        private set
+    val followUps = FollowUps()
     var voiceMotion by mutableStateOf(VoiceMotion.Calm)
         private set
     var approvalPlacement by mutableStateOf(ApprovalPlacement.Center)
@@ -141,6 +145,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     voiceMotion = VoiceMotion.fromId(it[motionKey])
                     approvalPlacement = ApprovalPlacement.fromId(it[approvalKey])
                     lookToTalk = it[lookKey] ?: false
+                    followUpListening = it[followUpKey] ?: false
                     voiceEngine = VoiceEngineMode.fromId(it[voiceEngineKey])
                     voicePreset = VoicePreset.fromId(it[voicePresetKey])
                     geminiVoice = it[geminiVoiceKey]?.takeIf(GEMINI_VOICES::contains) ?: DEFAULT_GEMINI_VOICE
@@ -178,6 +183,10 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
 
     fun saveLookToTalk(on: Boolean) {
         viewModelScope.launch { preferences.edit { it[lookKey] = on } }
+    }
+
+    fun saveFollowUpListening(on: Boolean) {
+        viewModelScope.launch { preferences.edit { it[followUpKey] = on } }
     }
 
     fun savePreferences(words: String, aloud: Boolean, system: Boolean) {
@@ -478,11 +487,13 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     fun send(
         input: String,
         source: InputSource = InputSource.Text,
-        launch: (Intent) -> Boolean = ::launchFromApplication
+        launch: (Intent) -> Boolean = ::launchFromApplication,
+        listenAgain: Boolean = false
     ) {
         val text = input.trim().take(8000)
         if (text.isBlank() || busy || testing) return
         busy = true
+        followUps.due = false
         report()
         turn = viewModelScope.launch {
             try {
@@ -514,6 +525,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 if (answer.isBlank()) throw ProviderError("Gemini did not return a text reply.")
                 dao.addLine(Line(chatId = id, role = "model", text = answer))
                 if (aloud) spoken = UUID.randomUUID().toString() to answer
+                followUps.due = listenAgain
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -533,6 +545,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         turn?.cancel()
         review = null
         spoken = null
+        followUps.due = false
     }
 
     private suspend fun loadKey(): String = try {
