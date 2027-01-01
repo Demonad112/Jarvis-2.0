@@ -125,8 +125,8 @@ class MainActivity : ComponentActivity() {
     private fun capture(destination: Screen) {
         if (vm.busy || vm.testing || (destination == Screen.HUD && !vm.ready)) return
         vm.report()
-        voice.startCapture(vm.systemSpeech) { transcript ->
-            if (destination == Screen.HUD) vm.send(transcript)
+        voice.startCapture(vm.systemSpeech) { transcript, source ->
+            if (destination == Screen.HUD) vm.send(transcript, source, ::launch)
             else dictated = transcript
         }
     }
@@ -176,6 +176,7 @@ class MainActivity : ComponentActivity() {
         var screen by rememberSaveable { mutableStateOf(Screen.HUD) }
         var setupFromHud by rememberSaveable { mutableStateOf(false) }
         var draft by rememberSaveable { mutableStateOf("") }
+        var draftSource by rememberSaveable { mutableStateOf(InputSource.Text) }
         val state = when {
             voice.capture == Capture.LISTENING -> HudState.Listening
             voice.capture == Capture.STARTING -> HudState.MicStarting
@@ -212,6 +213,7 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(dictated) {
             dictated?.let {
+                if (draft.isBlank()) draftSource = InputSource.Voice
                 draft = listOf(draft.trimEnd(), it).filter(String::isNotEmpty).joinToString(" ").take(8000)
                 dictated = null
             }
@@ -280,7 +282,10 @@ class MainActivity : ComponentActivity() {
                             ChatScreen(
                                 lines = lines,
                                 draft = draft,
-                                updateDraft = { draft = it.take(8000) },
+                                updateDraft = {
+                                    draft = it.take(8000)
+                                    draftSource = InputSource.Text
+                                },
                                 ready = vm.ready,
                                 state = state,
                                 active = active,
@@ -292,10 +297,15 @@ class MainActivity : ComponentActivity() {
                                 dictate = { requestVoice(Screen.CHAT) },
                                 send = {
                                     voice.stopPlayback()
-                                    vm.send(draft)
+                                    vm.send(draft, draftSource, ::launch)
                                     draft = ""
+                                    draftSource = InputSource.Text
                                 },
-                                speak = { vm.report(); speakReply(it) }
+                                speak = { vm.report(); speakReply(it) },
+                                approvalSummary = formatApprovalPolicySummary(
+                                    vm.autoApproveCategories,
+                                    vm.autoApproveVoiceOnly
+                                )
                             )
                         }
                         Screen.SYSTEM -> SystemScreen(
@@ -457,6 +467,15 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
+            item {
+                ActionApprovalsCard(
+                    enabledCategories = vm.autoApproveCategories,
+                    voiceOnly = vm.autoApproveVoiceOnly,
+                    onSelectCategories = vm::setAutoApproveCategories,
+                    onToggleCategory = vm::toggleAutoApproveCategory,
+                    onVoiceOnlyChange = vm::setAutoApproveVoiceOnly
+                )
             }
             item {
                 var voiceMenu by remember { mutableStateOf(false) }
