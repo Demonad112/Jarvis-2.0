@@ -472,9 +472,9 @@ class MainActivity : ComponentActivity() {
                 ActionApprovalsCard(
                     enabledCategories = vm.autoApproveCategories,
                     voiceOnly = vm.autoApproveVoiceOnly,
-                    onSelectCategories = vm::setAutoApproveCategories,
+                    onSelectCategories = vm::updateAutoApproveCategories,
                     onToggleCategory = vm::toggleAutoApproveCategory,
-                    onVoiceOnlyChange = vm::setAutoApproveVoiceOnly
+                    onVoiceOnlyChange = vm::updateAutoApproveVoiceOnly
                 )
             }
             item {

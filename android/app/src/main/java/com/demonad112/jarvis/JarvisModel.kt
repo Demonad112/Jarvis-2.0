@@ -166,7 +166,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         }
     }
 
-    fun setAutoApproveCategories(categories: Set<ApprovalCategory>) {
+    fun updateAutoApproveCategories(categories: Set<ApprovalCategory>) {
         val sanitized = sanitizeAutoApproveCategories(categories)
         autoApproveCategories = sanitized
         approvalPrefs.writeEnabledCategories(sanitized)
@@ -175,10 +175,10 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     fun toggleAutoApproveCategory(category: ApprovalCategory, enabled: Boolean) {
         if (category == ApprovalCategory.ReadOnly || category == ApprovalCategory.OutboundLocked) return
         val updated = if (enabled) autoApproveCategories + category else autoApproveCategories - category
-        setAutoApproveCategories(updated)
+        updateAutoApproveCategories(updated)
     }
 
-    fun setAutoApproveVoiceOnly(voiceOnly: Boolean) {
+    fun updateAutoApproveVoiceOnly(voiceOnly: Boolean) {
         autoApproveVoiceOnly = voiceOnly
         approvalPrefs.writeVoiceOnly(voiceOnly)
     }
