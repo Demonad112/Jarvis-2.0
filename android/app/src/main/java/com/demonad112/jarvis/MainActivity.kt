@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun capture(destination: Screen) {
-        if (vm.busy || vm.testing || (destination == Screen.HUD && !vm.ready)) return
+        if (vm.busy || vm.testing) return
         vm.report()
         voice.startCapture(vm.systemSpeech) { transcript, source ->
             if (destination == Screen.HUD) vm.send(transcript, source, ::launch)

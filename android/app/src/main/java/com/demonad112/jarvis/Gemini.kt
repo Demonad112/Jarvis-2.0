@@ -51,7 +51,7 @@ internal class Gemini(private val client: OkHttpClient = OkHttpClient.Builder()
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    continuation.resumeWithException(ProviderError("Gemini is unreachable. Check your connection and try again."))
+                    continuation.resumeWithException(UnreachableError())
                 }
                 override fun onResponse(call: Call, response: Response) {
                     val result = runCatching {
@@ -261,7 +261,8 @@ internal class Gemini(private val client: OkHttpClient = OkHttpClient.Builder()
 
 internal const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
 internal val MODELS = listOf(DEFAULT_MODEL, "gemini-3.8-flash")
-internal class ProviderError(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+internal open class ProviderError(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+internal class UnreachableError : ProviderError("Gemini is unreachable. Check your connection and try again.")
 
 internal fun errorFor(status: Int) = when (status) {
     400 -> "Gemini rejected the request. Check the key and model settings."

@@ -310,7 +310,11 @@ internal fun executeDeviceControl(
         }
 
         DeviceControlTarget.Brightness -> {
-            val pct = action.value.toIntOrNull()?.coerceIn(5, 100)
+            val pct = when (action.value) {
+                "up" -> brightnessPercent(context)?.plus(20)
+                "down" -> brightnessPercent(context)?.minus(20)
+                else -> action.value.toIntOrNull()
+            }?.coerceIn(5, 100)
             if (pct != null && Settings.System.canWrite(context)) {
                 val level = ((pct / 100f) * 255f).roundToInt().coerceIn(1, 255)
                 runCatching {
@@ -337,6 +341,10 @@ internal fun executeDeviceControl(
         }
     }
 }
+
+private fun brightnessPercent(context: Context): Int? = runCatching {
+    (Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f * 100).roundToInt()
+}.getOrNull()
 
 internal fun writeSettingsIntent(context: Context): Intent =
     Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null))

@@ -66,7 +66,7 @@ internal fun shouldAutoApprove(
     enabledCategories: Set<ApprovalCategory>,
     voiceOnly: Boolean,
     source: InputSource,
-    usedUntrustedWebContentThisTurn: Boolean
+    usedUntrustedContentThisTurn: Boolean
 ): Boolean {
     if (!action.requiresApproval || action.approvalCategory == ApprovalCategory.ReadOnly) {
         return true
@@ -74,7 +74,7 @@ internal fun shouldAutoApprove(
     if (action.approvalCategory == ApprovalCategory.OutboundLocked) {
         return false
     }
-    if (usedUntrustedWebContentThisTurn) {
+    if (usedUntrustedContentThisTurn) {
         return false
     }
     // Clearing a whole list cannot be undone, so no setting skips the question.
@@ -86,6 +86,17 @@ internal fun shouldAutoApprove(
     }
     return action.approvalCategory in enabledCategories
 }
+
+/** True when the result can hold text written by someone else, who could ask for an action in it. */
+internal val Action.readsUntrustedContent: Boolean
+    get() = when (this) {
+        is Action.WebSearch, is Action.NotificationReader, is Action.DocumentReview,
+        is Action.ContactsLookup -> true
+        is Action.ObsidianVault -> op == ObsidianOp.Read || op == ObsidianOp.Search
+        is Action.CalendarControl -> op == CalendarOp.Read
+        is Action.HomeAssistant -> op == HomeAssistantOp.States
+        else -> false
+    }
 
 internal fun formatApprovalPolicySummary(
     enabledCategories: Set<ApprovalCategory>,
@@ -107,6 +118,10 @@ internal sealed interface Action {
 
     // Auto-execute (read-only)
     data object Battery : Action {
+        override val requiresApproval = false
+        override val approvalCategory = ApprovalCategory.ReadOnly
+    }
+    data object CurrentTime : Action {
         override val requiresApproval = false
         override val approvalCategory = ApprovalCategory.ReadOnly
     }
@@ -806,7 +821,9 @@ internal object PhoneTools {
                 DeviceControlTarget.Flashlight -> "Change device control?" to "Turn flashlight ${action.value}"
                 DeviceControlTarget.Volume -> "Change device control?" to "Set media volume: ${action.value}"
                 DeviceControlTarget.Dnd -> "Change device control?" to "Turn Do Not Disturb ${action.value}"
-                DeviceControlTarget.Brightness -> "Change device control?" to "Set screen brightness to ${action.value}%"
+                DeviceControlTarget.Brightness -> "Change device control?" to
+                    if (action.value.toIntOrNull() == null) "Turn screen brightness ${action.value}"
+                    else "Set screen brightness to ${action.value}%"
             }
             is Action.OpenApp -> "Open app?" to "Launch ${action.appName}"
             is Action.CommsDraft -> when (action.channel) {
@@ -863,6 +880,7 @@ internal object PhoneTools {
             is Action.NotificationReader -> "Read notifications?" to "Read up to ${action.limit} recent notifications"
             is Action.DocumentReview -> "Review document?" to action.prompt
             Action.Battery -> "Read device status?" to "Read battery status"
+            Action.CurrentTime -> "Read the time?" to "Read the phone's clock"
             is Action.WebSearch -> "Search the web?" to action.query
             is Action.WeatherReport -> "Check weather?" to "Weather for ${action.location}"
             Action.DeviceTelemetry -> "Read device telemetry?" to "Read battery, network, storage, and RAM"

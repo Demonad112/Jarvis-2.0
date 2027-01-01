@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.text.format.DateFormat
 import android.util.Log
 import androidx.compose.runtime.*
 import androidx.datastore.preferences.core.*
@@ -24,7 +25,7 @@ internal sealed interface Speech {
 }
 
 internal data class Review(val action: Action, val reminder: Reminder?,
-    val reply: CompletableDeferred<JSONObject>)
+    val reply: CompletableDeferred<Step>)
 
 internal class JarvisModel(private val app: Application) : AndroidViewModel(app) {
     private val dao = DeviceDb.open(app).dao()
@@ -452,12 +453,13 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         launch: (Intent) -> Boolean = ::launchFromApplication
     ) {
         val text = input.trim().take(8000)
-        if (text.isBlank() || busy || testing || !ready) return
+        if (text.isBlank() || busy || testing) return
         busy = true
         report()
         turn = viewModelScope.launch {
             try {
-                val key = loadKey()
+                val instant = InstantCommands.match(text)
+                val key = if (instant == null) loadKey() else ""
                 val id = current.value ?: UUID.randomUUID().toString().also {
                     dao.addChat(Chat(it, text.take(56), System.currentTimeMillis()))
                     current.value = it
@@ -470,33 +472,12 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 val rules = "You are JARVIS, a concise Android assistant. Use phone tools for actual phone actions, " +
                     "web search, weather, telemetry, lists, countdowns, alarms/timers, device controls, apps, drafts, media, " +
                     "calendar, contacts, notifications, Home Assistant, Obsidian vault, and document review.$docNote " +
+                    "If a step needs something first, such as a phone number, look it up, then continue with the next tool. " +
                     "Only report what the tool confirms. Clarify ambiguous times. " +
                     "One reminder is a relative delay in minutes. Never claim a draft was sent or a call was placed. " +
                     instructions
-                val result = provider.reply(key, model, rules, history, true)
-                val calls = parts(result).mapNotNull { it.optJSONObject("functionCall") }
-                val answer = if (calls.isEmpty()) visibleText(result) else {
-                    val results = if (calls.size > 3) calls.map { it to resultOf("Too many actions in one turn.") }
-                    else {
-                        val parsedCalls = calls.map { call -> call to PhoneTools.parse(call) }
-                        var usedUntrustedWebContent = parsedCalls.any { it.second is Action.WebSearch }
-                        parsedCalls.map { (call, parsed) ->
-                            val outcome = perform(parsed, key, source, usedUntrustedWebContent, launch)
-                            if (parsed is Action.WebSearch) usedUntrustedWebContent = true
-                            call to outcome
-                        }
-                    }
-                    history += result
-                    history += functionResults(results)
-                    val outcomes = results.joinToString("\n") { it.second.optString("outcome") }
-                    val followUp = try {
-                        visibleText(provider.reply(key, model, rules, history, false))
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: ProviderError) {
-                        ""
-                    }
-                    followUp.ifBlank { outcomes }
+                val answer = answerRequest(instant, provider, key, model, rules, history) { action, untrusted ->
+                    perform(action, key, source, untrusted, launch)
                 }
                 if (answer.isBlank()) throw ProviderError("Gemini did not return a text reply.")
                 dao.addLine(Line(chatId = id, role = "model", text = answer))
@@ -544,12 +525,12 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         action: Action?,
         key: String,
         source: InputSource,
-        usedUntrustedWebContentThisTurn: Boolean,
+        usedUntrustedContentThisTurn: Boolean,
         launch: (Intent) -> Boolean
-    ): JSONObject {
-        if (action == null) return resultOf("Unsupported action or invalid arguments.")
+    ): Step {
+        if (action == null) return Step(resultOf("Unsupported action or invalid arguments."))
         if (!action.requiresApproval) {
-            return executeReadOnly(action, key)
+            return Step(executeReadOnly(action, key))
         }
         val reminder = (action as? Action.Remind)?.let {
             Reminder(UUID.randomUUID().toString(), it.title,
@@ -560,18 +541,18 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 enabledCategories = autoApproveCategories,
                 voiceOnly = autoApproveVoiceOnly,
                 source = source,
-                usedUntrustedWebContentThisTurn = usedUntrustedWebContentThisTurn
+                usedUntrustedContentThisTurn = usedUntrustedContentThisTurn
             )
         ) {
             val outcome = executeApprovedAction(action, reminder, launch)
             report(outcome)
-            return resultOf(outcome)
+            return Step(resultOf(outcome))
         }
         val pending = Review(action, reminder, CompletableDeferred())
         review = pending
         return withTimeoutOrNull(90_000) { pending.reply.await() }
             .also { if (review === pending) review = null }
-            ?: resultOf("Approval expired.")
+            ?: Step(resultOf("Approval expired."), declined = true)
     }
 
     private suspend fun executeReadOnly(action: Action, key: String): JSONObject = when (action) {
@@ -580,6 +561,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
             resultOf(battery.percent?.let { "Battery at $it%, ${battery.condition.lowercase()}." }
                 ?: "Battery status is unavailable.")
         }
+        Action.CurrentTime -> resultOf("It's ${DateFormat.getTimeFormat(app).format(java.util.Date())}.")
         Action.DeviceTelemetry -> resultOf(withContext(Dispatchers.IO) { formatDeviceTelemetryReport(app) })
         is Action.WebSearch -> try {
             resultOf(withContext(Dispatchers.IO) { provider.webSearch(key, model, action.query) })
@@ -675,7 +657,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         viewModelScope.launch {
             val outcome = executeApprovedAction(pending.action, pending.reminder, launch)
             if (shouldReportOutcome(pending.action)) report(outcome)
-            pending.reply.complete(resultOf(outcome))
+            pending.reply.complete(Step(resultOf(outcome)))
         }
     }
 
@@ -811,7 +793,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     fun reject(pending: Review) {
         if (review !== pending) return
         review = null
-        pending.reply.complete(resultOf("You declined the action."))
+        pending.reply.complete(Step(resultOf("You declined the action."), declined = true))
     }
 
     fun addReminder(title: String, minutes: Int, exact: Boolean) {
@@ -848,5 +830,4 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     }
 }
 
-private fun resultOf(text: String) = JSONObject().put("outcome", text)
 private fun Exception.safeMessage(fallback: String) = (this as? ProviderError)?.message ?: fallback

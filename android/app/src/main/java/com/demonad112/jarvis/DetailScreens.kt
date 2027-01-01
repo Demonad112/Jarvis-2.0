@@ -57,7 +57,9 @@ internal fun ChatScreen(
 ) {
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
-    val canSend = ready && !active && state != HudState.Connecting && draft.isNotBlank()
+    // Instant commands work without a Gemini key.
+    val canSend = (ready || InstantCommands.match(draft) != null) &&
+        !active && state != HudState.Connecting && draft.isNotBlank()
     val normalState = state == HudState.Ready || state == HudState.Setup || state == HudState.MicOff
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val atEnd by remember { derivedStateOf { !listState.canScrollForward } }
