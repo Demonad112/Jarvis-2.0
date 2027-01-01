@@ -54,7 +54,7 @@ interface DeviceDao {
     @Query("SELECT * FROM Line WHERE chatId = :chat ORDER BY id DESC LIMIT 20")
     suspend fun recent(chat: String): List<Line>
     @Insert suspend fun addChat(chat: Chat)
-    @Insert suspend fun addLine(line: Line)
+    @Insert suspend fun addLine(line: Line): Long
     @Query("DELETE FROM Chat WHERE id = :id") suspend fun deleteChat(id: String)
     @Query("SELECT * FROM Reminder ORDER BY due") fun reminders(): Flow<List<Reminder>>
     @Query("SELECT * FROM Reminder WHERE fired = 0") suspend fun pending(): List<Reminder>

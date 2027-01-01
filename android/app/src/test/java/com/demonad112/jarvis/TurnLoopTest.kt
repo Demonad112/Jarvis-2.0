@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -62,6 +63,25 @@ class TurnLoopTest {
         runTurn(provider, "key", DEFAULT_MODEL, "rules", listOf(message("user", "Hi"))) { action, untrusted ->
             phone.perform(action, untrusted)
         }
+    }.text
+
+    /** Writes its replies in pieces, as Gemini does. Each gets what shows the text so far. */
+    private class StreamingProvider(
+        vararg replies: suspend (written: (String) -> Unit) -> JSONObject
+    ) : Provider by FakeProvider() {
+        private val queue = ArrayDeque(replies.toList())
+        override suspend fun stream(key: String, model: String, instructions: String, history: List<JSONObject>,
+            tools: Boolean, written: (String) -> Unit): JSONObject = queue.removeFirst()(written)
+    }
+
+    /** Runs a request and gives its answer and all that was shown of it on the way. */
+    private fun watch(provider: Provider, phone: FakePhone): Pair<Result<Answer>, List<String>> = runBlocking {
+        val shown = mutableListOf<String>()
+        runCatching {
+            runTurn(provider, "key", DEFAULT_MODEL, "rules", listOf(message("user", "Hi")), { shown += it }) {
+                action, untrusted -> phone.perform(action, untrusted)
+            }
+        } to shown
     }
 
     private val lookup = "contacts_lookup" to """{"query":"Mum"}"""
@@ -159,6 +179,58 @@ class TurnLoopTest {
             Step(resultOf(if (action == Action.Battery) "Battery at 80%." else "Exact reminder scheduled."))
         }
         assertEquals("Battery at 80%.\nExact reminder scheduled.", run(provider, phone))
+    }
+
+    @Test fun chunksAreShownAsOneGrowingTextAndNotEachByItself() {
+        val words = List(200) { "word$it " }
+        val provider = StreamingProvider({ written ->
+            val text = StringBuilder()
+            words.forEach { written(text.append(it).toString()); delay(1) }
+            message("model", text.toString())
+        })
+        val (answer, shown) = watch(provider, FakePhone())
+        val whole = words.joinToString("").trim()
+        assertEquals(Answer(whole, local = false), answer.getOrThrow())
+        assertTrue("shown ${shown.size} times", shown.size in 2..100)
+        assertTrue(shown.zipWithNext().all { (before, after) -> after.startsWith(before) })
+        assertTrue(whole.startsWith(shown.last().trim()))
+    }
+
+    @Test fun wordsBesideACallAreTakenAwayBeforeItRuns() {
+        val shown = mutableListOf<String>()
+        val provider = StreamingProvider(
+            { written -> written("It is on."); delay(20); calls(flashlight)() }, { says("The flashlight is on.")() })
+        val answer = runBlocking {
+            runTurn(provider, "key", DEFAULT_MODEL, "rules", listOf(message("user", "Hi")), { shown += it }) { _, _ ->
+                assertEquals(listOf("It is on.", ""), shown)
+                Step(resultOf("Flashlight turned on."))
+            }
+        }
+        assertEquals("The flashlight is on.", answer.text)
+    }
+
+    @Test fun aReplyThatBrokeOffRunsNothingAndIsNoAnswer() {
+        val provider = StreamingProvider({ throw InterruptedReply("I will turn", CONNECTION_LOST) })
+        val phone = FakePhone()
+        val (answer, shown) = watch(provider, phone)
+        assertEquals(CONNECTION_LOST, answer.exceptionOrNull()?.message)
+        assertEquals(listOf("I will turn"), shown)
+        assertTrue(phone.actions.isEmpty())
+
+        // Gemini was reached, so the phone does not look for a command of its own.
+        assertThrows(InterruptedReply::class.java) {
+            ask("lights on", StreamingProvider({ throw InterruptedReply("", CONNECTION_LOST) }), phone, network = true)
+        }
+        assertTrue(phone.actions.isEmpty())
+    }
+
+    @Test fun aFailureAfterAnActionKeepsItsOutcomeAndSaysWhatWentWrong() {
+        val done = FakePhone { Step(resultOf("Exact reminder scheduled.")) }
+        for (error in listOf(UnreachableError(), InterruptedReply("I have sched", CONNECTION_LOST))) {
+            val (answer, shown) = watch(StreamingProvider({ calls(reminder)() }, { throw error }), done)
+            assertEquals(Answer("Exact reminder scheduled.", local = false, problem = error.message), answer.getOrThrow())
+            assertEquals("the broken sentence would look like the answer", "", shown.last())
+        }
     }
 
     @Test fun nothingIsApprovedAutomaticallyAfterANotificationWasRead() {

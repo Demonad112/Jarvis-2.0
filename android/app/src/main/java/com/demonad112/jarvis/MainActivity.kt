@@ -274,10 +274,12 @@ class MainActivity : ComponentActivity() {
             voice.capture == Capture.STARTING -> HudState.MicStarting
             voice.capture == Capture.PROCESSING -> HudState.Transcribing
             vm.review != null -> HudState.Approval
-            vm.busy -> HudState.Thinking
+            vm.acting -> HudState.Acting
+            vm.busy -> if (vm.draft == null) HudState.Thinking else HudState.Writing
             voice.speaking -> HudState.Speaking
             voice.playbackPending -> HudState.PlaybackStarting
             vm.testing -> HudState.Connecting
+            vm.draft?.interrupted == true -> HudState.Interrupted
             vm.failed -> HudState.Error
             !vm.ready -> HudState.Setup
             !micAllowed || (!voice.offlineRecognition && !(vm.systemSpeech && voice.systemRecognition)) -> HudState.MicOff
@@ -449,6 +451,9 @@ class MainActivity : ComponentActivity() {
                             navigate(Screen.CHAT)
                             vm.send(it, InputSource.Text, ::launch)
                         },
+                        asked = vm.asked,
+                        reply = vm.draft,
+                        speak = { vm.report(); speakReply(it.text, it.local) },
                         modifier = Modifier.weight(1f)
                     )
                 } else {
@@ -461,6 +466,7 @@ class MainActivity : ComponentActivity() {
                             val lines by vm.lines.collectAsState(initial = emptyList())
                             ChatScreen(
                                 lines = lines,
+                                reply = vm.draft,
                                 draft = draft,
                                 updateDraft = {
                                     draft = it.take(8000)

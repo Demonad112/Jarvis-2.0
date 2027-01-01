@@ -68,6 +68,9 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     val busy get() = turns.current != null
     val review get() = turns.review
     val spoken get() = turns.spoken
+    val asked get() = turns.asked
+    val draft get() = turns.draft
+    val acting get() = turns.acting
     val followUps get() = turns.followUps
     var testing by mutableStateOf(false)
         private set
@@ -457,7 +460,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
 
     fun open(id: String?) {
         selectedExplicitly = true
-        stop()
+        turns.clear()
         current.value = id
     }
 
@@ -480,10 +483,8 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         val text = input.trim().take(8000)
         if (text.isBlank() || testing) return
         report()
-        turns.start { turn ->
+        turns.start(text) { turn ->
             try {
-                val instant = InstantCommands.match(text)
-                val key = if (instant == null) loadKey() else ""
                 val id = current.value ?: UUID.randomUUID().toString().also {
                     dao.addChat(Chat(it, text.take(56), System.currentTimeMillis()))
                     current.value = it
@@ -493,6 +494,9 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     .map { message(it.role, it.text.take(8000)) }.toMutableList()
                 dao.addLine(Line(chatId = id, role = "user", text = text))
                 history += message("user", text)
+                // After the request is in the chat, so that it is not lost when the key cannot be read.
+                val instant = InstantCommands.match(text)
+                val key = if (instant == null) loadKey() else ""
                 val docNote = stagedDocument?.let { " Attached document ready for document_review: ${it.name}." }.orEmpty()
                 val rules = "You are JARVIS, a concise Android assistant. Use phone tools for actual phone actions, " +
                     "web search, weather, telemetry, lists, countdowns, alarms/timers, device controls, apps, drafts, media, " +
@@ -504,7 +508,9 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     instructions
                 // A network question or a briefing asked by voice is always answered by voice.
                 var aloud = readAloud
-                val answer = answerRequest(instant, text, ::hasNetwork, provider, key, model, rules, history) { action, untrusted ->
+                val answer = answerRequest(
+                    instant, text, ::hasNetwork, provider, key, model, rules, history, { turns.write(turn, it) }
+                ) { action, untrusted ->
                     if ((action == Action.NetworkCheck || action == Action.Briefing) && source == InputSource.Voice) aloud = true
                     perform(turn, action, key, source, untrusted, launch)
                 }
@@ -512,6 +518,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 turns.answer(turn, answer, { aloud }, listenAgain) {
                     dao.addLine(Line(chatId = id, role = "model", text = answer.text, local = answer.local))
                 }
+                answer.problem?.let { report(it, error = true) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -576,7 +583,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         turns.mustOwn(turn)
         if (action == null) return Step(resultOf("Unsupported action or invalid arguments."))
         if (!action.requiresApproval) {
-            return Step(executeReadOnly(action, key))
+            return Step(turns.run(turn) { executeReadOnly(action, key) })
         }
         if (action is Action.ReplyMessage && action.target == null) {
             if (!isNotificationListenerEnabled(app)) {
