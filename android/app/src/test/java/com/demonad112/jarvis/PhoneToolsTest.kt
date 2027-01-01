@@ -52,7 +52,13 @@ class PhoneToolsTest {
             "media_control",
             "open_maps",
             "open_settings",
-            "share_draft"
+            "share_draft",
+            "calendar_control",
+            "contacts_lookup",
+            "notification_reader",
+            "home_assistant",
+            "obsidian_vault",
+            "document_review"
         )
         assertEquals(expected, names)
     }

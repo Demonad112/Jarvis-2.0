@@ -13,8 +13,17 @@ android {
         applicationId = "com.demonad112.jarvis"
         minSdk = 31
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
+    }
+    buildTypes {
+        release {
+            // Keep release APK lean (~31 MB overhead for sherpa-onnx ARM64)
+            // while debug keeps x86_64 support for CI emulator smoke tests.
+            ndk {
+                abiFilters += listOf("arm64-v8a")
+            }
+        }
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -26,6 +35,8 @@ android {
 kotlin { compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 
 dependencies {
+    // Optional sherpa-onnx v2.0.4 Android AAR dropped into app/libs/ via scripts/fetch_sherpa_onnx.sh
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar", "*.jar"))))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation(platform("androidx.compose:compose-bom:2025.05.01"))
     implementation("androidx.compose.foundation:foundation")

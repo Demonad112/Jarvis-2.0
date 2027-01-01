@@ -3,6 +3,7 @@ package com.demonad112.jarvis
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.*
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
@@ -21,9 +22,16 @@ internal data class Review(val action: Action, val reminder: Reminder?,
 internal class JarvisModel(private val app: Application) : AndroidViewModel(app) {
     private val dao = DeviceDb.open(app).dao()
     private val vault = KeyVault(app)
+    private val elevenLabsVault = SecretVault(app, "credential_elevenlabs", "jarvis_elevenlabs_v1")
+    private val haVault = SecretVault(app, "credential_home_assistant", "jarvis_ha_v1")
     private val provider: Provider = Gemini()
     private val weather = WeatherClient()
+    private val elevenLabs = ElevenLabsClient()
+    private val homeAssistant = HomeAssistantClient()
+    private val piperModels = PiperModelManager(app.filesDir)
+    private val sherpa = SherpaOnnxEngine(piperModels)
     val alarms = Reminders(app)
+
     private val preferences = app.preferences
     private val modelKey = stringPreferencesKey("model")
     private val wordsKey = stringPreferencesKey("instructions")
@@ -35,6 +43,9 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     private val voiceEngineKey = stringPreferencesKey("voice_engine")
     private val voicePresetKey = stringPreferencesKey("voice_preset")
     private val geminiVoiceKey = stringPreferencesKey("gemini_voice")
+    private val elevenLabsVoiceKey = stringPreferencesKey("elevenlabs_voice")
+    private val haUrlKey = stringPreferencesKey("home_assistant_url")
+    private val obsidianUriKey = stringPreferencesKey("obsidian_vault_uri")
 
     val chats = dao.chats()
     val reminders = dao.reminders()
@@ -73,6 +84,23 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         private set
     var geminiVoice by mutableStateOf(DEFAULT_GEMINI_VOICE)
         private set
+    var hasElevenLabsKey by mutableStateOf(false)
+        private set
+    var elevenLabsVoice by mutableStateOf(ELEVENLABS_DEFAULT_VOICE)
+        private set
+    var haUrl by mutableStateOf("")
+        private set
+    var hasHaToken by mutableStateOf(false)
+        private set
+    var obsidianVaultUri by mutableStateOf("")
+        private set
+    var downloadedPiperVoices by mutableStateOf<Set<String>>(emptySet())
+        private set
+    var downloadingPiperVoice by mutableStateOf<String?>(null)
+        private set
+    val sherpaRuntimeAvailable: Boolean get() = sherpa.isRuntimeAvailable()
+    var stagedDocument by mutableStateOf<StagedDocument?>(null)
+        private set
     var review by mutableStateOf<Review?>(null)
         private set
     var spoken by mutableStateOf<Pair<String, String>?>(null)
@@ -95,16 +123,27 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     voiceEngine = VoiceEngineMode.fromId(it[voiceEngineKey])
                     voicePreset = VoicePreset.fromId(it[voicePresetKey])
                     geminiVoice = it[geminiVoiceKey]?.takeIf(GEMINI_VOICES::contains) ?: DEFAULT_GEMINI_VOICE
+                    elevenLabsVoice = it[elevenLabsVoiceKey]?.takeIf(String::isNotBlank) ?: ELEVENLABS_DEFAULT_VOICE
+                    haUrl = it[haUrlKey].orEmpty()
+                    obsidianVaultUri = it[obsidianUriKey].orEmpty()
                 }
         }
         viewModelScope.launch {
             ready = runCatching { withContext(Dispatchers.IO) { vault.read() != null } }
                 .getOrElse { report("The saved key could not be opened. Replace it in Settings.", error = true); false }
+            hasElevenLabsKey = runCatching { withContext(Dispatchers.IO) { elevenLabsVault.read() != null } }.getOrDefault(false)
+            hasHaToken = runCatching { withContext(Dispatchers.IO) { haVault.read() != null } }.getOrDefault(false)
+            downloadedPiperVoices = withContext(Dispatchers.IO) { piperModels.downloadedVoices() }
         }
         viewModelScope.launch {
             val initial = chats.first().firstOrNull()?.id
             if (!selectedExplicitly && current.value == null) current.value = initial
         }
+    }
+
+    override fun onCleared() {
+        sherpa.release()
+        super.onCleared()
     }
 
     fun report(text: String = "", error: Boolean = false) {
@@ -157,23 +196,168 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         }
     }
 
+    fun saveElevenLabs(apiKeyInput: String, voiceIdInput: String) {
+        val cleanKey = apiKeyInput.trim()
+        val cleanVoice = voiceIdInput.trim().ifEmpty { ELEVENLABS_DEFAULT_VOICE }
+        viewModelScope.launch {
+            try {
+                if (cleanKey.isNotEmpty()) {
+                    withContext(Dispatchers.IO) { elevenLabsVault.save(cleanKey) }
+                    hasElevenLabsKey = true
+                }
+                elevenLabsVoice = cleanVoice
+                preferences.edit { it[elevenLabsVoiceKey] = cleanVoice }
+                report("ElevenLabs voice settings saved.")
+            } catch (_: Exception) {
+                report("Could not save ElevenLabs settings.", error = true)
+            }
+        }
+    }
+
+    fun clearElevenLabsKey() {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { elevenLabsVault.clear() } }
+            hasElevenLabsKey = false
+            report("ElevenLabs key removed.")
+        }
+    }
+
+    fun downloadPiperModel(voiceId: String) {
+        if (downloadingPiperVoice != null) return
+        downloadingPiperVoice = voiceId
+        report("Downloading offline Piper voice $voiceId…")
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { piperModels.download(voiceId) }
+                downloadedPiperVoices = withContext(Dispatchers.IO) { piperModels.downloadedVoices() }
+                report("Downloaded offline Piper voice $voiceId.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                report(e.safeMessage("Could not download Piper voice."), error = true)
+            } finally {
+                downloadingPiperVoice = null
+            }
+        }
+    }
+
+    fun saveHomeAssistant(urlInput: String, tokenInput: String) {
+        val cleanUrl = urlInput.trim().trimEnd('/')
+        val cleanToken = tokenInput.trim()
+        if (cleanUrl.isNotEmpty() && !isAllowedHomeAssistantUrl(cleanUrl)) {
+            report("Use an HTTPS or local LAN URL (e.g. http://192.168.1.50:8123) for Home Assistant.", error = true)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                haUrl = cleanUrl
+                preferences.edit { it[haUrlKey] = cleanUrl }
+                if (cleanToken.isNotEmpty()) {
+                    withContext(Dispatchers.IO) { haVault.save(cleanToken) }
+                    hasHaToken = true
+                }
+                report("Home Assistant settings saved.")
+            } catch (_: Exception) {
+                report("Could not save Home Assistant settings.", error = true)
+            }
+        }
+    }
+
+    fun clearHomeAssistant() {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { haVault.clear() } }
+            hasHaToken = false
+            haUrl = ""
+            preferences.edit { it.remove(haUrlKey) }
+            report("Home Assistant credentials cleared.")
+        }
+    }
+
+    fun saveObsidianVault(uri: Uri) {
+        val raw = uri.toString()
+        obsidianVaultUri = raw
+        viewModelScope.launch {
+            preferences.edit { it[obsidianUriKey] = raw }
+            report("Obsidian vault folder linked.")
+        }
+    }
+
+    fun clearObsidianVault() {
+        obsidianVaultUri = ""
+        viewModelScope.launch {
+            preferences.edit { it.remove(obsidianUriKey) }
+            report("Obsidian vault unlinked.")
+        }
+    }
+
+    fun stageDocument(uri: Uri) {
+        viewModelScope.launch {
+            val doc = withContext(Dispatchers.IO) { readStagedDocument(app, uri) }
+            if (doc == null) {
+                report("Could not attach file (empty or larger than 4 MB).", error = true)
+            } else {
+                stagedDocument = doc
+                report("Attached ${doc.name} for document review.")
+            }
+        }
+    }
+
+    fun clearStagedDocument() {
+        stagedDocument = null
+    }
+
     fun previewVoice() {
         spoken = UUID.randomUUID().toString() to "All systems online. Voice calibration is ready."
     }
 
     suspend fun synthesizeSpeech(text: String): ByteArray? {
-        if (voiceEngine == VoiceEngineMode.Offline || !ready) return null
+        return when (voiceEngine) {
+            VoiceEngineMode.Offline -> null
+            VoiceEngineMode.SherpaOffline -> {
+                val pcm = withContext(Dispatchers.IO) { sherpa.synthesize(text, voicePreset.piperVoiceId) }
+                if (pcm == null) {
+                    report("Offline neural Piper voice is not ready. Download model or bundle sherpa-onnx AAR.", error = true)
+                }
+                pcm
+            }
+            VoiceEngineMode.ElevenLabs -> synthesizeElevenLabs(text, reportErrors = true)
+            VoiceEngineMode.Gemini -> synthesizeGemini(text, reportErrors = true)
+            VoiceEngineMode.Auto -> {
+                synthesizeGemini(text, reportErrors = false)
+                    ?: synthesizeElevenLabs(text, reportErrors = false)
+                    ?: withContext(Dispatchers.IO) { sherpa.synthesize(text, voicePreset.piperVoiceId) }
+            }
+        }
+    }
+
+    private suspend fun synthesizeGemini(text: String, reportErrors: Boolean): ByteArray? {
+        if (!ready) return null
         return try {
             val key = loadKey()
+            withContext(Dispatchers.IO) { provider.synthesizeSpeech(key, text, geminiVoice) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (reportErrors) report(e.safeMessage("Gemini voice playback failed."), error = true)
+            null
+        }
+    }
+
+    private suspend fun synthesizeElevenLabs(text: String, reportErrors: Boolean): ByteArray? {
+        if (!hasElevenLabsKey) {
+            if (reportErrors) report("Add an ElevenLabs API key in Settings.", error = true)
+            return null
+        }
+        return try {
+            val key = withContext(Dispatchers.IO) { elevenLabsVault.read() }
+                ?: throw ProviderError("Add an ElevenLabs API key in Settings.")
             withContext(Dispatchers.IO) {
-                provider.synthesizeSpeech(key, text, geminiVoice)
+                elevenLabs.synthesizePcm24k(key, text, elevenLabsVoice, ELEVENLABS_DEFAULT_MODEL)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (voiceEngine == VoiceEngineMode.Gemini) {
-                report(e.safeMessage("Gemini voice playback failed."), error = true)
-            }
+            if (reportErrors) report(e.safeMessage("ElevenLabs voice playback failed."), error = true)
             null
         }
     }
@@ -248,8 +432,10 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     .map { message(it.role, it.text.take(8000)) }.toMutableList()
                 dao.addLine(Line(chatId = id, role = "user", text = text))
                 history += message("user", text)
+                val docNote = stagedDocument?.let { " Attached document ready for document_review: ${it.name}." }.orEmpty()
                 val rules = "You are JARVIS, a concise Android assistant. Use phone tools for actual phone actions, " +
-                    "live web search, weather, telemetry, lists, countdowns, alarms/timers, device controls, apps, drafts, and media. " +
+                    "web search, weather, telemetry, lists, countdowns, alarms/timers, device controls, apps, drafts, media, " +
+                    "calendar, contacts, notifications, Home Assistant, Obsidian vault, and document review.$docNote " +
                     "Only report what the tool confirms. Clarify ambiguous times. " +
                     "One reminder is a relative delay in minutes. Never claim a draft was sent or a call was placed. " +
                     instructions
@@ -366,6 +552,51 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 resultOf("Countdowns: $formatted.")
             }
         }
+        is Action.CalendarControl -> resultOf(withContext(Dispatchers.IO) {
+            readCalendarEvents(app, action.daysAhead ?: 7)
+        })
+        is Action.ContactsLookup -> resultOf(withContext(Dispatchers.IO) {
+            lookupContacts(app, action.query)
+        })
+        is Action.NotificationReader -> resultOf(readRecentNotifications(app, action.limit))
+        is Action.HomeAssistant -> try {
+            val token = withContext(Dispatchers.IO) { haVault.read() }.orEmpty()
+            resultOf(withContext(Dispatchers.IO) { homeAssistant.getState(haUrl, token, action.entityId) })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            resultOf(e.safeMessage("Home Assistant query failed."))
+        }
+        is Action.ObsidianVault -> withContext(Dispatchers.IO) {
+            val uriStr = obsidianVaultUri.trim()
+            if (uriStr.isEmpty()) {
+                resultOf("No Obsidian vault folder linked. Select one in Settings.")
+            } else {
+                val tree = Uri.parse(uriStr)
+                when (action.op) {
+                    ObsidianOp.List -> resultOf(ObsidianVaultClient.listNotes(app, tree))
+                    ObsidianOp.Read -> resultOf(ObsidianVaultClient.readNote(app, tree, requireNotNull(action.noteName)))
+                    ObsidianOp.Search -> resultOf(ObsidianVaultClient.searchNotes(app, tree, requireNotNull(action.query)))
+                    ObsidianOp.Append -> resultOf("Writing to Obsidian vault requires approval.")
+                }
+            }
+        }
+        is Action.DocumentReview -> {
+            val doc = stagedDocument
+            if (doc == null) {
+                resultOf("No document is attached. Use Attach in Chat to select a PDF, text file, or image first.")
+            } else {
+                try {
+                    resultOf(withContext(Dispatchers.IO) {
+                        provider.reviewDocument(key, model, doc.mimeType, doc.bytes, action.prompt)
+                    })
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    resultOf(e.safeMessage("Document review failed."))
+                }
+            }
+        }
         else -> resultOf("Action requires user approval.")
     }
 
@@ -449,6 +680,44 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     pending.reply.complete(resultOf(outcome))
                 }
             }
+            is Action.HomeAssistant -> {
+                viewModelScope.launch {
+                    val outcome = try {
+                        val token = withContext(Dispatchers.IO) { haVault.read() }.orEmpty()
+                        withContext(Dispatchers.IO) {
+                            homeAssistant.callService(
+                                baseUrl = haUrl,
+                                token = token,
+                                domain = requireNotNull(action.domain),
+                                service = requireNotNull(action.service),
+                                entityId = action.entityId
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        e.safeMessage("Home Assistant service call failed.")
+                    }
+                    report(outcome)
+                    pending.reply.complete(resultOf(outcome))
+                }
+            }
+            is Action.ObsidianVault -> {
+                viewModelScope.launch {
+                    val outcome = withContext(Dispatchers.IO) {
+                        val uriStr = obsidianVaultUri.trim()
+                        if (uriStr.isEmpty()) "No Obsidian vault folder linked. Select one in Settings."
+                        else ObsidianVaultClient.appendOrCreateNote(
+                            app,
+                            Uri.parse(uriStr),
+                            requireNotNull(action.noteName),
+                            requireNotNull(action.content)
+                        )
+                    }
+                    report(outcome)
+                    pending.reply.complete(resultOf(outcome))
+                }
+            }
             is Action.DeviceControl -> {
                 val outcome = executeDeviceControl(app, action, launch)
                 report(outcome)
@@ -473,6 +742,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                         is Action.Draft -> "Share sheet opened. The draft has not been sent."
                         is Action.Maps -> "The map search opened."
                         Action.SettingsScreen -> "Android settings opened."
+                        is Action.CalendarControl -> "Calendar event screen opened. Confirm in Calendar to save."
                         is Action.SetAlarmOrTimer -> when (action.kind) {
                             AlarmKind.Alarm -> "Clock alarm screen opened."
                             AlarmKind.Timer -> "Clock timer screen opened."

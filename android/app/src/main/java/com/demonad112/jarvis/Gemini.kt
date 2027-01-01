@@ -19,6 +19,14 @@ internal interface Provider {
     suspend fun synthesizeSpeech(key: String, text: String, voiceName: String): ByteArray
 
     suspend fun webSearch(key: String, model: String, query: String): String
+
+    suspend fun reviewDocument(
+        key: String,
+        model: String,
+        mimeType: String,
+        data: ByteArray,
+        prompt: String
+    ): String
 }
 
 internal class Gemini(private val client: OkHttpClient = OkHttpClient.Builder()
@@ -120,6 +128,68 @@ internal class Gemini(private val client: OkHttpClient = OkHttpClient.Builder()
                     result.fold(continuation::resume) {
                         continuation.resumeWithException(it as? ProviderError
                             ?: ProviderError("Web search returned a response JARVIS could not read."))
+                    }
+                }
+            })
+        }
+    }
+
+    override suspend fun reviewDocument(
+        key: String,
+        model: String,
+        mimeType: String,
+        data: ByteArray,
+        prompt: String
+    ): String {
+        require(model in MODELS)
+        if (data.isEmpty()) throw ProviderError("The attached document is empty.")
+        val cleanPrompt = prompt.trim().take(1000).ifBlank { "Summarize the key points of this document." }
+        val encoded = Base64.getEncoder().encodeToString(data)
+        val userTurn = JSONObject().put("role", "user").put(
+            "parts",
+            JSONArray()
+                .put(JSONObject().put("text", cleanPrompt))
+                .put(
+                    JSONObject().put(
+                        "inlineData",
+                        JSONObject()
+                            .put("mimeType", mimeType)
+                            .put("data", encoded)
+                    )
+                )
+        )
+        val payload = JSONObject()
+            .put("contents", JSONArray().put(userTurn))
+            .put("generationConfig", JSONObject().put("maxOutputTokens", 1536))
+        val request = Request.Builder()
+            .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+            .header("x-goog-api-key", key)
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        return suspendCancellableCoroutine { continuation ->
+            val call = client.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWithException(ProviderError("Gemini document review is unreachable."))
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching {
+                        response.use { resp ->
+                            if (!resp.isSuccessful) throw ProviderError(errorFor(resp.code))
+                            val content = JSONObject(resp.body?.string().orEmpty())
+                                .optJSONArray("candidates")?.optJSONObject(0)
+                                ?.optJSONObject("content")
+                                ?: throw ProviderError("Gemini did not return a document analysis.")
+                            visibleText(content).trim()
+                                .ifBlank { throw ProviderError("Gemini returned an empty document analysis.") }
+                        }
+                    }
+                    result.fold(continuation::resume) {
+                        continuation.resumeWithException(
+                            it as? ProviderError ?: ProviderError("Could not read Gemini document review.")
+                        )
                     }
                 }
             })
