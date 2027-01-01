@@ -58,7 +58,8 @@ class PhoneToolsTest {
             "notification_reader",
             "home_assistant",
             "obsidian_vault",
-            "document_review"
+            "document_review",
+            "windows_companion"
         )
         assertEquals(expected, names)
     }

@@ -24,10 +24,12 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     private val vault = KeyVault(app)
     private val elevenLabsVault = SecretVault(app, "credential_elevenlabs", "jarvis_elevenlabs_v1")
     private val haVault = SecretVault(app, "credential_home_assistant", "jarvis_ha_v1")
+    private val bridgeVault = SecretVault(app, "credential_mobile_bridge", "jarvis_bridge_v1")
     private val provider: Provider = Gemini()
     private val weather = WeatherClient()
     private val elevenLabs = ElevenLabsClient()
     private val homeAssistant = HomeAssistantClient()
+    private val bridgeClient = MobileBridgeClient()
     private val piperModels = PiperModelManager(app.filesDir)
     private val sherpa = SherpaOnnxEngine(piperModels)
     val alarms = Reminders(app)
@@ -46,6 +48,8 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
     private val elevenLabsVoiceKey = stringPreferencesKey("elevenlabs_voice")
     private val haUrlKey = stringPreferencesKey("home_assistant_url")
     private val obsidianUriKey = stringPreferencesKey("obsidian_vault_uri")
+    private val bridgeEnabledKey = booleanPreferencesKey("mobile_bridge_enabled")
+    private val bridgeUrlKey = stringPreferencesKey("mobile_bridge_url")
 
     val chats = dao.chats()
     val reminders = dao.reminders()
@@ -94,6 +98,14 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         private set
     var obsidianVaultUri by mutableStateOf("")
         private set
+    var bridgeEnabled by mutableStateOf(false)
+        private set
+    var bridgeUrl by mutableStateOf("")
+        private set
+    var hasBridgeToken by mutableStateOf(false)
+        private set
+    var bridgeTesting by mutableStateOf(false)
+        private set
     var downloadedPiperVoices by mutableStateOf<Set<String>>(emptySet())
         private set
     var downloadingPiperVoice by mutableStateOf<String?>(null)
@@ -126,6 +138,8 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                     elevenLabsVoice = it[elevenLabsVoiceKey]?.takeIf(String::isNotBlank) ?: ELEVENLABS_DEFAULT_VOICE
                     haUrl = it[haUrlKey].orEmpty()
                     obsidianVaultUri = it[obsidianUriKey].orEmpty()
+                    bridgeEnabled = it[bridgeEnabledKey] ?: false
+                    bridgeUrl = it[bridgeUrlKey].orEmpty()
                 }
         }
         viewModelScope.launch {
@@ -133,6 +147,7 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                 .getOrElse { report("The saved key could not be opened. Replace it in Settings.", error = true); false }
             hasElevenLabsKey = runCatching { withContext(Dispatchers.IO) { elevenLabsVault.read() != null } }.getOrDefault(false)
             hasHaToken = runCatching { withContext(Dispatchers.IO) { haVault.read() != null } }.getOrDefault(false)
+            hasBridgeToken = runCatching { withContext(Dispatchers.IO) { bridgeVault.read() != null } }.getOrDefault(false)
             downloadedPiperVoices = withContext(Dispatchers.IO) { piperModels.downloadedVoices() }
         }
         viewModelScope.launch {
@@ -287,6 +302,72 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
         viewModelScope.launch {
             preferences.edit { it.remove(obsidianUriKey) }
             report("Obsidian vault unlinked.")
+        }
+    }
+
+    fun saveBridgeSettings(enabled: Boolean, urlInput: String, tokenInput: String) {
+        val cleanUrl = urlInput.trim()
+        val cleanToken = tokenInput.trim()
+        if (cleanUrl.isNotEmpty() && !isAllowedBridgeUrl(cleanUrl)) {
+            report("Use a wss:// URL or a private LAN/Tailscale ws:// URL for the Windows bridge.", error = true)
+            return
+        }
+        if (cleanToken.isNotEmpty() && cleanToken.length < 16) {
+            report("Pairing token must be at least 16 characters.", error = true)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                bridgeEnabled = enabled
+                bridgeUrl = cleanUrl
+                preferences.edit {
+                    it[bridgeEnabledKey] = enabled
+                    it[bridgeUrlKey] = cleanUrl
+                }
+                if (cleanToken.isNotEmpty()) {
+                    withContext(Dispatchers.IO) { bridgeVault.save(cleanToken) }
+                    hasBridgeToken = true
+                }
+                report(if (enabled) "Windows Companion Bridge saved." else "Windows Companion Bridge disabled (standalone mode).")
+            } catch (_: Exception) {
+                report("Could not save Windows Companion Bridge settings.", error = true)
+            }
+        }
+    }
+
+    fun clearBridgeSettings() {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { bridgeVault.clear() } }
+            bridgeEnabled = false
+            bridgeUrl = ""
+            hasBridgeToken = false
+            preferences.edit {
+                it[bridgeEnabledKey] = false
+                it.remove(bridgeUrlKey)
+            }
+            report("Windows Companion Bridge cleared. Running standalone.")
+        }
+    }
+
+    fun testBridgeConnection() {
+        if (bridgeTesting) return
+        if (!bridgeEnabled || bridgeUrl.isBlank() || !hasBridgeToken) {
+            report("Enable the bridge and save a URL and pairing token first.", error = true)
+            return
+        }
+        bridgeTesting = true
+        viewModelScope.launch {
+            try {
+                val token = withContext(Dispatchers.IO) { bridgeVault.read() }.orEmpty()
+                val msg = withContext(Dispatchers.IO) { bridgeClient.ping(bridgeUrl, token) }
+                report(msg)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                report(e.safeMessage("Windows JARVIS companion is offline. Android stays standalone."), error = true)
+            } finally {
+                bridgeTesting = false
+            }
         }
     }
 
@@ -713,6 +794,31 @@ internal class JarvisModel(private val app: Application) : AndroidViewModel(app)
                             requireNotNull(action.noteName),
                             requireNotNull(action.content)
                         )
+                    }
+                    report(outcome)
+                    pending.reply.complete(resultOf(outcome))
+                }
+            }
+            is Action.WindowsCompanion -> {
+                viewModelScope.launch {
+                    val outcome = if (!bridgeEnabled || bridgeUrl.isBlank() || !hasBridgeToken) {
+                        "Windows Companion Bridge is off or unpaired. Continuing in standalone Android mode."
+                    } else {
+                        try {
+                            val token = withContext(Dispatchers.IO) { bridgeVault.read() }.orEmpty()
+                            withContext(Dispatchers.IO) {
+                                bridgeClient.callTool(
+                                    url = bridgeUrl,
+                                    token = token,
+                                    toolName = action.toolName,
+                                    argsJson = action.argsJson
+                                )
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            e.safeMessage("Windows JARVIS companion is offline. Android remains standalone.")
+                        }
                     }
                     report(outcome)
                     pending.reply.complete(resultOf(outcome))

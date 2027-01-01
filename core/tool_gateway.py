@@ -47,7 +47,7 @@ MAX_ARGUMENT_BYTES = 1_000_000
 MAX_DEPTH = 20
 # Who may ask for a tool. A background agent and the server cannot wait for a
 # person, so what needs a confirmation is refused there.
-CHANNELS = {"conversation": True, "telegram": True, "window": True}
+CHANNELS = {"conversation": True, "telegram": True, "window": True, "mobile_bridge": True}
 CHANNELS |= {"task": False}
 # JARVIS itself, reading for a card (core/day_brief). Nobody has asked, so no
 # question may appear, and what it reads is only drawn, never given to a model.
@@ -248,7 +248,7 @@ class ToolGateway:
             return self._issue(tool, args, caller, approved)
         if (
             decision.outcome == ASK
-            and caller.channel != "telegram"
+            and caller.channel not in {"telegram", "mobile_bridge"}
             and decision.risk <= confirm.TRUST_LIMIT
             and trust.active(decision.trust, caller.session)
         ):

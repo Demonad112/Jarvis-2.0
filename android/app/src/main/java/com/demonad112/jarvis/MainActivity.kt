@@ -663,6 +663,47 @@ class MainActivity : ComponentActivity() {
                 }
             }
             item {
+                var bridgeOn by remember(vm.bridgeEnabled) { mutableStateOf(vm.bridgeEnabled) }
+                var bridgeUrlInput by remember(vm.bridgeUrl) { mutableStateOf(vm.bridgeUrl) }
+                var bridgeTokenInput by remember { mutableStateOf("") }
+                Column(Modifier.fillMaxWidth().glass().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Windows Companion Bridge (optional)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = F2Text)
+                    Text(
+                        "Optionally routes PC tool calls over encrypted WebSocket through Windows ToolGateway. Android stays 100% standalone when your PC is offline.",
+                        color = F2Secondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Preference("Enable Windows Companion Bridge", bridgeOn) { bridgeOn = it }
+                    OutlinedTextField(
+                        bridgeUrlInput, { bridgeUrlInput = it.take(200) }, Modifier.fillMaxWidth(),
+                        label = { Text("Bridge URL (wss:// or LAN/Tailscale ws://)") }, singleLine = true
+                    )
+                    OutlinedTextField(
+                        bridgeTokenInput, { bridgeTokenInput = it.take(300) }, Modifier.fillMaxWidth(),
+                        label = { Text(if (vm.hasBridgeToken) "Replace pairing token" else "Pairing token") },
+                        visualTransformation = PasswordVisualTransformation(), singleLine = true
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { vm.saveBridgeSettings(bridgeOn, bridgeUrlInput, bridgeTokenInput); bridgeTokenInput = "" },
+                            shape = RoundedCornerShape(9.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = Color(0xFF1B150C))
+                        ) { Text("Save", fontWeight = FontWeight.SemiBold) }
+                        OutlinedButton(
+                            enabled = !vm.bridgeTesting && vm.bridgeEnabled && vm.hasBridgeToken,
+                            onClick = { vm.testBridgeConnection() },
+                            shape = RoundedCornerShape(9.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Ice)
+                        ) { Text(if (vm.bridgeTesting) "Testing…" else "Test") }
+                        if (vm.hasBridgeToken || vm.bridgeUrl.isNotBlank()) {
+                            TextButton(onClick = { vm.clearBridgeSettings(); bridgeTokenInput = "" }) {
+                                Text("Clear", color = F2Rose)
+                            }
+                        }
+                    }
+                }
+            }
+            item {
                 Column(Modifier.fillMaxWidth().glass().padding(horizontal = 8.dp, vertical = 4.dp)) {
                     TextButton(onClick = ::openAppSettings, modifier = Modifier.fillMaxWidth()) {
                         Text("Android app permissions", Modifier.fillMaxWidth(), color = F2Text)
