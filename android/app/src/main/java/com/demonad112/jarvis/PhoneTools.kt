@@ -35,7 +35,7 @@ internal enum class ObsidianOp { List, Read, Search, Append }
 internal enum class ApprovalCategory(val label: String, val description: String) {
     ReadOnly("Read-only", "Battery, weather, web search, and reading lists or countdowns"),
     HardwareControls("Hardware controls", "Flashlight, volume, brightness, Do Not Disturb, and media keys"),
-    AlarmsAndReminders("Alarms & reminders", "Alarms, timers, and one-time reminders"),
+    AlarmsAndReminders("Alarms & reminders", "Alarms, timers, one-time reminders, and notification alerts"),
     ListsAndCountdowns("Lists & countdowns", "Adding, removing, or clearing local lists and countdowns"),
     AppLaunch("App launch", "Opening local apps, media search, Maps, or Android Settings"),
     OutboundLocked("Outbound & external", "SMS, WhatsApp, email, call drafts, share sheet, calendar, and smart home")
@@ -79,6 +79,9 @@ internal fun shouldAutoApprove(
     }
     // Clearing a whole list cannot be undone, so no setting skips the question.
     if (action is Action.ListManager && action.op == ListOp.Clear) {
+        return false
+    }
+    if (action is Action.NotificationAlert && action.op == AlertOp.Clear) {
         return false
     }
     if (voiceOnly && source != InputSource.Voice) {
@@ -160,6 +163,11 @@ internal sealed interface Action {
         override val requiresApproval get() = op != CountdownOp.Read
         override val approvalCategory
             get() = if (requiresApproval) ApprovalCategory.ListsAndCountdowns else ApprovalCategory.ReadOnly
+    }
+    data class NotificationAlert(val op: AlertOp, val watch: AlertWatch?) : Action {
+        override val requiresApproval get() = op != AlertOp.List
+        override val approvalCategory
+            get() = if (requiresApproval) ApprovalCategory.AlarmsAndReminders else ApprovalCategory.ReadOnly
     }
     data class CalendarControl(
         val op: CalendarOp,
@@ -428,6 +436,19 @@ internal object PhoneTools {
         )
         .put(
             declaration(
+                "notification_alerts",
+                "Alert the user later, whenever a matching phone notification arrives (for example: tell me if John messages). " +
+                    "add needs app, sender or word, and all that are given must match. remove takes the same fields. " +
+                    "list and clear take none. Changes ask approval.",
+                listOf("op"),
+                FieldSpec("op", "STRING", listOf("add", "list", "remove", "clear")),
+                FieldSpec("app", "STRING"),
+                FieldSpec("sender", "STRING"),
+                FieldSpec("word", "STRING")
+            )
+        )
+        .put(
+            declaration(
                 "home_assistant",
                 "Read Home Assistant entity states or call a service (call_service asks approval).",
                 listOf("op"),
@@ -556,6 +577,16 @@ internal object PhoneTools {
                         Action.CountdownEvents(op, title, null)
                     }
                 }
+            }
+
+            "notification_alerts" -> {
+                if (!onlyKeys("op", "app", "sender", "word")) return null
+                val op = AlertOp.entries.firstOrNull { it.name.equals(string("op", 16), ignoreCase = true) } ?: return null
+                val (appOk, app) = optionalString("app", 60)
+                val (senderOk, sender) = optionalString("sender", 60)
+                val (wordOk, word) = optionalString("word", 60)
+                if (!appOk || !senderOk || !wordOk) return null
+                alertAction(op, AlertWatch(app, sender, word))
             }
 
             "set_reminder" -> {
@@ -876,6 +907,7 @@ internal object PhoneTools {
                 ObsidianOp.Read -> "Read Obsidian note?" to "Read \"${action.noteName}\""
                 ObsidianOp.Search -> "Search Obsidian vault?" to "Search for \"${action.query}\""
             }
+            is Action.NotificationAlert -> alertReviewCopy(action)
             is Action.ContactsLookup -> "Look up contact?" to action.query
             is Action.NotificationReader -> "Read notifications?" to "Read up to ${action.limit} recent notifications"
             is Action.DocumentReview -> "Review document?" to action.prompt

@@ -82,10 +82,12 @@ class JarvisNotificationListener : NotificationListenerService() {
                 postedAt = item.postTime
             )
         )
+        NotificationAlerts.onPosted(this, item, title, text)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         sbn?.key?.let(NotificationInbox::remove)
+        sbn?.key?.let(NotificationAlerts::onRemoved)
     }
 }
 

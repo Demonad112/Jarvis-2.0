@@ -90,7 +90,7 @@ internal object InstantCommands {
         }
         remindLast.groups(sentence)?.let { (title, amount) -> return reminder(title, amount) }
         remindFirst.groups(sentence)?.let { (amount, title) -> return reminder(title, amount) }
-        return null
+        return matchAlertCommand(sentence)
     }
 
     private val LEVELS = setOf("volume", "brightness")
