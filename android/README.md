@@ -15,7 +15,7 @@ The app stores the key using Android Keystore and sends it to Google only in the
 
 | Runs at once | Asks first |
 |---|---|
-| Battery and device status, network check, web search, weather | Reminders, alarms and timers |
+| Battery and device status, network check, web search, weather | Reminders, alarms, timers and notification alerts |
 | Reading lists and countdowns | Changing lists and countdowns |
 | | Flashlight, volume, do not disturb, brightness |
 | | Opening apps, Maps and Settings; media search and keys |
@@ -26,6 +26,7 @@ The app stores the key using Android Keystore and sends it to Google only in the
 - One request can take a few steps, such as "Find Mum's number and text her I'm late": at most 3 rounds and 5 actions. If you decline a question or it expires, the remaining actions are skipped. Later rounds can only look up contacts, calendar, notifications, weather and battery, open a draft, start a call, send a reply, or set a reminder. Once JARVIS has read text from outside (web, notifications, notes, documents, calendar, contacts, device names or Home Assistant), every further action in that request asks first.
 - A question expires after 90 seconds. Drafts open in the other app and you send them yourself.
 - Weather comes from Open-Meteo, which receives the place you name. Web search uses Google Search through your Gemini key.
+- Say "tell me if John messages" or "let me know if WhatsApp mentions the meeting" to be alerted when such a notification arrives. Say "list my alerts", "stop alerts for John" or "clear my alerts" to manage them. This needs notification listener access under **System → Settings**. Matching happens on the phone. With JARVIS open and quiet it says a short line in a voice on the phone; otherwise you get a notification. Neither holds the message's text.
 - Open **System → Reminders → Notification access** before testing delivery. Exact timing is optional and uses Android's special **Alarms & reminders** access. Approximate delivery can be delayed by the OS.
 - On-device speech recognition and offline playback depend on the device's language packs and installed services. System speech recognition is opt-in and may use the installed provider's network service. The mic is used in the foreground. The HUD waveform uses microphone levels when the recognition service supplies them. The orb follows Android’s animation setting.
 - **Stop** cancels capture, the current model request or pending approval, and playback. A reminder already scheduled can be cancelled on the Reminders screen.

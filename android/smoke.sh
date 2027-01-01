@@ -108,3 +108,4 @@ adb shell settings put system font_scale 1.0
 adb shell settings put global animator_duration_scale 1
 adb shell rm /sdcard/jarvis-smoke.xml
 rm "$captures/ui.xml"
+bash alert_check.sh

@@ -1,6 +1,7 @@
 package com.demonad112.jarvis
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -65,6 +66,7 @@ class MainActivity : ComponentActivity() {
     private var dictated by mutableStateOf<String?>(null)
     private var foreground = false
     private var accessChecks by mutableStateOf(0)
+    private val alertSpeaker = ::sayAlert
 
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         micAllowed = granted
@@ -122,6 +124,7 @@ class MainActivity : ComponentActivity() {
         micAllowed = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PERMISSION_GRANTED
         voice.refreshRecognition()
         vm.recoverAlarms()
+        NotificationAlerts.speaker = alertSpeaker
     }
 
     override fun onPause() {
@@ -132,6 +135,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         foreground = false
+        if (NotificationAlerts.speaker === alertSpeaker) NotificationAlerts.speaker = null
         voice.cancelCapture()
         voice.stopPlayback()
         super.onStop()
@@ -182,6 +186,26 @@ class MainActivity : ComponentActivity() {
             permissionDestination = destination
             microphone.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    /** Says a notification alert with a voice on the phone, unless JARVIS is listening, thinking or speaking or a call rings. */
+    private fun sayAlert(line: String, failed: () -> Unit): Boolean {
+        val quiet = foreground && !getSystemService(KeyguardManager::class.java).isKeyguardLocked &&
+            voice.capture == Capture.OFF && !voice.playbackPending && vm.spoken == null &&
+            !vm.busy && !vm.testing && IncomingCalls.ringing.value == null
+        if (!quiet) return false
+        val piper = vm.offlineSpeech(line)
+        if (piper == null && !voice.canSpeak) return false
+        vm.report(line)
+        if (piper == null) {
+            voice.speak(line, vm.voicePreset.localeTag)
+        } else {
+            voice.speakPieces(voice.markSynthesisStarting(), piper.generate) { _, _ ->
+                voice.stopPlayback()
+                failed()
+            }
+        }
+        return true
     }
 
     private fun stopTurn() {
