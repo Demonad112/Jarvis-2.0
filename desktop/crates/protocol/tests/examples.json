@@ -191,6 +191,20 @@
     {
       "type": "development.leave",
       "payload": {}
+    },
+    {
+      "type": "focus.start",
+      "payload": {
+        "minutes": 1
+      }
+    },
+    {
+      "type": "focus.cancel",
+      "payload": {}
+    },
+    {
+      "type": "focus.open",
+      "payload": {}
     }
   ],
   "events": [
@@ -744,6 +758,36 @@
       "type": "microphone",
       "payload": {
         "mic": "heard"
+      }
+    },
+    {
+      "type": "focus",
+      "payload": {
+        "now": [
+          {
+            "stopped": "Привет, o‘zbek",
+            "due": "Привет, o‘zbek",
+            "timer": [
+              {
+                "phase": "break",
+                "title": "Привет, o‘zbek",
+                "told": "Привет, o‘zbek",
+                "share": 0.5
+              }
+            ],
+            "last": "Привет, o‘zbek",
+            "minutes": 1,
+            "shortcut": "Привет, o‘zbek"
+          }
+        ]
+      }
+    },
+    {
+      "type": "action",
+      "payload": {
+        "asked": "Привет, o‘zbek",
+        "status": "done",
+        "text": "Привет, o‘zbek"
       }
     },
     {

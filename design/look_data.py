@@ -226,6 +226,78 @@ def _day(told: dict):
     return board, day, clock, meeting
 
 
+def development(told: dict) -> dict:
+    """The Development view and the demo board, filled by the parts of the core
+    that do it."""
+    from core import focus, instant_commands, outcome, stopped_at
+    from core.i18n import t
+    from jarvis_core import focus_card
+    from jarvis_core.remote import m
+
+    project = told["work"]
+
+    def view(asks: bool) -> m.DevelopmentShown:
+        info = m.DevelopmentInfo(
+            project="" if asks else project,
+            folder="C:\\Users\\Mark\\Documents\\Kitchen",
+            asks=asks,
+            projects=[project, told["city"][0]],
+            push_to_talk=not asks,
+            keys="Ctrl+Space",
+        )
+        return m.DevelopmentShown(now=[info])
+
+    def start(**more) -> m.FocusShown:
+        given = {
+            "stopped": focus_card._stopped(project, NOW),
+            "due": focus_card._due(NOW, None),
+            "timer": [],
+            "last": "",
+            "minutes": focus.MINUTES,
+            "shortcut": "Visual Studio Code",
+        }
+        return m.FocusShown(now=[m.FocusInfo(**given | more)])
+
+    stopped_at.forget()
+    empty = start(
+        due=t("Nothing with a date is known."),
+        shortcut="",
+    )
+    stopped_at.note(topic=told["about"], project=project, now=NOW - timedelta(days=1))
+    began = NOW.timestamp() - 600
+    block = focus.Block("focus", focus.MINUTES, project, began, began + 1500)
+    ended = focus.Ended("missed", focus.MINUTES, 0, project, NOW.timestamp())
+
+    def action(asked: str, command: str, result: str) -> m.ActionTold:
+        fast = instant_commands.match(command) or instant_commands.FastMatch(
+            "open_app", {}, "Opening {app}.", {"app": asked}
+        )
+        receipt = instant_commands.receipt_of(fast, result, t)
+        return m.ActionTold(asked=asked, status=receipt.status, text=receipt.text)
+
+    volume = ("volume 30", "volume 30")
+    return {
+        "development choose": view(True),
+        "development on": view(False),
+        "focus empty": empty,
+        "focus start": start(last=focus_card._last(ended, NOW)),
+        "focus running": start(timer=[focus_card._running(block, NOW.timestamp())]),
+        "action opened": action(
+            "Visual Studio Code", "", outcome.unverified("open_app", "-")
+        ),
+        "action done": action(*volume, outcome.done("computer_settings", volume=30)),
+        "action unverified": action(
+            *volume,
+            outcome.unverified("computer_settings", "-", volume=12, asked=30),
+        ),
+        "action failed": action(
+            *volume, outcome.failed("computer_settings", "no device")
+        ),
+        "action pending": action(*volume, "[CONFIRMATION_PENDING]"),
+        "action blocked": action(*volume, "Action cancelled: Computer control is Off."),
+    }
+
+
 def windows(language: str) -> dict[str, dict]:
     """Name of the window: the message of the core that fills it."""
     from core import cards, day_brief, open_items, tool_policy, work_list
@@ -343,6 +415,7 @@ def windows(language: str) -> dict[str, dict]:
         quiz=[],
     )
     found["text"] = m.Content(key="", title=told["work"], text=told["answer"])
+    found |= development(told)
     result = {
         name: {"type": one.type, "payload": one.model_dump(mode="json")}
         for name, one in found.items()

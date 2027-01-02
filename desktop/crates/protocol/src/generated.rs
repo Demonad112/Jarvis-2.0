@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 18;
+pub const MINOR: i64 = 19;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -339,6 +339,30 @@ pub enum Mic {
     Heard,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ActionStatus {
+    #[serde(rename = "pending")]
+    Pending,
+    #[serde(rename = "blocked")]
+    Blocked,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "unverified")]
+    Unverified,
+    #[serde(rename = "started")]
+    Started,
+    #[serde(rename = "done")]
+    Done,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FocusPhase {
+    #[serde(rename = "focus")]
+    Focus,
+    #[serde(rename = "break")]
+    Break,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChatInfo {
     pub id: String,
@@ -366,6 +390,26 @@ pub struct DevelopmentInfo {
     pub projects: Vec<String>,
     pub push_to_talk: bool,
     pub keys: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FocusTimer {
+    pub phase: FocusPhase,
+    pub title: String,
+    pub told: String,
+    pub share: f64,
+}
+
+/// The start card, from what is on this computer. Each line says so when
+/// there is nothing to tell.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FocusInfo {
+    pub stopped: String,
+    pub due: String,
+    pub timer: Vec<FocusTimer>,
+    pub last: String,
+    pub minutes: i64,
+    pub shortcut: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -756,6 +800,21 @@ pub enum Command {
     #[serde(rename = "development.leave")]
     LeaveDevelopment {
     },
+    /// Start the focus timer, for the project that was chosen.
+    #[serde(rename = "focus.start")]
+    StartFocus {
+        minutes: i64,
+    },
+    /// End it now, also one that was started by voice.
+    #[serde(rename = "focus.cancel")]
+    CancelFocus {
+    },
+    /// The button for the program or folder in the settings. It names neither:
+    /// the core takes what the person has saved, through the gateway as any request.
+    /// What came of it follows as `action`.
+    #[serde(rename = "focus.open")]
+    OpenShortcut {
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1001,6 +1060,20 @@ pub enum Event {
     #[serde(rename = "microphone")]
     MicrophoneShown {
         mic: Mic,
+    },
+    /// Sent while the Development preset is on, whenever something of it changes.
+    /// None while JARVIS is locked.
+    #[serde(rename = "focus")]
+    FocusShown {
+        now: Vec<FocusInfo>,
+    },
+    /// What came of a command that was done on this computer without the model.
+    /// One that waits for an approval, or has only begun, is told again at its end.
+    #[serde(rename = "action")]
+    ActionTold {
+        asked: String,
+        status: ActionStatus,
+        text: String,
     },
     #[serde(rename = "closing")]
     Closing {

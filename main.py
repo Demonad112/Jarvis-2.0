@@ -135,6 +135,7 @@ import json
 import os
 import logging
 import traceback
+from collections.abc import Callable
 from datetime import datetime
 from core.runtime_paths import PATHS, initialize_user_data
 
@@ -165,6 +166,7 @@ from memory.memory_manager import (
 # system_status).
 from core import cards, outcome
 from core.day_brief import Day
+from core.focus import shortcut_name
 from core.mail_ahead import Mail
 from core.system import idle
 from core.engine_choice import EngineChoice
@@ -190,6 +192,7 @@ from memory.config_manager import (
     get_read_answers,
     get_duck_media_on_listen,
     get_ignore_system_audio,
+    get_focus_shortcut,
     get_instant_commands_enabled,
     get_speech_gate_enabled,
     get_voice_id_enabled,
@@ -866,6 +869,7 @@ class JarvisLive:
         self.ui.microphone = self._microphone
         self.ui.on_text_command = self._on_text_command
         self.ui.why_not_now = self._why_not_now
+        self.ui.open_shortcut = self._open_shortcut
         self.ui.on_remote_clicked = self._make_remote_key
         self.ui.on_interrupt = self.interrupt
         self.ui.on_stop_everything = self.stop_everything
@@ -932,6 +936,7 @@ class JarvisLive:
             said=self._said_today,
             finished=self._tasks_done_on,
         )
+        self.ui.next_event = self.day.next_event
         self.mail = Mail(
             cards.board(),
             blocked=lambda: self._tool_blocked("mail", False),
@@ -1406,11 +1411,49 @@ class JarvisLive:
         def later(receipt: instant_commands.Receipt) -> None:
             self.ui.write_chat_log(f"{self._asst_name}: {receipt.text}", chat_id)
 
+        return self._do_here(fast, text, later).text
+
+    def _do_here(
+        self,
+        fast: instant_commands.FastMatch,
+        asked: str,
+        later: Callable[[instant_commands.Receipt], None] = lambda _: None,
+    ) -> instant_commands.Receipt:
+        """One local action through ToolGateway. An interface that shows receipts
+        gets it, and once more when a waiting or started one has ended."""
+        show = getattr(self.ui, "show_receipt", None)
+        turn, over = threading.Lock(), []
+
+        def told(receipt: instant_commands.Receipt, *, end: bool) -> None:
+            with turn:  # a quick end may come before the first word
+                if end:
+                    over.append(True)
+                if show is not None and (end or not over):
+                    show(asked, receipt.status, receipt.text)
+
+        def ended(receipt: instant_commands.Receipt) -> None:
+            told(receipt, end=True)
+            later(receipt)
+
         self._stopped = False  # a new request, as any other typed or spoken one
         receipt = instant_commands.dispatch(
-            fast, self._tools, caller=self._tool_caller(), translate=i18n.t, later=later
+            fast, self._tools, caller=self._tool_caller(), translate=i18n.t, later=ended
         )
-        return receipt.text
+        told(receipt, end=False)
+        return receipt
+
+    def _open_shortcut(self) -> None:
+        """What the person has saved for their focus sessions."""
+        name = get_focus_shortcut()
+        if not name or self.ui.auth_locked:
+            return
+        shown = shortcut_name(name)
+        fast = instant_commands.FastMatch(
+            "open_app", {"app_name": name}, "Opening {app}.", {"app": shown}
+        )
+        threading.Thread(
+            target=self._do_here, args=(fast, shown), daemon=True, name="shortcut"
+        ).start()
 
     def _why_not_now(self, text: str, chat_id: str) -> str:
         """Why a message cannot be taken now, for an interface that asks before

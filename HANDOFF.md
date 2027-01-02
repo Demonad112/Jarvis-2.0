@@ -1,3 +1,17 @@
+# Handoff: focus session and demo board (Windows, 2027-01-01)
+
+Section 2, last part, of the "selected changes" plan, which is complete with this. The merge publishes the one Windows release for PR 55, 57 and this one. Use is described in `docs/CLI.md`.
+
+- One timer: `core/focus.py`. `plugins/pomodoro.py` only speaks and draws for it now; what the card starts has no breaks and makes no model request. A block is in `focus.json` while it runs. After a restart it goes on to the same end, without breaks; if the end passed meanwhile, also during sleep, it is told as missed and not counted. Daily totals are still in `pomodoro_state.json`.
+- The start card: `jarvis_core/focus_card.py` writes every line, `_tell_focus` in `remote.py` sends it (event `focus`, IPC MINOR 19) when it changes, and looks again every 10 seconds while Development is on. The window counts no time. `Day.next_event` gives the calendar as it was read last, never a request.
+- The shortcut: setting `focus_shortcut`, command `focus.open`, which names nothing; `JarvisLive._open_shortcut` takes what is saved through ToolGateway as `open_app`. That tool opens a folder now, but only one the person has named (`projects.own_folder`); no system says whether it was shown, so that is unverified.
+- Receipts: `JarvisLive._do_here` runs a local command and tells the window its status (event `action`), again at the end of one that waited or started. Any other interface needs only a method `show_receipt`.
+- The board: `desktop/crates/app/src/board.rs`, opened by `Desk::open_board`. It says "volume 30" or "volume 50" into the open chat like a typed message, so no command runs a tool. An answer without a receipt (instant commands switched off) is shown as not confirmed. Its orb moves although the preset keeps the rest still; it closes with Development, and `closing_the_board_ends_all_that_moves` proves that nothing of it is left.
+- `windows.json` has the new windows; only these entries were made anew. The look checks (Linux or macOS) pass for them in three languages.
+- Not verified: the real Surface. Calculator is not on the board, because opening a program is not checked reliably enough.
+
+---
+
 # Handoff: `jarvis dev`, the Development preset (Windows, 2027-01-01)
 
 Section 2, first part, of the "selected changes" plan. The focus session and the demo board come next and build on it. Use is described in `docs/CLI.md`.

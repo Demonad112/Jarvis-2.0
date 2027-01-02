@@ -1,6 +1,6 @@
 //! Every text of the window in English, Russian and Uzbek.
 
-use jarvis_protocol::{Mic, State};
+use jarvis_protocol::{ActionStatus, Mic, State};
 
 use crate::link::Reason;
 
@@ -87,6 +87,27 @@ words! {
         "Микрофон открыт. Сейчас ничего не отправляется.",
         "Mikrofon ochiq. Hozir hech narsa yuborilmayapti.";
     MicClosed: "No microphone is open.", "Микрофон не открыт.", "Mikrofon ochilmagan.";
+    Focus: "Focus", "Фокус", "Fokus";
+    Break: "Break", "Перерыв", "Tanaffus";
+    StartFocus: "Start focus · {} min", "Начать фокус · {} мин", "Fokusni boshlash · {} daqiqa";
+    CancelFocus: "Cancel focus", "Прервать фокус", "Fokusni bekor qilish";
+    OpenIt: "Open {}", "Открыть {}", "{}ni ochish";
+    DemoBoard: "Demo board", "Демо-доска", "Namoyish taxtasi";
+    BoardTold: "One real action on this computer, and what came of it. It needs no model and no network.",
+        "Одно настоящее действие на этом компьютере и его итог. Без модели и без сети.",
+        "Bu kompyuterda bitta haqiqiy amal va uning natijasi. Model ham, tarmoq ham kerak emas.";
+    BoardVolume: "Set the volume to {}%", "Поставить громкость {}%", "Ovozni {}% qilish";
+    BoardNothing: "Nothing was tried yet.", "Пока ничего не пробовали.", "Hali hech narsa sinalmadi.";
+    BoardAsked: "Asked", "Запрошено", "Soʻraldi";
+    BoardLost: "The connection ended before an answer came. Whether it was done is not known.",
+        "Связь прервалась до ответа. Сделано ли это, неизвестно.",
+        "Javob kelguncha aloqa uzildi. Bajarilgani nomaʼlum.";
+    ActionPending: "Waits for your approval", "Ждёт вашего разрешения", "Ruxsatingizni kutmoqda";
+    ActionBlocked: "Blocked", "Заблокировано", "Toʻsildi";
+    ActionFailed: "Failed", "Не получилось", "Bajarilmadi";
+    ActionUnverified: "Not confirmed", "Не подтверждено", "Tasdiqlanmadi";
+    ActionStarted: "Started, not finished", "Начато, не закончено", "Boshlandi, tugamadi";
+    ActionDone: "Done and checked", "Сделано и проверено", "Bajarildi va tekshirildi";
     Stopped: "Not running", "Не работает", "Ishlamayapti";
     Placeholder: "Say it or type it", "Скажите или напишите", "Ayting yoki yozing";
     VersionLooking: "Looking for a newer version…", "Ищу новую версию…", "Yangi versiya qidirilmoqda…";
@@ -413,6 +434,17 @@ pub fn of_mic(mic: Mic) -> Word {
         Mic::Waiting => Word::MicWaiting,
         Mic::Paused => Word::MicPaused,
         Mic::Heard => Word::MicHeard,
+    }
+}
+
+pub fn of_action(status: ActionStatus) -> Word {
+    match status {
+        ActionStatus::Pending => Word::ActionPending,
+        ActionStatus::Blocked => Word::ActionBlocked,
+        ActionStatus::Failed => Word::ActionFailed,
+        ActionStatus::Unverified => Word::ActionUnverified,
+        ActionStatus::Started => Word::ActionStarted,
+        ActionStatus::Done => Word::ActionDone,
     }
 }
 

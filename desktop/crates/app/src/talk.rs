@@ -1,7 +1,8 @@
 //! What the window knows. No drawing here, so it can be tested on its own.
 
 use jarvis_protocol::{
-    CardInfo, Command, Danger, DevelopmentInfo, ErrorCode, Event, Mic, Role, Severity, State,
+    ActionStatus, CardInfo, Command, Danger, DevelopmentInfo, ErrorCode, Event, FocusInfo, Mic,
+    Role, Severity, State,
 };
 
 use crate::link::{Reason, Update};
@@ -63,6 +64,10 @@ pub struct Talk {
     pub development: Option<DevelopmentInfo>,
     /// What becomes of the sound; told only while that preset is on.
     pub mic: Mic,
+    /// The start card and the timer; told only while that preset is on.
+    pub focus: Option<FocusInfo>,
+    /// What came of the last local action, and what it was.
+    pub action: Option<(String, ActionStatus, String)>,
     waiting: bool,
     /// Something was approved; how it went is told in a remark.
     approved: bool,
@@ -94,6 +99,8 @@ impl Talk {
             cards: 0,
             development: None,
             mic: Mic::Closed,
+            focus: None,
+            action: None,
             waiting: false,
             approved: false,
             working: false,
@@ -134,6 +141,9 @@ impl Talk {
             Update::Stopped(reason) => {
                 self.core = Core::Stopped(reason);
                 self.mic = Mic::Closed;
+                // Its time would stand still.
+                self.focus = None;
+                self.action = None;
                 self.question = None;
                 self.trusted.clear();
                 self.card = None;
@@ -178,6 +188,8 @@ impl Talk {
                 // Told anew right after this, if it is on.
                 self.development = None;
                 self.mic = Mic::Closed;
+                self.focus = None;
+                self.action = None;
                 self.language = Language::from_code(&language);
                 self.core = Core::Running(state);
                 self.muted = muted;
@@ -260,6 +272,12 @@ impl Talk {
             }
             Event::DevelopmentShown { now } => self.development = now.into_iter().next(),
             Event::MicrophoneShown { mic } => self.mic = mic,
+            Event::FocusShown { now } => self.focus = now.into_iter().next(),
+            Event::ActionTold {
+                asked,
+                status,
+                text,
+            } => self.action = Some((asked, status, text)),
             // Its button stands in the view of Development.
             Event::SettingTold { id, ok, text } => {
                 if id == "push_to_talk" && !ok && self.development.is_some() {
@@ -410,6 +428,7 @@ impl Talk {
 
     pub fn clear(&mut self) {
         self.body = None;
+        self.action = None;
         self.covered = None;
         self.heard.clear();
         self.note.clear();
@@ -423,6 +442,11 @@ impl Talk {
             || self.body.is_some()
             || !self.heard.is_empty()
             || !self.note.is_empty()
+    }
+
+    /// What is asked now is taken: there is a core, and it is not locked.
+    pub fn takes(&self) -> bool {
+        matches!(self.core, Core::Running(state) if state != State::Locked)
     }
 
     /// A core is there to take requests.

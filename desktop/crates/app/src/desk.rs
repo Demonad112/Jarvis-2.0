@@ -7,6 +7,7 @@ use jarvis_protocol::{
     Command, Curve, Event, LessonAct, Meter, RecordPage, Row, State, WindowsAct,
 };
 
+use crate::board::{self, Board};
 use crate::book::{self, Book};
 use crate::first::{self, Answer, First, Offer};
 use crate::lesson::{self, Lesson};
@@ -66,6 +67,9 @@ pub struct Desk {
     /// Closed by the person; older steps may still arrive until the core agrees.
     lesson_closing: bool,
     tour: Option<Office<Tour>>,
+    board: Option<Office<Board>>,
+    /// The newest, for a board that is still being opened.
+    board_now: Option<board::Now>,
     first: Option<Office<First>>,
     /// The newest offer, for a window that is still being opened.
     offer: Option<Offer>,
@@ -117,6 +121,8 @@ impl Desk {
             lesson: None,
             lesson_closing: false,
             tour: None,
+            board: None,
+            board_now: None,
             first: None,
             offer: None,
             new: None,
@@ -127,6 +133,7 @@ impl Desk {
     }
 
     pub fn learn(&mut self, update: &Update, cx: &mut Context<Self>) {
+        self.with_board(cx, |view, cx| view.learn(update, cx));
         match update {
             Update::Event(event) => self.happen(event.clone(), cx),
             Update::Version(_) | Update::Called | Update::Development(_) => {} // see assistant.rs
@@ -397,13 +404,20 @@ impl Desk {
 
     /// Whether there is anything to arrange.
     pub fn has_windows(&self) -> bool {
-        !self.shown.is_empty() || self.lesson.is_some() || self.tour.is_some()
+        !self.shown.is_empty()
+            || self.lesson.is_some()
+            || self.tour.is_some()
+            || self.board.is_some()
     }
 
     /// All of them to the front, side by side. The largest one chooses first.
     pub fn arrange(&mut self, cx: &mut Context<Self>) {
         let lesson = self.lesson.as_ref().and_then(|class| class.view.clone());
         let tour = self.tour.as_ref().and_then(|office| office.view.clone());
+        let board = self.board.as_ref().and_then(|office| office.view.clone());
+        if let Some(board) = &board {
+            board.read(cx).make_room();
+        }
         if let Some(lesson) = &lesson {
             lesson.read(cx).make_room();
         }
@@ -419,6 +433,9 @@ impl Desk {
         if let Some(tour) = tour {
             tour.update(cx, |tour, cx| tour.settle(cx));
         }
+        if let Some(board) = board {
+            board.update(cx, |board, cx| board.settle(cx));
+        }
         for one in self.shown.values() {
             one.sheet.update(cx, |sheet, cx| sheet.settle(cx));
         }
@@ -427,6 +444,7 @@ impl Desk {
     /// As if the person had closed each of them.
     fn close_windows(&mut self, cx: &mut Context<Self>) {
         self.close_tour(cx);
+        self.close_board(cx);
         for name in self.shown.keys().cloned().collect::<Vec<_>>() {
             if let Name::Panel(key) = &name {
                 self.closing.insert(key.clone());
@@ -771,6 +789,94 @@ impl Desk {
         }
     }
 
+    // ── the demo board ───────────────────────────────────────────────────────
+
+    fn with_board(
+        &self,
+        cx: &mut Context<Self>,
+        what: impl FnOnce(&mut Board, &mut Context<Board>),
+    ) {
+        if let Some(view) = self.board.as_ref().and_then(|one| one.view.as_ref()) {
+            view.update(cx, what);
+        }
+    }
+
+    /// What the board shows of JARVIS; None ends it, for it belongs to
+    /// Development. Without a board nothing is done here.
+    pub fn tell_board(&mut self, now: Option<board::Now>, cx: &mut Context<Self>) {
+        let Some(now) = now else {
+            return self.close_board(cx);
+        };
+        if self.board.is_some() {
+            self.with_board(cx, |view, cx| view.show(now.clone(), cx));
+            self.board_now = Some(now);
+        }
+    }
+
+    /// How loud the voice is. Only an open board listens to it.
+    pub fn hear(&self, level: f32, cx: &mut Context<Self>) {
+        self.with_board(cx, |view, cx| view.hear(level, cx));
+    }
+
+    /// Opened by hand, from the Development view.
+    pub fn open_board(&mut self, now: board::Now, cx: &mut Context<Self>) {
+        if let Some(office) = &self.board {
+            if let Some(view) = office.view.clone() {
+                let window = view.read(cx).window;
+                cx.defer(move |cx| {
+                    let _ = window.update(cx, |_, window, cx| view.read(cx).raise(window, cx));
+                });
+            }
+            return;
+        }
+        let (link, places) = (self.link.clone(), self.places.clone());
+        let desk = cx.weak_entity();
+        self.board_now = Some(now.clone());
+        let bounds = first_place(board::first_size(), cx);
+        let opened = cx.open_window(floating(bounds), move |window, cx| {
+            let newest = desk.read_with(cx, |desk, _| desk.board_now.clone());
+            let now = newest.ok().flatten().unwrap_or(now);
+            let view = cx.new(|cx| Board::new(now, link, desk.clone(), places, window, cx));
+            let _ = desk.update(cx, |desk, _| {
+                if let Some(office) = &mut desk.board {
+                    office.view = Some(view.clone());
+                }
+            });
+            cx.new(|cx| base::Root::new(view, window, cx).bg(transparent_black()))
+        });
+        let opening = cx.spawn(async move |desk, cx| {
+            if let Err(error) = opened.await {
+                eprintln!("the demo board could not be opened: {error}");
+                let _ = desk.update(cx, |desk, cx| desk.board_closed(cx));
+            }
+        });
+        self.board = Some(Office {
+            view: None,
+            _opening: opening,
+        });
+        cx.notify();
+    }
+
+    /// The person closed it; the window goes by itself.
+    pub fn board_closed(&mut self, cx: &mut Context<Self>) {
+        self.board = None;
+        self.board_now = None;
+        cx.notify();
+    }
+
+    fn close_board(&mut self, cx: &mut Context<Self>) {
+        self.board_now = None;
+        if let Some(view) = self.board.take().and_then(|office| office.view) {
+            cx.notify();
+            let window = view.read(cx).window;
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, cx| {
+                    view.update(cx, |view, cx| view.go_back(window, cx));
+                });
+            });
+        }
+    }
+
     pub fn try_example(&mut self, act: Act, text: String, cx: &mut Context<Self>) {
         match act {
             Act::Say => self.link.send(Command::Send {
@@ -892,6 +998,7 @@ impl Desk {
         }
         self.end_lesson(cx);
         self.close_tour(cx);
+        self.close_board(cx);
         self.close_first(cx);
         self.close_settings(cx);
         self.close_book(cx);
@@ -905,6 +1012,11 @@ impl Desk {
     #[cfg(test)]
     pub fn tour(&self) -> Option<Entity<Tour>> {
         self.tour.as_ref()?.view.clone()
+    }
+
+    #[cfg(test)]
+    pub fn board(&self) -> Option<Entity<Board>> {
+        self.board.as_ref()?.view.clone()
     }
 
     #[cfg(test)]

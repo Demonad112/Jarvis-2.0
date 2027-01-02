@@ -1584,6 +1584,19 @@
     "Not done: {reason}": "Не сделано: {reason}",
     "That did not work: {reason}": "Не получилось: {reason}",
     "I am asleep. Wake me first, then send this.": "Я сплю. Сначала разбудите меня, потом отправьте это.",
-    "I am still connecting, and too many messages wait already. Send this again in a moment.": "Я ещё подключаюсь, и в очереди уже слишком много сообщений. Отправьте это чуть позже."
+    "I am still connecting, and too many messages wait already. Send this again in a moment.": "Я ещё подключаюсь, и в очереди уже слишком много сообщений. Отправьте это чуть позже.",
+    "Next: {what}": "Дальше: {what}",
+    "Nothing with a date is known.": "Дел со сроком пока нет.",
+    "No earlier work on this project is noted yet.": "О прошлой работе над этим проектом записей пока нет.",
+    "No earlier work is noted yet.": "О прошлой работе записей пока нет.",
+    "{minutes} min left, until {time}": "Осталось {minutes} мин, до {time}",
+    "{minutes} min, until {time}": "{minutes} мин, до {time}",
+    "Focus session finished": "Фокус-сессия окончена",
+    "Finished at {time}: {minutes} min.": "Закончено в {time}: {minutes} мин.",
+    "Ended early at {time}, after {minutes} min. It was not counted.": "Прервано в {time}, через {minutes} мин. Не засчитано.",
+    "A session was to end at {time}, but JARVIS was closed or the computer slept. It was not counted.": "Сессия должна была закончиться в {time}, но JARVIS был закрыт или компьютер спал. Она не засчитана.",
+    "A focus session is running already.": "Фокус-сессия уже идёт.",
+    "Open beside a focus session": "Открыть рядом с фокус-сессией",
+    "The name of a program, or a folder. It becomes a button in the Development view.": "Название программы или папка. Это станет кнопкой в режиме разработки."
   }
 }

@@ -379,6 +379,14 @@ class Settings:
                         limit=4000,
                         kind="long",
                     ),
+                    _text(
+                        "focus_shortcut",
+                        "Open beside a focus session",
+                        c.get_focus_shortcut(),
+                        self._focus_shortcut,
+                        "The name of a program, or a folder. It becomes a button in the Development view.",
+                        limit=300,
+                    ),
                     Setting(
                         "workspace",
                         "folder",
@@ -508,6 +516,17 @@ class Settings:
             if one.folder and not Path(one.folder).expanduser().is_dir():
                 raise Refused(_t("“{path}” was not found.", path=one.folder))
         c.save_projects(text)
+
+    @staticmethod
+    def _focus_shortcut(text: str) -> None:
+        from memory import config_manager as c
+
+        looks_like_a_path = any(sign in text for sign in "\\/:")
+        if looks_like_a_path and not (
+            Path(text).expanduser().is_absolute() and Path(text).expanduser().is_dir()
+        ):
+            raise Refused(_t("“{path}” was not found.", path=text))
+        c.save_focus_shortcut(text)
 
     @staticmethod
     def _workspace(path: str) -> None:

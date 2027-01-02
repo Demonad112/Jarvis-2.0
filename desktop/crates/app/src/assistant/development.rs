@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::words;
-use jarvis_protocol::DevelopmentInfo;
+use jarvis_protocol::{DevelopmentInfo, FocusInfo, FocusPhase, FocusTimer};
 
 /// The projects to choose from may be many; further ones are reached by turning.
 const LONGEST_CHOICE: f32 = 132.0;
@@ -84,8 +84,118 @@ impl Assistant {
                 .gap(dp(space::THINGS))
                 .child(head)
                 .children(choice)
+                .children(self.focus_card(colors, cx))
                 .child(self.microphone_line(now, colors, cx)),
         )
+    }
+
+    /// What the demo board shows of JARVIS, while there may be one.
+    pub(super) fn board_now(&self) -> Option<board::Now> {
+        let now = self.talk.development.as_ref()?;
+        let language = self.talk.language;
+        Some(board::Now {
+            language,
+            look: self.talk.look(),
+            status: self.talk.status(),
+            mic: words::of_mic(self.talk.mic)
+                .say(language)
+                .replace("{}", &now.keys),
+            ready: self.talk.takes(),
+        })
+    }
+
+    /// Where the person stopped, what is due, and the timer. What is known is
+    /// told by the core; nothing here counts the time.
+    fn focus_card(
+        &self,
+        colors: &Colors,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let focus = self.talk.focus.as_ref()?;
+        let language = self.talk.language;
+        let line = |text: &String| {
+            div()
+                .w_full()
+                .text_size(dp(text::NOTE))
+                .text_color(colors.soft)
+                .line_clamp(3)
+                .child(text.clone())
+        };
+        let timer = focus.timer.first();
+        let about = match timer {
+            Some(_) => vec![&focus.due],
+            None => vec![&focus.last, &focus.stopped, &focus.due],
+        };
+        let about = about.into_iter().filter(|text| !text.is_empty());
+        let action = self.talk.action.as_ref();
+        let opened =
+            action.filter(|(asked, ..)| !focus.shortcut.is_empty() && *asked == focus.shortcut);
+        Some(
+            div()
+                .p(dp(space::PARTS))
+                .rounded(dp(round::BOX))
+                .bg(colors.rule.opacity(0.5))
+                .flex()
+                .flex_col()
+                .gap(dp(space::THINGS))
+                .children(timer.map(|timer| timer_view(timer, language, colors)))
+                .children(about.map(line))
+                .child(self.focus_buttons(focus, cx))
+                .children(opened.map(|(_, status, text)| {
+                    board::told(*status, text, language, colors).id("opened")
+                })),
+        )
+    }
+
+    fn focus_buttons(&self, focus: &FocusInfo, cx: &mut Context<Self>) -> Div {
+        let language = self.talk.language;
+        let minutes = focus.minutes;
+        let turn = if focus.timer.is_empty() {
+            let label = Word::StartFocus.say(language);
+            Button::new("start focus")
+                .primary()
+                .small()
+                .label(label.replace("{}", &minutes.to_string()))
+                .on_click(cx.listener(move |this, _, _, _| this.start_focus(minutes)))
+        } else {
+            Button::new("cancel focus")
+                .small()
+                .label(Word::CancelFocus.say(language))
+                .on_click(cx.listener(|this, _, _, _| this.cancel_focus()))
+        };
+        let open = (!focus.shortcut.is_empty()).then(|| {
+            let label = Word::OpenIt.say(language).replace("{}", &focus.shortcut);
+            Button::new("open shortcut")
+                .small()
+                .label(label)
+                .on_click(cx.listener(|this, _, _, cx| this.open_shortcut(cx)))
+        });
+        let board = Button::new("demo board")
+            .ghost()
+            .small()
+            .label(Word::DemoBoard.say(language))
+            .on_click(cx.listener(|this, _, _, cx| this.open_board(cx)));
+        actions().child(turn).children(open).child(board)
+    }
+
+    pub(super) fn start_focus(&mut self, minutes: i64) {
+        self.link.send(Command::StartFocus { minutes });
+    }
+
+    pub(super) fn cancel_focus(&mut self) {
+        self.link.send(Command::CancelFocus {});
+    }
+
+    pub(super) fn open_shortcut(&mut self, cx: &mut Context<Self>) {
+        self.talk.action = None;
+        self.link.send(Command::OpenShortcut {});
+        cx.notify();
+    }
+
+    pub(super) fn open_board(&mut self, cx: &mut Context<Self>) {
+        if let Some(now) = self.board_now() {
+            self.desk.update(cx, |desk, cx| desk.open_board(now, cx));
+        }
     }
 
     /// The folder belongs to none of the projects.
@@ -193,4 +303,46 @@ impl Assistant {
             )
             .child(turn)
     }
+}
+
+fn timer_view(timer: &FocusTimer, language: Language, colors: &Colors) -> impl IntoElement + use<> {
+    let phase = match timer.phase {
+        FocusPhase::Focus => Word::Focus,
+        FocusPhase::Break => Word::Break,
+    };
+    let phase = phase.say(language);
+    let title = if timer.title.is_empty() {
+        phase.to_owned()
+    } else {
+        format!("{phase} · {}", timer.title)
+    };
+    let share = (timer.share / 100.0).clamp(0.0, 1.0) as f32;
+    div()
+        .id("focus")
+        .role(Role::Status)
+        .aria_label(format!("{title}. {}", timer.told))
+        .flex()
+        .flex_col()
+        .gap(dp(space::THINGS))
+        .child(
+            div()
+                .font_weight(FontWeight::MEDIUM)
+                .line_clamp(2)
+                .child(title),
+        )
+        .child(timer.told.clone())
+        .child(
+            div()
+                .h(dp(4.0))
+                .w_full()
+                .rounded_full()
+                .bg(colors.rule)
+                .child(
+                    div()
+                        .h_full()
+                        .w(relative(share))
+                        .rounded_full()
+                        .bg(colors.live),
+                ),
+        )
 }

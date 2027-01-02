@@ -42,7 +42,7 @@ import subprocess
 import threading
 import time
 
-from core import appidentity, outcome, recent_files, work_list
+from core import appidentity, outcome, projects, recent_files, work_list
 from core.lazyimport import LazyModule, installed
 from core.system.opening import open_target
 
@@ -338,11 +338,26 @@ def _open_file(player, said: str) -> str:
     )
 
 
+def _open_folder(player, said: str) -> str:
+    """"" when it is none of the folders that the person has named."""
+    folder = projects.own_folder(said)
+    if folder is None:
+        return ""
+    try:
+        open_target(folder)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        return outcome.failed("open_app", f"it could not be opened: {error}")
+    _log(player, f"JARVIS: Opening {folder.name}")
+    return outcome.unverified(
+        "open_app", "the system was asked to show this folder", folder=str(folder)
+    )
+
+
 def open_app(parameters=None, response=None, player=None, session_memory=None) -> str:
     spoken = ((parameters or {}).get("app_name") or "").strip()
     if not spoken:
         return outcome.failed("open_app", "no application name was given")
-    if answer := _open_file(player, spoken):
+    if answer := _open_folder(player, spoken) or _open_file(player, spoken):
         return answer
 
     if _SYSTEM not in _LAUNCHERS:

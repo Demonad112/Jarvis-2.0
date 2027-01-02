@@ -229,6 +229,9 @@ def test_the_list_of_commands_is_closed():
         "development.enter",  # a preset of the look, and a folder as context only
         "development.project",  # one of the person's own projects, by its name
         "development.leave",
+        "focus.start",  # a timer of our own, by its minutes
+        "focus.cancel",
+        "focus.open",  # what the person saved, through the gateway; it names nothing
     }
 
 

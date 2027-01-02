@@ -1584,6 +1584,19 @@
     "Not done: {reason}": "Bajarilmadi: {reason}",
     "That did not work: {reason}": "Ishlamadi: {reason}",
     "I am asleep. Wake me first, then send this.": "Uxlayapman. Avval meni uyg'oting, keyin buni yuboring.",
-    "I am still connecting, and too many messages wait already. Send this again in a moment.": "Hali ulanyapman va navbatda xabarlar juda ko'p. Buni birozdan keyin qayta yuboring."
+    "I am still connecting, and too many messages wait already. Send this again in a moment.": "Hali ulanyapman va navbatda xabarlar juda ko'p. Buni birozdan keyin qayta yuboring.",
+    "Next: {what}": "Keyingisi: {what}",
+    "Nothing with a date is known.": "Muddatli ishlar hozircha yo‘q.",
+    "No earlier work on this project is noted yet.": "Bu loyiha bo‘yicha oldingi ishlar hali qayd etilmagan.",
+    "No earlier work is noted yet.": "Oldingi ishlar hali qayd etilmagan.",
+    "{minutes} min left, until {time}": "{minutes} daqiqa qoldi, {time} gacha",
+    "{minutes} min, until {time}": "{minutes} daqiqa, {time} gacha",
+    "Focus session finished": "Fokus vaqti tugadi",
+    "Finished at {time}: {minutes} min.": "{time} da tugadi: {minutes} daqiqa.",
+    "Ended early at {time}, after {minutes} min. It was not counted.": "{time} da to‘xtatildi, {minutes} daqiqadan keyin. Hisobga olinmadi.",
+    "A session was to end at {time}, but JARVIS was closed or the computer slept. It was not counted.": "Sessiya {time} da tugashi kerak edi, lekin JARVIS yopiq edi yoki kompyuter uxlayotgan edi. U hisobga olinmadi.",
+    "A focus session is running already.": "Fokus vaqti allaqachon ketyapti.",
+    "Open beside a focus session": "Fokus vaqtida ochish",
+    "The name of a program, or a folder. It becomes a button in the Development view.": "Dastur nomi yoki papka. U ishlab chiqish rejimida tugma bo‘ladi."
   }
 }

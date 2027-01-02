@@ -11,6 +11,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use jarvis_protocol::{Command, Event};
 
+use crate::board;
 use crate::copied::{Copied, System};
 use crate::desk::{Asked, Desk};
 use crate::intro;
@@ -467,7 +468,13 @@ impl Assistant {
             (Choice::Quit, Word::Quit),
         ];
         let preset = match self.talk.development {
-            Some(_) => format!(" · {}", Word::Development.say(language)),
+            Some(_) => {
+                let focus = self.talk.focus.as_ref();
+                let timer = focus.and_then(|focus| focus.timer.first());
+                let left = timer.map(|timer| format!(" · {}", timer.told));
+                let word = Word::Development.say(language);
+                format!(" · {word}{}", left.unwrap_or_default())
+            }
             None => String::new(),
         };
         Shown {
@@ -610,6 +617,8 @@ impl Assistant {
             _ => {}
         }
         if let Update::Event(Event::Level { value }) = update {
+            // The board moves also while everything else is quiet.
+            self.desk.update(cx, |desk, cx| desk.hear(value as f32, cx));
             if self.still() {
                 return;
             }
@@ -644,6 +653,7 @@ impl Assistant {
         let language = self.talk.language;
         if let Update::Refused(command, _) | Update::Unsent(command) = &update
             && let Command::Send { text, .. } | Command::GiveFiles { text, .. } = command
+            && !board::is_its_own(command)
         {
             self.give_back(text.clone(), window, cx);
         }
@@ -675,6 +685,8 @@ impl Assistant {
         }
         self.tell_beside();
         self.orb.show(self.talk.look());
+        let now = self.board_now();
+        self.desk.update(cx, |desk, cx| desk.tell_board(now, cx));
         self.used(window, cx);
         cx.notify();
     }
@@ -2295,6 +2307,213 @@ mod tests {
                 bench.view.update(bench.cx, |_, cx| cx.notify());
                 bench.cx.run_until_parked();
             }
+        }
+        assert_eq!((bench.sent)(), []);
+    }
+
+    fn focus(left: Option<&str>) -> Event {
+        let timer = left.map(|told| jarvis_protocol::FocusTimer {
+            phase: jarvis_protocol::FocusPhase::Focus,
+            title: "Website".into(),
+            told: told.into(),
+            share: 4.0,
+        });
+        Event::FocusShown {
+            now: vec![jarvis_protocol::FocusInfo {
+                stopped: "You stopped at: the front page".into(),
+                due: "Next: Send the quote".into(),
+                timer: timer.into_iter().collect(),
+                last: String::new(),
+                minutes: 25,
+                shortcut: "Notepad".into(),
+            }],
+        }
+    }
+
+    fn quiet(bench: &mut Bench<'_, impl Fn() -> Vec<Command>>) {
+        bench.view.update(bench.cx, |view, cx| view.open_eyes(cx));
+        let mut look = crate::look::tests::plain();
+        look.low = true;
+        bench.tell(Event::LookChanged { look });
+        bench.tell(development("Website", false));
+        (bench.sent)();
+    }
+
+    #[gpui_kit::test]
+    fn focus_is_started_and_cancelled_by_the_core_alone(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        quiet(&mut bench);
+        bench.tell(focus(None));
+        let view = bench.view.clone();
+        let tip = |bench: &mut Bench<_>| {
+            bench
+                .view
+                .read_with(bench.cx, |view, _| view.shown_beside().tip)
+        };
+        view.update(bench.cx, |view, _| view.start_focus(25));
+        assert_eq!((bench.sent)(), [Command::StartFocus { minutes: 25 }]);
+        assert!(!tip(&mut bench).contains("min"), "the core has not said so");
+        for left in ["25 min left, until 14:35", "24 min left, until 14:35"] {
+            bench.tell(focus(Some(left)));
+            assert!(tip(&mut bench).ends_with(left));
+            // The time is not counted here, so nothing waits for the next minute.
+            view.read_with(bench.cx, |view, _| {
+                assert!(view.frame.is_none() && view.following.is_none());
+            });
+        }
+        view.update(bench.cx, |view, _| view.cancel_focus());
+        assert_eq!((bench.sent)(), [Command::CancelFocus {}]);
+        bench.tell(focus(None));
+        assert!(!tip(&mut bench).contains("min"));
+        // Without a core its time would stand still.
+        bench.tell(focus(Some("9 min left, until 14:35")));
+        bench.learn(Update::Stopped(crate::link::Reason::Failed));
+        assert!(view.read_with(bench.cx, |view, _| view.talk.focus.is_none()));
+    }
+
+    fn action(status: jarvis_protocol::ActionStatus) -> Event {
+        Event::ActionTold {
+            asked: "volume 30".into(),
+            status,
+            text: "so".into(),
+        }
+    }
+
+    #[gpui_kit::test]
+    fn the_board_shows_every_outcome_as_what_it_is(cx: &mut TestAppContext) {
+        use crate::board::Outcome;
+        use jarvis_protocol::ActionStatus as Is;
+        let mut bench = open(cx);
+        let view = bench.view.clone();
+        view.update(bench.cx, |view, cx| view.open_board(cx));
+        assert!(
+            bench.desk(|desk| desk.board()).is_none(),
+            "it belongs to Development"
+        );
+        quiet(&mut bench);
+        for _ in 0..2 {
+            view.update(bench.cx, |view, cx| view.open_board(cx));
+            bench.cx.run_until_parked();
+        }
+        assert_eq!(bench.cx.windows().len(), 2, "there is one of it");
+        let board = bench.desk(|desk| desk.board()).unwrap();
+        let outcome = |bench: &mut Bench<_>| {
+            bench.cx.run_until_parked();
+            board.read_with(bench.cx, |board, _| board.outcome.clone())
+        };
+        let status = |bench: &mut Bench<_>| match outcome(bench) {
+            Outcome::Told { status, .. } => Some(status),
+            _ => None,
+        };
+        let attempt = |bench: &mut Bench<_>| {
+            board.update(bench.cx, |board, cx| {
+                board.attempt(0, cx);
+                board.attempt(1, cx); // not while the first one is waited for
+            });
+        };
+        let asked = || Command::Send {
+            text: "volume 30".into(),
+            chat_id: None,
+        };
+        assert_eq!(outcome(&mut bench), Outcome::Nothing);
+        for is in [
+            Is::Done,
+            Is::Started,
+            Is::Unverified,
+            Is::Failed,
+            Is::Blocked,
+        ] {
+            attempt(&mut bench);
+            assert_eq!((bench.sent)(), [asked()]);
+            assert_eq!(outcome(&mut bench), Outcome::Asked("volume 30".into()));
+            bench.tell(action(is));
+            assert_eq!(status(&mut bench), Some(is));
+        }
+        // One that waits for an approval is told again at its end.
+        attempt(&mut bench);
+        bench.tell(action(Is::Pending));
+        (bench.sent)();
+        attempt(&mut bench);
+        assert_eq!((bench.sent)(), []);
+        bench.tell(action(Is::Done));
+        assert_eq!(status(&mut bench), Some(Is::Done));
+        // Not taken: told here, and not put into the line to type in.
+        attempt(&mut bench);
+        let problem = Problem {
+            code: ErrorCode::Failed,
+            message: "I am asleep.".into(),
+        };
+        bench.learn(Update::Refused(asked(), problem));
+        assert_eq!(status(&mut bench), Some(Is::Blocked));
+        attempt(&mut bench);
+        bench.learn(Update::Unsent(asked()));
+        assert_eq!(status(&mut bench), Some(Is::Unverified));
+        assert_eq!(bench.written(), "");
+        // A model has answered instead: nothing was checked.
+        attempt(&mut bench);
+        bench.tell(Event::Said {
+            chat_id: "a".into(),
+            line: Line {
+                role: Speaker::Assistant,
+                text: "The volume is at 30%.".into(),
+            },
+        });
+        assert_eq!(status(&mut bench), Some(Is::Unverified));
+        attempt(&mut bench);
+        bench.learn(Update::Stopped(crate::link::Reason::Failed));
+        assert_eq!(status(&mut bench), Some(Is::Unverified));
+        (bench.sent)();
+        attempt(&mut bench);
+        assert_eq!((bench.sent)(), [], "there is no core to ask");
+    }
+
+    #[gpui_kit::test]
+    fn closing_the_board_ends_all_that_moves(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        quiet(&mut bench);
+        let view = bench.view.clone();
+        // By its own button, by leaving Development, and with all windows.
+        for way in 0..3 {
+            bench.tell(development("Website", false));
+            view.update(bench.cx, |view, cx| view.open_board(cx));
+            bench.cx.run_until_parked();
+            let board = bench.desk(|desk| desk.board()).unwrap();
+            board.update(bench.cx, |board, _| board.still = false);
+            bench.tell(Event::StateChanged {
+                state: State::Speaking,
+            });
+            bench.tell(Event::Level { value: 0.8 });
+            assert!(board.read_with(bench.cx, |board, _| board.frame.is_some()));
+            view.read_with(bench.cx, |view, _| {
+                assert!(view.frame.is_none(), "only the board moves");
+            });
+            let window = board.read_with(bench.cx, |board, _| board.window);
+            match way {
+                0 => {
+                    let close = |_: AnyView, window: &mut Window, cx: &mut App| {
+                        board.update(cx, |board, cx| board.close(window, cx));
+                    };
+                    window.update(&mut bench.cx.cx, close).unwrap();
+                    bench.cx.run_until_parked();
+                }
+                1 => bench.tell(Event::DevelopmentShown { now: vec![] }),
+                _ => bench.tell(Event::WindowsAsked {
+                    act: WindowsAct::Close,
+                }),
+            }
+            assert!(bench.desk(|desk| desk.board()).is_none(), "{way}");
+            assert!(board.read_with(bench.cx, |board, _| board.frame.is_none()));
+            assert_eq!(bench.cx.windows().len(), 1);
+            // Nothing holds it any more, so no task of it can be left.
+            let gone = board.downgrade();
+            drop(board);
+            bench.tell(Event::Level { value: 0.9 });
+            bench.cx.executor().advance_clock(FRAME * 10);
+            bench.cx.run_until_parked();
+            assert!(gone.upgrade().is_none(), "{way}");
+            view.read_with(bench.cx, |view, _| {
+                assert!(view.frame.is_none() && view.following.is_none());
+            });
         }
         assert_eq!((bench.sent)(), []);
     }

@@ -7,6 +7,7 @@
 #[cfg_attr(not(windows), allow(dead_code))]
 mod arrange;
 mod assistant;
+mod board;
 mod book;
 mod copied;
 mod desk;
@@ -401,6 +402,7 @@ fn main() {
             KeyBinding::new("right", lesson::On, Some("Lesson")),
             KeyBinding::new("escape", Escape, Some("Tour")),
             KeyBinding::new("escape", Escape, Some("First")),
+            KeyBinding::new("escape", Escape, Some("Board")),
             KeyBinding::new("left", tour::Back, Some("Tour")),
             KeyBinding::new("right", tour::On, Some("Tour")),
         ]);

@@ -46,6 +46,8 @@ _ENUMS = {
     m.Access: "Access",
     m.Updates: "Updates",
     m.Mic: "Mic",
+    m.ActionStatus: "ActionStatus",
+    m.FocusPhase: "FocusPhase",
 }
 _PLAIN = {str: "String", int: "i64", float: "f64", bool: "bool"}
 
@@ -118,6 +120,8 @@ def source() -> str:
         m.ChatInfo,
         m.CardInfo,
         m.DevelopmentInfo,
+        m.FocusTimer,
+        m.FocusInfo,
         m.Line,
         m.Meter,
         m.Curve,
