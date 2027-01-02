@@ -16,7 +16,7 @@ Plan: [assistant-plan.md](assistant-plan.md) · Updated 2026-12-29 · **Batch 4 
 
 ## How it runs
 
-- The Duet channel coordinates, and each item is built in a task of its own. Next, when the user says so: `claude/ap-batch-5`, from `claude/relaxed-planck-ckca7g`.
+- The Duet channel coordinates, and each item is built in a task of its own. Next, when the user says so: `claude/ap-batch-5`, from `claude/awesome-mendel-pkt2mw`.
 - Items are collected in batch branches, each built on the one before: `claude/ap-batch-1` (PR 13), `claude/ap-batch-2` (PR 15), `claude/ap-batch-3` (PR 16), `claude/ap-batch-4` (PR 17), and so on. The last one holds everything.
 - The user merges: the last batch into `claude/awesome-mendel-pkt2mw`, then PR 14 from there to `main`, which publishes one release.
 - Failing GitHub checks are fixed in a chat of their own.
