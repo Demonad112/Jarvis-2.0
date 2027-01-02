@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from core import instant_commands
+import pytest
+
+from core import confirm, instant_commands, outcome
 from core.tool_gateway import Answer, Caller, DENIED, PENDING, Tool, ToolGateway
 
 
@@ -101,18 +103,91 @@ def test_dispatch_enforces_tool_gateway_and_respects_policy():
     assert m is not None
 
     gw_allow = _FakeGateway("allow")
-    ok, msg = instant_commands.dispatch(m, gw_allow)
-    assert ok is True
-    assert msg == "Locking the screen."
+    receipt = instant_commands.dispatch(m, gw_allow)
+    assert receipt == instant_commands.Receipt("done", "Locking the screen.")
     assert len(gw_allow.authorised) == 1
     assert executed == [("computer_settings", {"action": "lock_screen"})]
 
-    gw_pending = _FakeGateway("pending")
-    ok, msg = instant_commands.dispatch(m, gw_pending)
-    assert ok is True
-    assert "[CONFIRMATION_PENDING]" in msg
+    receipt = instant_commands.dispatch(m, _FakeGateway("pending"))
+    assert receipt.status == PENDING
+    assert "approval" in receipt.text and "CONFIRMATION" not in receipt.text
 
-    gw_denied = _FakeGateway("denied")
-    ok, msg = instant_commands.dispatch(m, gw_denied)
-    assert ok is False
-    assert "Denied" in msg
+    receipt = instant_commands.dispatch(m, _FakeGateway("denied"))
+    assert receipt.status == "blocked"
+    assert "Denied by policy." in receipt.text
+    assert len(executed) == 1
+
+
+def _told(words, result):
+    return instant_commands.receipt_of(instant_commands.match(words), result)
+
+
+@pytest.mark.parametrize(
+    "words, result, status, text",
+    [
+        (
+            "volume up",
+            outcome.done("computer_settings", wanted="volume_up", volume=62),
+            "done",
+            "Volume increased to 62%.",
+        ),
+        (
+            "set volume to 40",
+            outcome.done("computer_settings", wanted="volume_set", volume=39),
+            "done",
+            "Volume set to 39%.",
+        ),
+        (
+            "volume up",
+            outcome.unverified(
+                "computer_settings", "the volume still reads 100%", value=100
+            ),
+            "unverified",
+            "The volume still reads 100%. It may already be at its limit.",
+        ),
+        (
+            "set volume to 40",
+            outcome.unverified("computer_settings", "no", volume=15, asked=40),
+            "unverified",
+            "I asked for 40%, but the volume reads 15%.",
+        ),
+        (
+            "volume down",
+            outcome.unverified("computer_settings", "it does not report its volume"),
+            "unverified",
+            "I asked for it, but I could not check that it worked.",
+        ),
+        (
+            "volume down",
+            outcome.failed("computer_settings", "it failed: no device volume=7"),
+            "failed",
+            "That did not work: it failed: no device volume=7",
+        ),
+        (
+            "mute",
+            "a tool that says nothing about its outcome",
+            "unverified",
+            "I asked for it, but I could not check that it worked.",
+        ),
+        (
+            "mute",
+            "Action cancelled: JARVIS is locked.",
+            "blocked",
+            "Not done: JARVIS is locked.",
+        ),
+    ],
+)
+def test_the_answer_is_what_the_tool_found_out(words, result, status, text):
+    assert _told(words, result) == instant_commands.Receipt(status, text)
+
+
+def test_a_tool_that_breaks_is_told_and_not_tried_again():
+    class Broken:
+        def authorise(self, *_args):
+            raise RuntimeError("no device")
+
+    receipt = instant_commands.dispatch(instant_commands.match("mute"), Broken())
+    assert receipt == instant_commands.Receipt(
+        "failed", "That did not work: no device"
+    )
+    assert confirm.hearing.get() is None

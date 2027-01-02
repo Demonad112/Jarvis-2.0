@@ -876,6 +876,10 @@ def _suggest(description: str) -> str:
     )
 
 
+# A device may only know steps; further off than this, it was not obeyed.
+_NEAR_ENOUGH = 2
+
+
 def computer_settings(
     parameters: dict = None,
     response=None,
@@ -961,6 +965,14 @@ def computer_settings(
                     "this system does not report its volume, so the new "
                     "level could not be read back",
                     wanted=action,
+                    asked=target,
+                )
+            if abs(now - max(0, min(100, target))) > _NEAR_ENOUGH:
+                return outcome.unverified(
+                    "computer_settings",
+                    f"the volume reads {now}% instead",
+                    wanted=action,
+                    volume=now,
                     asked=target,
                 )
             return outcome.done(

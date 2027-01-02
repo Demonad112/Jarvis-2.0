@@ -1570,6 +1570,20 @@
     "It is {time}.": "Hozir soat {time}.",
     "Today is {date}.": "Bugun {date}.",
     "Locking the screen.": "Ekran qulflanmoqda.",
-    "Opening {app}.": "{app} ochilmoqda."
+    "Opening {app}.": "{app} ochilmoqda.",
+    "Volume increased to {value}%.": "Ovoz balandligi {value}% gacha oshirildi.",
+    "Volume decreased to {value}%.": "Ovoz balandligi {value}% gacha pasaytirildi.",
+    "Brightness increased to {value}%.": "Yorug'lik {value}% gacha oshirildi.",
+    "Brightness decreased to {value}%.": "Yorug'lik {value}% gacha pasaytirildi.",
+    "The volume still reads {value}%. It may already be at its limit.": "Ovoz balandligi hamon {value}%. Balki bu chegaradir.",
+    "The brightness still reads {value}%. It may already be at its limit.": "Yorug'lik hamon {value}%. Balki bu chegaradir.",
+    "I asked for {asked}%, but the volume reads {value}%.": "{asked}% so'radim, lekin ovoz balandligi {value}%.",
+    "I asked for it, but I could not check that it worked.": "Buyruq yuborildi, lekin ishlaganini tekshirib bo'lmadi.",
+    "This waits for your approval.": "Ruxsatingizni kutyapman.",
+    "Not done: it was not approved.": "Bajarilmadi: ruxsat berilmadi.",
+    "Not done: {reason}": "Bajarilmadi: {reason}",
+    "That did not work: {reason}": "Ishlamadi: {reason}",
+    "I am asleep. Wake me first, then send this.": "Uxlayapman. Avval meni uyg'oting, keyin buni yuboring.",
+    "I am still connecting, and too many messages wait already. Send this again in a moment.": "Hali ulanyapman va navbatda xabarlar juda ko'p. Buni birozdan keyin qayta yuboring."
   }
 }

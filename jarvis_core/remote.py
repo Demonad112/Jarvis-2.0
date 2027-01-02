@@ -41,6 +41,7 @@ from jarvis_core.settings import (
 # The orb does not move for less; see desktop/crates/app/src/orb.rs.
 _SILENCE = 0.02
 _STATES: dict[str, m.State] = {
+    "CONNECTING": "connecting",
     "SLEEPING": "sleeping",
     "LISTENING": "listening",
     "THINKING": "thinking",
@@ -168,7 +169,8 @@ class RemoteUi(ConsoleUi):
         self.restarted = resume is not None
         if resume:
             self.muted, self.auth_locked = resume.muted, resume.locked
-        self._state: m.State = "sleeping"
+        # Nothing listens yet; without a model it waits for the setup instead.
+        self._state: m.State = "connecting" if ready() else "sleeping"
         self._silent = False  # the window was told so last
         # The core sets its callbacks one by one while it is being built, so
         # their presence does not mean that they can be called.
@@ -396,6 +398,7 @@ class RemoteUi(ConsoleUi):
         given = [path for path in map(Path, paths) if path.exists()]
         if not given:
             raise CommandError("not_found", _t("The file is no longer there."))
+        self._may_take(text, self.active_chat_id)
         self.current_file = next((str(p) for p in given if p.is_file()), None)
         names = ", ".join(path.name for path in given)
         listed = "\n".join(f"- {path}" for path in given)
@@ -671,8 +674,14 @@ class RemoteUi(ConsoleUi):
             raise CommandError("locked", "JARVIS is locked.")
         if self._chats.get_chat(chat_id) is None:
             raise CommandError("not_found", "This chat no longer exists.")
+        self._may_take(text, chat_id)
         self.write_chat_log(f"You: {text}", chat_id)
         self.on_text_command(text, chat_id)
+
+    def _may_take(self, text: str, chat_id: str) -> None:
+        """Refused before it is written down: the window gives the words back."""
+        if self.why_not_now and (reason := self.why_not_now(text, chat_id)):
+            raise CommandError("failed", reason)
 
     def _open(self, chat_id: str) -> None:
         with self._gateway.lock:

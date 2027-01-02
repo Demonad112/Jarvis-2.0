@@ -156,7 +156,7 @@ impl Desk {
                 let (id, text) = (id.clone(), problem.message.clone());
                 self.with_settings(cx, |view, cx| view.told(id, false, text, cx));
             }
-            Update::Starting | Update::Left | Update::Refused(..) => {}
+            Update::Starting | Update::Left | Update::Refused(..) | Update::Unsent(_) => {}
             Update::Quiet(_) | Update::StartedAgain => {} // see talk.rs
         }
     }

@@ -1,3 +1,19 @@
+# Handoff: drafts, true answers to local commands, progress (Windows, 2027-01-01)
+
+Part 1 of the "selected changes" plan, Windows only. `jarvis dev`, the focus session and the demo board come after it.
+
+- Local commands: `instant_commands.dispatch` returns a `Receipt` (`status`, `text`). A command that matched is always answered there and never goes on to the model. Statuses: done, started, unverified, failed (core/outcome), pending, blocked. After an approval, `later` writes the end into the same chat. `volume_set` is unverified when the level read back is more than 2 points off.
+- Who takes the typed text writes the "You:" line (`RemoteUi._send`, `ConsoleUi`, `_dispatch_text`, a card); `_on_text_command` never does.
+- Before the first session the assistant's name was "JARVI    S", so an answer given offline was stored and shown as a remark. It is the saved name now.
+- `why_not_now(text, chat)` of `UiEvents`: an interface asks before it writes the line down. The Rust window gets the reason as a refusal and puts the words back. The Qt window does not use it yet.
+- Window: words that no core took, or that it never answered, come back as `Update::Unsent` and are never sent again by themselves. Into the line when it is empty, else beside it with "Put it into the line". Messages name their chat.
+- New IPC state `connecting` (MINOR 17): the core says `CONNECTING` while it opens a session and while it waits to try again; before, that was "Thinking" and "Asleep". The window also shows Writing and, after an approval, Doing it.
+- A typed message replaces the answer that Gemini Live is giving: its rest is neither shown nor stored (`_replaced` in main.py, until "interrupted" or "turn_complete"). Sound already queued still plays. A local model finishes its answer first, so nothing changes there.
+- Typed replies need no new setting: `read_answers_aloud` "spoken" (default) is silent for typed text and aloud for speech; "never" is silent for both.
+- Not verified: the real Surface. Check volume and time with Wi-Fi off, the look of Connecting and of the returned message, and a typed message during a spoken answer.
+
+---
+
 # Handoff: Android replies while they are written (2027-01-01)
 
 - User: "add text-first streaming and optional playback" (selected-changes plan, Android parts 1 and 4). The Android part of that plan is complete with this.

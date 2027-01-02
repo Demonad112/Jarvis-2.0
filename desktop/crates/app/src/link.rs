@@ -20,6 +20,9 @@ pub enum Update {
     Event(Event),
     /// The core did not do this.
     Refused(Command, Problem),
+    /// The person's words that no core took, or that one ended without an answer
+    /// to. Never sent again by itself: it may have acted on them.
+    Unsent(Command),
     Starting,
     Stopped(Reason),
     /// The core gives no sign of life, or gives one again.
@@ -236,7 +239,7 @@ fn start_with(
                         continue;
                     }
                     let _ = updates.send_blocking(Update::Stopped(Reason::Failed));
-                    match wait_for_restart(&inputs, Some(times.retry)) {
+                    match wait_for_restart(&updates, &inputs, Some(times.retry)) {
                         Wait::Quit => return,
                         Wait::Asked => failures = 0,
                         Wait::Due => {}
@@ -244,7 +247,7 @@ fn start_with(
                 }
                 End::Stopped(reason, _) => {
                     let _ = updates.send_blocking(Update::Stopped(reason));
-                    if matches!(wait_for_restart(&inputs, None), Wait::Quit) {
+                    if matches!(wait_for_restart(&updates, &inputs, None), Wait::Quit) {
                         return;
                     }
                     failures = 0;
@@ -261,8 +264,26 @@ enum Wait {
     Quit,
 }
 
-/// Any request of the person is a reason to try again, and so is the time.
-fn wait_for_restart(inputs: &Receiver<Input>, after: Option<Duration>) -> Wait {
+/// What the person wrote, which must not vanish with a core.
+fn holds_words(command: &Command) -> bool {
+    matches!(command, Command::Send { .. } | Command::GiveFiles { .. })
+}
+
+/// What a core never answered, in the order it was sent.
+fn unanswered(sent: HashMap<i64, Command>) -> Vec<Command> {
+    let mut sent: Vec<_> = sent.into_iter().collect();
+    sent.sort_by_key(|(id, _)| *id);
+    let commands = sent.into_iter().map(|(_, command)| command);
+    commands.filter(holds_words).collect()
+}
+
+/// Any request of the person is a reason to try again, and so is the time. Words
+/// go back to the person, for it is not known whether the next try succeeds.
+fn wait_for_restart(
+    updates: &async_channel::Sender<Update>,
+    inputs: &Receiver<Input>,
+    after: Option<Duration>,
+) -> Wait {
     let due = after.map(|after| Instant::now() + after);
     loop {
         let input = match due {
@@ -270,7 +291,12 @@ fn wait_for_restart(inputs: &Receiver<Input>, after: Option<Duration>) -> Wait {
             None => inputs.recv().map_err(|_| RecvTimeoutError::Disconnected),
         };
         match input {
-            Ok(Input::Command(_)) => return Wait::Asked,
+            Ok(Input::Command(command)) => {
+                if holds_words(&command) {
+                    let _ = updates.send_blocking(Update::Unsent(command));
+                }
+                return Wait::Asked;
+            }
             Ok(Input::Quit) | Err(RecvTimeoutError::Disconnected) => return Wait::Quit,
             Err(RecvTimeoutError::Timeout) => return Wait::Due,
             Ok(_) => {}
@@ -405,6 +431,11 @@ fn serve(
     // The connection ends a moment before the program: only now is it known.
     if core.ended() == Some(LEFT) {
         return End::Left;
+    }
+    if !matches!(end, End::Quit) {
+        for command in unanswered(sent) {
+            let _ = updates.send_blocking(Update::Unsent(command));
+        }
     }
     // The reader's last word belongs to this connection, not to the next one.
     let kept: Vec<_> = inputs.try_iter().collect();
@@ -572,6 +603,43 @@ mod tests {
         pulse.beat(start);
         assert_eq!(watched(&mut pulse, start, 1, 300, true), Health::Fine);
         assert_eq!(watched(&mut pulse, start, 301, 319, false), Health::Fine);
+    }
+
+    fn said(text: &str) -> Command {
+        Command::Send {
+            text: text.into(),
+            chat_id: Some("a".into()),
+        }
+    }
+
+    #[test]
+    fn words_typed_while_there_is_no_core_go_back_to_the_person() {
+        let (tell, updates) = async_channel::unbounded();
+        let (sender, inputs) = channel();
+        let link = Link(sender);
+        // It used to be taken for a press of "Try again" and was gone.
+        link.send(said("hello"));
+        assert!(matches!(
+            wait_for_restart(&tell, &inputs, None),
+            Wait::Asked
+        ));
+        assert_eq!(updates.try_recv(), Ok(Update::Unsent(said("hello"))));
+        link.send(Command::Wake {});
+        assert!(matches!(
+            wait_for_restart(&tell, &inputs, None),
+            Wait::Asked
+        ));
+        assert!(updates.try_recv().is_err());
+    }
+
+    #[test]
+    fn what_a_core_did_not_answer_is_known_in_its_order() {
+        let sent = HashMap::from([
+            (9, said("second")),
+            (7, Command::Interrupt {}),
+            (4, said("first")),
+        ]);
+        assert_eq!(unanswered(sent), [said("first"), said("second")]);
     }
 
     /// A core made of a few lines, see fake_core.py.

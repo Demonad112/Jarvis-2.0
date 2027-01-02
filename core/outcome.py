@@ -286,6 +286,20 @@ def status(result: Any) -> str:
     return found.group(1) if found else ""
 
 
+_FACT = re.compile(r'(\w+)=(?:"([^"]*)"|(\S+))')
+
+
+def facts(result: Any) -> dict[str, str]:
+    """The facts on a tool's own status line, {} when there is none. What is
+    said twice counts the first time: a later one may be part of a sentence."""
+    found: dict[str, str] = {}
+    if status(result):
+        line = str(result).strip().split("\n", 1)[0].split(" -- ", 1)[0]
+        for name, quoted, plain in _FACT.findall(line):
+            found.setdefault(name, quoted or plain)
+    return found
+
+
 _FAILURE = re.compile(
     r" failed|failure|error:|permission denied|action cancelled|unknown tool"
     r"|not available|(?:is|are) (?:currently )?disabled|could not|traceback"

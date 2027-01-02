@@ -16,7 +16,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from core.tool_gateway import Answer, Caller, PENDING, Permit
+from core import confirm, outcome
+from core.tool_gateway import BLOCKED, Caller, PENDING, Permit
 
 
 @dataclass(frozen=True)
@@ -255,35 +256,123 @@ def format_ack(
     return template
 
 
+PENDING_TEXT = "This waits for your approval."
+_REFUSED_TEXT = "Not done: it was not approved."
+_UNVERIFIED_TEXT = "I asked for it, but I could not check that it worked."
+# The change was done and read back: said with the value the computer reports.
+_READ_BACK = {
+    "volume_up": ("volume", "Volume increased to {value}%."),
+    "volume_down": ("volume", "Volume decreased to {value}%."),
+    "volume_set": ("volume", "Volume set to {value}%."),
+    "brightness_up": ("brightness", "Brightness increased to {value}%."),
+    "brightness_down": ("brightness", "Brightness decreased to {value}%."),
+    "brightness_set": ("brightness", "Brightness set to {value}%."),
+}
+_STILL = {
+    "volume": "The volume still reads {value}%. It may already be at its limit.",
+    "brightness": "The brightness still reads {value}%. It may already be at its limit.",
+}
+_MISSED_TEXT = "I asked for {asked}%, but the volume reads {value}%."
+
+
+@dataclass(frozen=True)
+class Receipt:
+    """What came of a local command: one of the words of core.outcome, or
+    "pending" or "blocked", and the sentence for the person."""
+
+    status: str
+    text: str
+
+
+def _say(
+    translate: Callable[[str], str] | None, text: str, values: dict[str, Any]
+) -> str:
+    template = translate(text) if translate else text
+    try:
+        return template.format(**values)
+    except (KeyError, IndexError, ValueError):
+        return text.format(**values)
+
+
+def receipt_of(
+    fast_match: FastMatch,
+    result: Any,
+    translate: Callable[[str], str] | None = None,
+) -> Receipt:
+    """What a tool's result means for the person who gave this command."""
+    text = str(result or "")
+
+    def told(status: str, words: str, **values: Any) -> Receipt:
+        return Receipt(status, _say(translate, words, values))
+
+    if text.startswith("[CONFIRMATION_PENDING]"):
+        return told(PENDING, PENDING_TEXT)
+    cancelled = "Action cancelled: "
+    if text.startswith(cancelled):
+        reason = text.removeprefix(cancelled)
+        return told(BLOCKED, "Not done: {reason}", reason=reason)
+    status, facts = outcome.status(text), outcome.facts(text)
+    if status == outcome.ASK:
+        reason = facts.get("question", text)
+        return told(BLOCKED, "Not done: {reason}", reason=reason)
+    if status == outcome.FAILED or (not status and outcome.reads_as_failure(text)):
+        reason = facts.get("reason") or text or "?"
+        return told(outcome.FAILED, "That did not work: {reason}", reason=reason[:300])
+    action = str(fast_match.args.get("action", ""))
+    kind, changed = _READ_BACK.get(action, ("", ""))
+    if status == outcome.DONE:
+        if value := facts.get(kind):
+            return told(status, changed, value=value)
+        return Receipt(status, format_ack(fast_match, translate))
+    if status == outcome.STARTED:  # the tool itself says how it ends
+        return Receipt(status, format_ack(fast_match, translate))
+    # Unverified, or a tool that says nothing about its outcome.
+    if (value := facts.get("volume")) and (asked := facts.get("asked")):
+        return told(outcome.UNVERIFIED, _MISSED_TEXT, value=value, asked=asked)
+    if kind and (value := facts.get("value")):
+        return told(outcome.UNVERIFIED, _STILL[kind], value=value)
+    return told(outcome.UNVERIFIED, _UNVERIFIED_TEXT)
+
+
 def dispatch(
     fast_match: FastMatch,
     gateway: Any,
     *,
     caller: Caller | None = None,
     translate: Callable[[str], str] | None = None,
-) -> tuple[bool, str]:
-    """Execute a ``FastMatch`` strictly through ``ToolGateway``.
+    later: Callable[[Receipt], None] | None = None,
+) -> Receipt:
+    """Execute a ``FastMatch`` strictly through ``ToolGateway`` and say what came
+    of it. A command that matched is answered here whatever happens: asking the
+    model as well could do it a second time.
 
-    Returns ``(handled, message)``. When ``ToolGateway`` returns a confirmation
-    prompt (``PENDING`` or ``[CONFIRMATION_PENDING]``), returns ``(True, prompt)``
-    without bypassing policy.
+    ``later`` hears the end of a command that first had to be approved.
     """
     if fast_match.tool_name is None:
-        return True, format_ack(fast_match, translate)
+        return Receipt(outcome.DONE, format_ack(fast_match, translate))
+
+    def heard(result: Any) -> None:
+        if later is None:
+            return
+        if result is None:  # refused, withdrawn or too late
+            later(Receipt(BLOCKED, _say(translate, _REFUSED_TEXT, {})))
+        else:
+            later(receipt_of(fast_match, result, translate))
 
     who = caller or Caller("conversation")
-    decision = gateway.authorise(fast_match.tool_name, dict(fast_match.args), who)
-    if isinstance(decision, Answer):
-        if decision.status == PENDING:
-            return True, decision.text
-        return False, decision.text
-    if not isinstance(decision, Permit):
-        return False, str(decision)
-
-    result = gateway.execute(decision)
-    text = str(result or "")
-    if "[CONFIRMATION_PENDING]" in text:
-        return True, text
-    if text.startswith("status=failed"):
-        return False, text
-    return True, format_ack(fast_match, translate)
+    token = confirm.hearing.set(heard)
+    try:
+        decision = gateway.authorise(fast_match.tool_name, dict(fast_match.args), who)
+        if isinstance(decision, Permit):
+            return receipt_of(fast_match, gateway.execute(decision), translate)
+    except Exception as exc:  # noqa: BLE001 - told, and never tried again
+        print(f"[Instant] {fast_match.tool_name}: {type(exc).__name__}: {exc}")
+        reason = {"reason": str(exc)[:300] or type(exc).__name__}
+        words = _say(translate, "That did not work: {reason}", reason)
+        return Receipt(outcome.FAILED, words)
+    finally:
+        confirm.hearing.reset(token)
+    if decision.status == PENDING:
+        return Receipt(PENDING, _say(translate, PENDING_TEXT, {}))
+    words = _say(translate, "Not done: {reason}", {"reason": decision.text})
+    return Receipt(BLOCKED, words)
