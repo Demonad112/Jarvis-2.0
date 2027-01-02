@@ -927,12 +927,14 @@ class _Scripted(Session):
     def __init__(self, world, serve):  # noqa: F811
         super().__init__(world, serve)
         self.loop, self.inbox = asyncio.get_running_loop(), asyncio.Queue()
+        self.open = False  # everything of this session has started
 
     def say(self, *pieces):
         for piece in pieces:
             self.loop.call_soon_threadsafe(self.inbox.put_nowait, piece)
 
     async def receive(self):
+        self.open = True
         while True:
             yield await self.inbox.get()
 
@@ -950,7 +952,10 @@ def talking(core, world, monkeypatch):  # noqa: F811
     monkeypatch.setattr("tests.test_live_session.Session", _Scripted)
     thread = threading.Thread(target=lambda: asyncio.run(core.run()), daemon=True)
     thread.start()
-    _wait(lambda: core.session is not None, "it never connected")
+    # Not while it still starts: pytest changes the output between the fixture and
+    # the test, and a print of the core in that moment goes to the real one, which
+    # on Windows cannot write every sign. That ended the session.
+    _wait(lambda: world.sessions and world.sessions[0].open, "it never connected")
     yield core
     core.request_shutdown()
     thread.join(20)
@@ -1026,7 +1031,7 @@ def test_a_reconnect_keeps_what_was_done_and_does_it_once(talking, endpoint, wor
     peer = talking.peer
     peer.ask("conversation.send", text="volume up")
     talking._live.request_reconnect(reason="audio device")
-    _wait(lambda: len(world.sessions) == 2 and talking.session, "no new session")
+    _wait(lambda: len(world.sessions) == 2 and world.sessions[1].open, "no session")
     assert peer.event("state")["payload"] == {"state": "connecting"}
     assert peer.event("state")["payload"] == {"state": "listening"}
     # The window comes back as well.
