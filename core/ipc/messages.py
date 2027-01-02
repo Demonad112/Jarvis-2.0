@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 17
+MINOR = 18
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -57,6 +57,9 @@ GroupMark = Literal["none", "on", "off", "problem"]
 RecordMark = Literal["none", "running", "waiting", "done", "warning", "failed"]
 KeyUse = Literal["needed", "optional", "none"]
 Updates = Literal["install", "tell", "off"]
+# What becomes of the sound. The input itself is open for all but "closed":
+# "muted" and "waiting" (for the keys of push to talk) only keep it here.
+Mic = Literal["closed", "muted", "asleep", "waiting", "paused", "heard"]
 Danger = Literal["low", "medium", "high", "destructive", "privileged"]
 ErrorCode = Literal[
     "bad_message", "unknown_command", "not_ready", "not_found", "locked", "failed"
@@ -281,6 +284,28 @@ class GiveFiles(Message):
     type = "files.give"
     paths: Annotated[list[Text], Field(min_length=1, max_length=20)]
     text: Text
+
+
+class EnterDevelopment(Message):
+    """`jarvis dev` was called in this folder: switch the preset on, or tell it
+    of the folder. That only names what is being worked on and allows nothing.
+    "" when the folder is not known."""
+
+    type = "development.enter"
+    folder: Text
+
+
+class ChooseProject(Message):
+    """One of the projects in the last `development`, or "" for none."""
+
+    type = "development.project"
+    name: Short
+
+
+class LeaveDevelopment(Message):
+    """Every setting as it was before the preset."""
+
+    type = "development.leave"
 
 
 # ── events: core to interface ────────────────────────────────────────────────
@@ -818,6 +843,31 @@ class CardsShown(Message):
     count: int
 
 
+class DevelopmentInfo(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    project: Text  # or ""
+    folder: Text  # of the terminal, or ""
+    asks: bool  # the folder belongs to none of `projects`: choose, or go without
+    projects: list[Text]
+    push_to_talk: bool
+    keys: Short  # to hold for it
+
+
+class DevelopmentShown(Message):
+    """The Development preset, none while it is off. Without this event after a
+    `snapshot` it is off."""
+
+    type = "development"
+    now: list[DevelopmentInfo]  # one or none
+
+
+class MicrophoneShown(Message):
+    """Sent while the Development preset is on."""
+
+    type = "microphone"
+    mic: Mic
+
+
 class Closing(Message):
     type = "closing"
 
@@ -856,6 +906,9 @@ COMMANDS: tuple[type[Message], ...] = (
     OpenSetup,
     CheckModel,
     FinishSetup,
+    EnterDevelopment,
+    ChooseProject,
+    LeaveDevelopment,
 )
 EVENTS: tuple[type[Message], ...] = (
     Snapshot,
@@ -891,6 +944,8 @@ EVENTS: tuple[type[Message], ...] = (
     SetupChecked,
     SetupKept,
     CardsShown,
+    DevelopmentShown,
+    MicrophoneShown,
     Closing,
     Alive,
 )

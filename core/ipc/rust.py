@@ -45,6 +45,7 @@ _ENUMS = {
     m.KeyUse: "KeyUse",
     m.Access: "Access",
     m.Updates: "Updates",
+    m.Mic: "Mic",
 }
 _PLAIN = {str: "String", int: "i64", float: "f64", bool: "bool"}
 
@@ -116,6 +117,7 @@ def source() -> str:
     for model in (
         m.ChatInfo,
         m.CardInfo,
+        m.DevelopmentInfo,
         m.Line,
         m.Meter,
         m.Curve,

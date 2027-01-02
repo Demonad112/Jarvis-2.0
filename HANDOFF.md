@@ -1,3 +1,19 @@
+# Handoff: `jarvis dev`, the Development preset (Windows, 2027-01-01)
+
+Section 2, first part, of the "selected changes" plan. The focus session and the demo board come next and build on it. Use is described in `docs/CLI.md`.
+
+- Way of a start: `jarvis.cmd` puts the terminal's folder into `JARVIS_CALLED_FROM` -> `cli/app.py` takes it -> `cli/commands/development.py` starts `jarvis-desktop dev <folder>` -> `dev.rs` leaves the folder in `window-development.txt` before `once::claim`, so a window that runs already finds it when it is called. The lock is unchanged. `dev` is the one argument that `main.rs` does not hand to the core.
+- `cli/command_install.py`: cmd goes on in a replaced script at its old byte. The new launcher therefore has the end of the script at the byte where the first one went on; keep `_first_windows_launcher` as it is.
+- The preset: `memory/preset.py` (what is set, and the way back, in the settings file and in the same write), `core/development.py` (on, off, project). `_update_config` calls `keep_changes` after every write, so a setting that the person changes leaves the notes at once. Add a setting to the preset in `_WANTED` only.
+- The project: `projects.for_folder`. In Development `projects.current()` is the chosen project. `projects.folder()`, where the `workspace_files` tool reads, does not follow it unless "Know the current project" is on: the folder is context and no permission.
+- IPC MINOR 18: commands `development.enter`, `development.project`, `development.leave`; events `development` (one or none; after a snapshot without it the preset is off) and `microphone`, which is sent only while the preset is on.
+- Microphone: the input stream stays open for the whole session, also muted and while push to talk waits; only between sessions or without a microphone is it closed (`JarvisLive._microphone`). The window says so. Releasing the input is not built.
+- The Development view is `desktop/crates/app/src/assistant/development.rs`, `development_view`, under the line to type in. A card goes in there as a child, with its data in `DevelopmentInfo` (`_developing` in `jarvis_core/remote.py`) or an event of its own; a view on demand is a button there that opens a window through `desk.rs`.
+- The preset stays on over an ordinary start of the compact window until it is left. The Qt window has no button for it, so its start ends it.
+- Not verified: the real Surface, and the look of the view; no picture of it was made.
+
+---
+
 # Handoff: drafts, true answers to local commands, progress (Windows, 2027-01-01)
 
 Part 1 of the "selected changes" plan, Windows only. `jarvis dev`, the focus session and the demo board come after it.

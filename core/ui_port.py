@@ -137,6 +137,8 @@ class UiEvents(Protocol):
     on_auth_lock: Callable[[], None] | None
     on_push_to_talk: Callable[..., Any] | None
     ptt_hold: Callable[..., Any] | None
+    # What becomes of the sound now: a name of Mic in core/ipc/messages.py.
+    microphone: Callable[[], str] | None
     on_voice_change: Callable[..., Any] | None
     on_audio_device_change: Callable[..., Any] | None
     on_remote_clicked: Callable[..., Any] | None

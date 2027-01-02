@@ -14,7 +14,7 @@ from pathlib import PurePosixPath, PureWindowsPath
 from core import config_secrets
 from core.runtime_paths import PATHS
 from core.user_data import update_json
-from memory import computer_control
+from memory import computer_control, preset
 
 
 def get_base_dir() -> Path:
@@ -406,6 +406,15 @@ def get_low_resource() -> bool:
 
 def save_low_resource(enabled: bool) -> None:
     _update_config(lambda data: data.update(background_mode=bool(enabled)))
+
+
+def get_development() -> dict | None:
+    """What core/development.py keeps, or None while that preset is off."""
+    return preset.record(load_api_keys())
+
+
+def change_development(update: Callable[[dict], None]) -> None:
+    _update_config(update)
 
 
 def get_country_code() -> str:
@@ -1543,6 +1552,7 @@ def _update_config(update, *, protect: bool = True) -> dict:
         previous.update(copy.deepcopy(data))
         _migrate_config(data)
         update(data)
+        preset.keep_changes(data)
         if protect:
             _seal_deep_keys(data, previous)
         _migrate_config(data)

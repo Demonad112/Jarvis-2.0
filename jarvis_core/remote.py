@@ -53,6 +53,8 @@ _PREFIXES = {"ERR", "WARN", "SYS", "NET"}
 
 # How often the loop of the conversation says that it is alive.
 ALIVE_SECONDS = 5.0
+# How often the use of the microphone is looked at while the window shows it.
+_MIC_SECONDS = 0.1
 
 
 class Resume(NamedTuple):
@@ -184,6 +186,9 @@ class RemoteUi(ConsoleUi):
         self._changes = ThreadPoolExecutor(1, "settings")
         self._slow_changes: set[str] = set()
         self._look: m.Look | None = None
+        self._development = m.DevelopmentShown(now=[])  # as it was told last
+        self._showing_mic: threading.Thread | None = None
+        self._over = threading.Event()
         self._setup: Any = None
         self._new = not ready()  # the window begins with the first start
         self._checking = threading.Lock()
@@ -253,8 +258,10 @@ class RemoteUi(ConsoleUi):
         if self._new:  # what the window was told is from before the setup
             with self._gateway.lock:
                 self._gateway.emit(self.snapshot())
+        self._tell_development()
 
     def close(self) -> None:
+        self._over.set()
         self._gateway.emit(m.Closing())
         self._changes.shutdown(wait=False, cancel_futures=True)
         self._watch.end()
@@ -362,6 +369,77 @@ class RemoteUi(ConsoleUi):
             case m.GiveFiles(paths=paths, text=text):
                 self._not_locked()
                 self._take_files(paths, text)
+
+            case m.EnterDevelopment(folder=folder):
+                self._not_locked()
+                self._changes.submit(self._develop, "enter", folder)
+            case m.ChooseProject(name=name):
+                self._not_locked()
+                self._changes.submit(self._develop, "choose", name)
+            case m.LeaveDevelopment():
+                self._not_locked()
+                self._changes.submit(self._develop, "leave")
+
+    # ── the Development preset, see core.development ─────────────────────────
+
+    def _develop(self, act: str, *given: str) -> None:
+        from core import development
+
+        if self.auth_locked:
+            return
+        try:
+            getattr(development, act)(*given)
+        except Exception as exc:
+            print(f"[Development] {act} failed: {type(exc).__name__}")
+            self.write_log(f"ERR: {_t('This could not be done. See the log.')}")
+        self._tell_looks()
+        self._tell_development(always=True)
+        self._show_settings()
+
+    def _developing(self) -> m.DevelopmentShown:
+        from core import development, projects
+        from core.hotkey import chord_label
+        from memory.config_manager import get_push_to_talk_enabled
+
+        now = development.now()
+        if now is None:
+            return m.DevelopmentShown(now=[])
+        names = [one.name for one in projects.listed()]
+        info = m.DevelopmentInfo(
+            project=now.project if now.project in names else "",
+            folder=now.folder[:5000],
+            asks=now.asks,
+            projects=names,
+            push_to_talk=bool(get_push_to_talk_enabled()),
+            keys=chord_label(),
+        )
+        return m.DevelopmentShown(now=[info])
+
+    def _tell_development(self, always: bool = False) -> None:
+        told = self._developing()
+        if always or told != self._development:
+            self._development = told
+            if told.now:  # first, so that no other state is seen for a moment
+                self._gateway.emit(self._mic())
+            self._gateway.emit(told)
+        showing = self._showing_mic is not None and self._showing_mic.is_alive()
+        if told.now and not showing:
+            self._showing_mic = threading.Thread(
+                target=self._show_mic, daemon=True, name="microphone-shown"
+            )
+            self._showing_mic.start()
+
+    def _mic(self) -> m.MicrophoneShown:
+        return m.MicrophoneShown(mic=self.microphone() if self.microphone else "closed")
+
+    def _show_mic(self) -> None:
+        """The keys of push to talk are held and released without a word to the
+        interface, and so is the input opened and closed."""
+        shown = None
+        while self._development.now and not self._over.wait(_MIC_SECONDS):
+            if (now := self._mic()) != shown:
+                shown = now
+                self._gateway.emit(now)
 
     def _press_card(self, card: str, button: int) -> None:
         from core import cards
@@ -637,11 +715,15 @@ class RemoteUi(ConsoleUi):
         except RuntimeError:
             pass  # JARVIS was closed meanwhile
 
-    def _told(self, id: str, ok: bool, text: str) -> None:
+    def _tell_looks(self) -> None:
         look = self._looks()
         if look != self._look:
             self._look = look
             self._gateway.emit(m.LookChanged(look=look))
+
+    def _told(self, id: str, ok: bool, text: str) -> None:
+        self._tell_looks()
+        self._tell_development()
         if id == "auto_updates":
             self._gateway.emit(self._updates())
         self._show_settings()
@@ -719,8 +801,12 @@ class RemoteUi(ConsoleUi):
         return m.Look(**get_look(), low=get_low_resource())
 
     def greeting(self) -> list[m.Message]:
-        cards = self._cards()
-        return [self._updates(), *([cards] if cards.count else [])]
+        cards, development = self._cards(), self._developing()
+        return [
+            self._updates(),
+            *([cards] if cards.count else []),
+            *([development, self._mic()] if development.now else []),
+        ]
 
     @staticmethod
     def _updates(now: bool = False) -> m.UpdatesWanted:

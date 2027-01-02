@@ -10,6 +10,7 @@ mod assistant;
 mod book;
 mod copied;
 mod desk;
+mod dev;
 mod drawing;
 mod drop;
 mod first;
@@ -253,6 +254,7 @@ fn every_icon_exists() {
         "car",
         "clock",
         "cloud",
+        "code",
         "cog",
         "coins",
         "database",
@@ -325,18 +327,30 @@ fn begin(updates: async_channel::Sender<link::Update>) -> Option<once::Only> {
         }
         std::process::exit(i32::from(tried.is_err()));
     }
+    let dev = if by_installer {
+        None
+    } else {
+        dev::asked(&arguments)
+    };
     // `jarvis clap start`, the double clap at sign-in, a reminder: all of them
     // called this name when the core still had it.
     if !by_installer
+        && dev.is_none()
         && !arguments.is_empty()
         && let Some(core) = link::packaged_core()
     {
         let started = std::process::Command::new(core).args(&arguments).spawn();
         std::process::exit(i32::from(started.is_err()));
     }
+    // Before the other window is called, which looks for it then.
+    if let Some(folder) = &dev {
+        dev::leave(folder);
+    }
+    let first = updates.clone();
     let only = (!by_installer).then(|| {
         once::claim(move || {
-            let _ = updates.send_blocking(link::Update::Called);
+            let called = dev::take().map_or(link::Update::Called, link::Update::Development);
+            let _ = updates.send_blocking(called);
         })
     });
     if let Some(None) = only {
@@ -358,6 +372,11 @@ fn begin(updates: async_channel::Sender<link::Update>) -> Option<once::Only> {
     program.run();
     if let Some(root) = home::root() {
         home::settle(&root);
+    }
+    // Only now: a version put in place above starts the program anew.
+    let left = dev::take();
+    if let Some(folder) = dev.or(left) {
+        let _ = first.send_blocking(link::Update::Development(folder));
     }
     only.flatten()
 }

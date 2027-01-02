@@ -846,6 +846,7 @@ class JarvisLive:
         self._ptt_enabled = False
         self._ptt_held = False
         self._ptt = None  # core.hotkey.PushToTalk
+        self._mic_open = False  # the input stream of this computer
         self._out_level = 0.0  # level of the audio being played right now
         self._echo = EchoGuard()
         # `stream.write()` returns when the buffer accepts the audio, not when the
@@ -862,6 +863,7 @@ class JarvisLive:
         self._play_cursor = 0.0
         self.ui.on_push_to_talk = self.set_push_to_talk
         self.ui.ptt_hold = self._on_ptt
+        self.ui.microphone = self._microphone
         self.ui.on_text_command = self._on_text_command
         self.ui.why_not_now = self._why_not_now
         self.ui.on_remote_clicked = self._make_remote_key
@@ -1596,6 +1598,22 @@ class JarvisLive:
         except Exception:
             pass
         return scope
+
+    def _microphone(self) -> str:
+        """What becomes of the sound now, for the interface to show. Only for
+        "closed" is the input closed: everything else is decided block by block
+        in _listen_audio, while the system goes on recording for us."""
+        if not self._mic_open:
+            return "closed"
+        if self.ui.muted or self.ui.auth_locked:
+            return "muted"
+        if self._wake_enabled and not self._awake:
+            return "asleep"
+        if self._phone_active or self._is_speaking or self._inputlock.is_held():
+            return "paused"
+        if self._ptt_enabled and not self._ptt_held:
+            return "waiting"
+        return "heard"
 
     def _on_ptt(self, held: bool) -> None:
         """Chord pressed or released — may arrive on the hotkey thread."""
@@ -3178,7 +3196,11 @@ class JarvisLive:
 
             with _mic_stream:
                 print("[JARVIS] 🎤 Mic stream open")
-                await self._watch_microphone(mic_watch, _mic_name)
+                self._mic_open = True
+                try:
+                    await self._watch_microphone(mic_watch, _mic_name)
+                finally:
+                    self._mic_open = False
         except Exception as e:
             print(f"[JARVIS] ❌ Mic: {e}")
             raise
@@ -4752,6 +4774,15 @@ def main():
             print("[Config] Computer control is now one setting: Off, Ask or On.")
     except Exception as exc:
         print(f"[Config] Computer control not converted: {type(exc).__name__}")
+
+    # The preset of `jarvis dev` belongs to the compact window, and only that one
+    # has the button to leave it.
+    try:
+        from core import development
+
+        development.leave()
+    except Exception as exc:
+        print(f"[Config] Development was not ended: {type(exc).__name__}")
 
     try:
         from ui import JarvisUI

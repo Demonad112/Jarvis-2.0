@@ -30,6 +30,8 @@ use crate::tray::{self, Choice, Light, Order, Shown, Tray};
 use crate::update::{self, News, Updater, Wish};
 use crate::words::{Language, Word};
 
+mod development;
+
 actions!(assistant, [Escape]);
 
 const WIDTH: f32 = 440.0;
@@ -154,6 +156,8 @@ pub struct Assistant {
     /// Messages that came back while something newer stood in the line, the one
     /// to offer first at the front.
     returned: Vec<String>,
+    /// The folder of a `jarvis dev` that the core has not answered yet.
+    wanted: Option<String>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -257,6 +261,7 @@ impl Assistant {
             updater,
             version: None,
             returned: vec![],
+            wanted: None,
             link,
             _subscriptions: subscriptions,
         };
@@ -461,9 +466,13 @@ impl Assistant {
             (Choice::Tour, Word::Tour),
             (Choice::Quit, Word::Quit),
         ];
+        let preset = match self.talk.development {
+            Some(_) => format!(" · {}", Word::Development.say(language)),
+            None => String::new(),
+        };
         Shown {
             light,
-            tip: format!("JARVIS: {}", status.say(language)),
+            tip: format!("JARVIS: {}{preset}", status.say(language)),
             menu: menu
                 .map(|(choice, word)| (choice, word.say(language).to_owned()))
                 .into(),
@@ -575,8 +584,12 @@ impl Assistant {
         if update == Update::Left {
             return self.quit(window, cx);
         }
+        self.learn_development(&update);
         match &update {
-            Update::Called => {
+            Update::Called | Update::Development(_) => {
+                if let Update::Development(folder) = &update {
+                    self.develop(folder.clone());
+                }
                 self.folded = false;
                 self.go(false, window, cx);
                 self.placement.raise(window, cx);
@@ -781,6 +794,7 @@ impl Assistant {
                     || this.talk.stopped()
                     || matches!(this.version, Some(News::Looking | News::Coming(..)))
                     || !this.returned.is_empty()
+                    || this.talk.development.as_ref().is_some_and(|now| now.asks)
                     || !this.input.read(cx).value().is_empty();
                 if needed {
                     this.used(window, cx);
@@ -1622,7 +1636,16 @@ impl Render for Assistant {
                         .text_size(dp(text::SMALL))
                         .whitespace_nowrap()
                         .flex()
+                        .items_center()
                         .gap(dp(5.0))
+                        .when(self.talk.development.is_some(), |sign| {
+                            sign.child(
+                                Icon::empty()
+                                    .path("icons/code.svg")
+                                    .size(dp(12.0))
+                                    .text_color(colors.live),
+                            )
+                        })
                         .child(self.talk.status().say(self.talk.language))
                         .children(waiting.map(|count| div().text_color(colors.live).child(count))),
                 )
@@ -1639,6 +1662,7 @@ impl Render for Assistant {
                 .w(self.width(screen))
                 .child(bar)
                 .when(self.more, |card| card.child(self.others(&colors, cx)))
+                .children(self.development_view(&colors, cx))
                 .children(self.version_line(&colors, cx))
                 .children(self.returned_line(&colors, cx))
                 .children(quiet)
@@ -2174,6 +2198,105 @@ mod tests {
                 .view
                 .read_with(bench.cx, |view, _| view.talk.card.is_none())
         );
+    }
+
+    fn development(project: &str, asks: bool) -> Event {
+        Event::DevelopmentShown {
+            now: vec![jarvis_protocol::DevelopmentInfo {
+                project: project.into(),
+                folder: "C:\\Sites\\R&D 100%".into(),
+                asks,
+                projects: vec!["Website".into(), "Books".into()],
+                push_to_talk: false,
+                keys: "Ctrl+Space".into(),
+            }],
+        }
+    }
+
+    fn entered(folder: &str) -> Command {
+        Command::EnterDevelopment {
+            folder: folder.into(),
+        }
+    }
+
+    #[gpui_kit::test]
+    fn jarvis_dev_opens_the_one_window_and_names_the_folder(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench
+            .view
+            .update_in(bench.cx, |view, window, cx| view.fold(window, cx));
+        bench.learn(Update::Development("C:\\one".into()));
+        assert!(!bench.view.read_with(bench.cx, |view, _| view.folded));
+        assert_eq!((bench.sent)(), [entered("C:\\one")]);
+        bench.tell(development("Website", false));
+        let shown = |bench: &mut Bench<_>| {
+            bench
+                .view
+                .read_with(bench.cx, |view, _| view.shown_beside().tip)
+        };
+        bench.tell(Event::MicrophoneShown {
+            mic: jarvis_protocol::Mic::Waiting,
+        });
+        assert_eq!(
+            shown(&mut bench),
+            "JARVIS: Waiting for the keys · Development"
+        );
+        // An ordinary start only calls it, and the preset stays.
+        bench.learn(Update::Called);
+        assert_eq!((bench.sent)(), []);
+        bench.learn(Update::Development("C:\\two".into()));
+        assert_eq!((bench.sent)(), [entered("C:\\two")]);
+        bench.tell(development("", true));
+        bench.tell(Event::DevelopmentShown { now: vec![] });
+        assert_eq!(shown(&mut bench), "JARVIS: Listening");
+        assert_eq!(bench.cx.windows().len(), 1);
+    }
+
+    #[gpui_kit::test]
+    fn a_core_that_comes_later_is_still_told_of_the_folder(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench.learn(Update::Starting);
+        bench.learn(Update::Development("C:\\one".into()));
+        assert_eq!((bench.sent)(), []);
+        let snapshot = || Event::Snapshot {
+            name: "JARVIS".into(),
+            language: "en".into(),
+            state: State::Connecting,
+            muted: false,
+            configured: true,
+            chat_id: "a".into(),
+            lines: vec![],
+            chats: vec![],
+            look: crate::look::tests::plain(),
+        };
+        bench.tell(snapshot());
+        assert_eq!((bench.sent)(), [entered("C:\\one")]);
+        bench.tell(development("Website", false));
+        // Once it was answered a new core knows it by itself.
+        bench.tell(snapshot());
+        assert_eq!((bench.sent)(), []);
+    }
+
+    #[gpui_kit::test]
+    fn the_view_of_development_can_be_drawn_in_every_state(cx: &mut TestAppContext) {
+        use jarvis_protocol::Mic;
+        let mut bench = open(cx);
+        for asks in [true, false] {
+            bench.tell(development(if asks { "" } else { "Website" }, asks));
+            for mic in [
+                Mic::Closed,
+                Mic::Muted,
+                Mic::Asleep,
+                Mic::Waiting,
+                Mic::Paused,
+                Mic::Heard,
+            ] {
+                bench.tell(Event::MicrophoneShown { mic });
+                bench.view.update(bench.cx, |_, cx| cx.notify());
+                bench.cx.run_until_parked();
+            }
+        }
+        assert_eq!((bench.sent)(), []);
     }
 
     #[gpui_kit::test]

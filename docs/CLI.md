@@ -19,6 +19,9 @@ Open a **new terminal** after the first installation so the updated PATH is load
 # Open the desktop application.
 jarvis
 
+# Open the compact window with the Development preset, for this folder.
+jarvis dev
+
 # Open the previous window.
 jarvis classic
 
@@ -35,6 +38,17 @@ jarvis doctor --json
 ```
 
 `doctor` reports the local environment. It does not grant operating-system permissions or install missing system packages.
+
+## Development preset
+
+`jarvis dev` opens the compact window, or brings forward the one that runs, and switches on the Development preset. From source that window has to be built once: `cargo build --release --manifest-path desktop/Cargo.toml -p jarvis-desktop`.
+
+- **The preset:** Low-resource mode, no folding away while an answer is on the screen, no interface sounds, no remarks of JARVIS's own, and typed requests answered in text only. Model, key, chats, reminders and approvals stay as they are.
+- **The folder** of the terminal picks one of "Your projects" in the settings. If it belongs to none, the window asks: choose a project, or work without one. The model is told the project and the folder as context. No tool may read or change more because of it.
+- **Leaving:** **Leave Development** in the window puts every setting back as it was, also after a crash or a restart. What you changed yourself meanwhile stays as you chose it. Until then the preset stays on, also at the next ordinary start of the compact window; opening the previous window ends it.
+- **Microphone:** the window says what becomes of the sound, and offers push to talk. While the keys are not held, or the microphone is switched off in JARVIS, nothing is sent, but Windows still shows the microphone as in use, because the input stays open.
+
+An older launcher did not say where it was called. The installed JARVIS renews it at every start; from source, the first `jarvis dev` renews it and asks you to type the command once more.
 
 ## Double-clap listener lifecycle
 

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 17;
+pub const MINOR: i64 = 18;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -323,6 +323,22 @@ pub enum Updates {
     Off,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Mic {
+    #[serde(rename = "closed")]
+    Closed,
+    #[serde(rename = "muted")]
+    Muted,
+    #[serde(rename = "asleep")]
+    Asleep,
+    #[serde(rename = "waiting")]
+    Waiting,
+    #[serde(rename = "paused")]
+    Paused,
+    #[serde(rename = "heard")]
+    Heard,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChatInfo {
     pub id: String,
@@ -340,6 +356,16 @@ pub struct CardInfo {
     pub buttons: Vec<String>,
     pub reason: String,
     pub urgent: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DevelopmentInfo {
+    pub project: String,
+    pub folder: String,
+    pub asks: bool,
+    pub projects: Vec<String>,
+    pub push_to_talk: bool,
+    pub keys: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -714,6 +740,22 @@ pub enum Command {
         consent: bool,
         confirmed: bool,
     },
+    /// `jarvis dev` was called in this folder: switch the preset on, or tell it
+    /// of the folder. That only names what is being worked on and allows nothing.
+    /// "" when the folder is not known.
+    #[serde(rename = "development.enter")]
+    EnterDevelopment {
+        folder: String,
+    },
+    /// One of the projects in the last `development`, or "" for none.
+    #[serde(rename = "development.project")]
+    ChooseProject {
+        name: String,
+    },
+    /// Every setting as it was before the preset.
+    #[serde(rename = "development.leave")]
+    LeaveDevelopment {
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -948,6 +990,17 @@ pub enum Event {
         language: String,
         card: Vec<CardInfo>,
         count: i64,
+    },
+    /// The Development preset, none while it is off. Without this event after a
+    /// `snapshot` it is off.
+    #[serde(rename = "development")]
+    DevelopmentShown {
+        now: Vec<DevelopmentInfo>,
+    },
+    /// Sent while the Development preset is on.
+    #[serde(rename = "microphone")]
+    MicrophoneShown {
+        mic: Mic,
     },
     #[serde(rename = "closing")]
     Closing {
