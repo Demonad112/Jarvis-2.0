@@ -59,6 +59,10 @@ tap 'What time is it'
 wait_for 'Read aloud'
 adb shell input keyevent 4
 wait_for 'Camera off'
+# The HUD shows the last request with its reply.
+wait_for 'Read aloud'
+grep -F 'What time is it' "$captures/ui.xml" >/dev/null
+adb exec-out screencap -p > "$captures/JARVIS-HUD-Last-request.png"
 tap 'Look to talk'
 for attempt in {1..10}; do
     dump_ui && ! grep -F 'Camera off' "$captures/ui.xml" >/dev/null && break

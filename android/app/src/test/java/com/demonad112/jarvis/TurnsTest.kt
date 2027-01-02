@@ -4,6 +4,7 @@ import android.content.Intent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.json.JSONArray
@@ -21,24 +22,30 @@ class TurnsTest {
         val carriedOut = mutableListOf<Action>()
         val saved = mutableListOf<Answer>()
         val late = mutableListOf<String>()
+        val errors = mutableListOf<String?>()
         val turns = Turns(scope, approvalMs) { _, outcome -> late += outcome }
         var act: suspend (Action) -> String = { "Done." }
         var save: suspend () -> Unit = {}
 
-        fun send(text: String, listenAgain: Boolean = true) = turns.start { turn ->
-            val answer = answerRequest(
-                InstantCommands.match(text), text, { true }, provider, "key", DEFAULT_MODEL, "rules",
-                listOf(message("user", text))
-            ) { action, _ -> perform(turn, requireNotNull(action)) }
-            turns.answer(turn, answer, { true }, listenAgain) {
-                save()
-                saved += answer
+        fun send(text: String, listenAgain: Boolean = true) = turns.start(text) { turn ->
+            try {
+                val answer = answerRequest(
+                    InstantCommands.match(text), text, { true }, provider, "key", DEFAULT_MODEL, "rules",
+                    listOf(message("user", text)), { turns.write(turn, it) }
+                ) { action, _ -> perform(turn, requireNotNull(action)) }
+                turns.answer(turn, answer, { true }, listenAgain) {
+                    save()
+                    saved += answer
+                    saved.size.toLong()
+                }
+            } catch (e: ProviderError) {
+                errors += e.message
             }
         }
 
         private suspend fun perform(turn: Turn, action: Action): Step {
             turns.mustOwn(turn)
-            if (!action.requiresApproval) return Step(resultOf("Battery at 80%."))
+            if (!action.requiresApproval) return Step(turns.run(turn) { resultOf("Battery at 80%.") })
             return when (turns.ask(turn, action, null)) {
                 null -> Step(resultOf("Approval expired."), declined = true)
                 Decision.Declined -> Step(resultOf("You declined the action."), declined = true)
@@ -60,11 +67,11 @@ class TurnsTest {
             data: ByteArray, prompt: String): String = error("not used")
     }
 
-    /** Gives the replies in order; the last one may wait. */
-    private class Replies(vararg replies: suspend () -> JSONObject) : Provider by NoProvider {
+    /** Gives the replies in order; each may be written in pieces, and the last one may wait. */
+    private class Replies(vararg replies: suspend (written: (String) -> Unit) -> JSONObject) : Provider by NoProvider {
         private val queue = ArrayDeque(replies.toList())
-        override suspend fun reply(key: String, model: String, instructions: String,
-            history: List<JSONObject>, tools: Boolean): JSONObject = queue.removeFirst()()
+        override suspend fun stream(key: String, model: String, instructions: String, history: List<JSONObject>,
+            tools: Boolean, written: (String) -> Unit): JSONObject = queue.removeFirst()(written)
     }
 
     private fun calls(name: String, args: String) = JSONObject().put("role", "model").put("parts", JSONArray().put(
@@ -82,6 +89,8 @@ class TurnsTest {
         assertNull(turns.review)
         assertNull("something would be said", turns.spoken)
         assertFalse("the microphone would open", turns.followUps.due)
+        assertFalse(turns.acting)
+        turns.draft?.let { assertTrue("$it looks finished", it.interrupted || it.savedAs != null) }
     }
 
     @Test fun anApprovedActionRunsInTheTurnThatAsked() = runBlocking {
@@ -163,6 +172,118 @@ class TurnsTest {
         desk.assertNothingIsLeft()
     }
 
+    private val turnOnFlashlight: suspend ((String) -> Unit) -> JSONObject =
+        { calls("device_control", """{"target":"flashlight","value":"on"}""") }
+
+    @Test fun aReplyGrowsInOneDraftAndIsSavedOnce() = runBlocking {
+        val goOn = CompletableDeferred<Unit>()
+        val desk = Desk(this, provider = Replies({ written ->
+            written("The capital")
+            goOn.await()
+            written("The capital of France")
+            message("model", "The capital of France is Paris.")
+        }))
+        desk.send("What is the capital of France?")
+        assertEquals("What is the capital of France?", desk.turns.asked)
+        assertNull("nothing is written yet", desk.turns.draft)
+        settle()
+        val id = requireNotNull(desk.turns.current).id
+        assertEquals(Draft(id, "The capital"), desk.turns.draft)
+        assertTrue(desk.saved.isEmpty())
+
+        goOn.complete(Unit)
+        desk.turns.current?.job?.join()
+        val whole = "The capital of France is Paris."
+        assertEquals(listOf(Answer(whole, local = false)), desk.saved)
+        assertEquals(Draft(id, whole, savedAs = 1), desk.turns.draft)
+        assertEquals(Spoken(id, whole, local = false), desk.turns.spoken)
+        assertTrue(desk.turns.followUps.due)
+    }
+
+    @Test fun stopWhileGeminiWritesLeavesAMarkedDraftAndNothingElse() = runBlocking {
+        lateinit var late: (String) -> Unit
+        val desk = Desk(this, provider = Replies(
+            { written -> late = written; written("The capital"); awaitCancellation() },
+            { message("model", "Rome.") }
+        ))
+        desk.send("What is the capital of France?")
+        settle()
+        val turn = requireNotNull(desk.turns.current)
+        desk.turns.stop()
+        // The network is not stopped at once, and neither is the screen's last update.
+        late("The capital of France")
+        desk.turns.write(turn, "The capital of France is")
+        delay(150)
+        assertEquals(Draft(turn.id, "The capital", interrupted = true), desk.turns.draft)
+        assertTrue(desk.saved.isEmpty())
+        assertTrue(desk.late.isEmpty())
+        desk.assertNothingIsLeft()
+
+        desk.send("And of Italy?")
+        assertNull("the old draft is still there", desk.turns.draft)
+        late("The capital of France")
+        settle()
+        assertEquals(listOf("Rome."), desk.saved.map { it.text })
+        assertEquals("Rome.", desk.turns.draft?.text)
+    }
+
+    @Test fun aReplyThatBreaksOffIsNeitherSavedNorSpoken() = runBlocking {
+        val desk = Desk(this, provider = Replies({ written ->
+            written("The cap")
+            throw InterruptedReply("The capital of", CONNECTION_LOST)
+        }))
+        desk.send("What is the capital of France?")
+        val turn = requireNotNull(desk.turns.current)
+        turn.job?.join()
+        assertEquals(listOf<String?>(CONNECTION_LOST), desk.errors)
+        assertEquals(Draft(turn.id, "The capital of", interrupted = true), desk.turns.draft)
+        assertTrue(desk.saved.isEmpty())
+        desk.assertNothingIsLeft()
+    }
+
+    @Test fun whenGeminiFailsAfterAnActionItsOutcomeIsTheAnswerAndNobodyListensAgain() = runBlocking {
+        val desk = Desk(this, provider = Replies(turnOnFlashlight, { written ->
+            written("I have turned")
+            delay(20)
+            throw InterruptedReply("I have turned on", CONNECTION_LOST)
+        }))
+        desk.act = { "Flashlight turned on." }
+        desk.send("make it bright in here")
+        desk.turns.decide(desk.turns.question(), Decision.Approved(launch))
+        desk.turns.current?.job?.join()
+        assertEquals(listOf(Answer("Flashlight turned on.", local = false, problem = CONNECTION_LOST)), desk.saved)
+        assertEquals("Flashlight turned on.", desk.turns.draft?.text)
+        assertEquals(1, desk.carriedOut.size)
+        assertFalse("the microphone would open", desk.turns.followUps.due)
+        assertTrue(desk.late.isEmpty())
+    }
+
+    @Test fun theScreenCanTellAskingFromRunningFromWriting() = runBlocking {
+        val finish = CompletableDeferred<Unit>()
+        val desk = Desk(this, provider = Replies(
+            { written -> written("It is on."); delay(20); turnOnFlashlight(written) },
+            { written -> written("It is"); awaitCancellation() }
+        ))
+        desk.act = { finish.await(); "Flashlight turned on." }
+        desk.send("make it bright in here")
+        delay(80)
+        val question = desk.turns.question()
+        assertFalse("asking", desk.turns.acting)
+        assertNull("words from before the action", desk.turns.draft)
+        desk.turns.decide(question, Decision.Approved(launch))
+        settle()
+        assertTrue("running", desk.turns.acting)
+        finish.complete(Unit)
+        settle()
+        assertFalse("writing", desk.turns.acting)
+        assertEquals("It is", desk.turns.draft?.text)
+        desk.turns.stop()
+        // The outcome is kept beside the words that broke off.
+        assertEquals(listOf("Flashlight turned on."), desk.late)
+        assertEquals(true, desk.turns.draft?.interrupted)
+        desk.assertNothingIsLeft()
+    }
+
     @Test fun aNewRequestReplacesTheOldOneAndKeepsItsOwnQuestion() = runBlocking {
         val desk = Desk(this)
         desk.send("turn on the flashlight")
@@ -238,7 +359,7 @@ class TurnsTest {
     @Test fun theApprovalTimeEndsWithTheApproval() = runBlocking {
         // Measured to the end of the action before, so a slow one was reported as expired although it ran.
         val desk = Desk(this, approvalMs = 200)
-        desk.act = { kotlinx.coroutines.delay(400); "Lights on." }
+        desk.act = { delay(400); "Lights on." }
         desk.send("turn on the flashlight")
         val job = desk.turns.current?.job
         desk.turns.decide(desk.turns.question(), Decision.Approved(launch))

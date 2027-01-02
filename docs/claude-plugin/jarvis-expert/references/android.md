@@ -19,7 +19,7 @@ All in `android/app/src/main/java/com/demonad112/jarvis/`.
 
 ## One turn
 
-Text or recognised speech → `generateContent` with the tools → at most three calls → each runs or waits for the approval card → results back to the model without tools → one answer, stored, read aloud if switched on. This is request and answer, not Gemini Live: no stream, no background listening, no wake word.
+Text or recognised speech → `streamGenerateContent` with the tools (`Turns.draft` holds the text as it is written) → at most three calls → each runs or waits for the approval card → results back to the model without tools → one answer, stored, read aloud if switched on. This is request and answer, not Gemini Live: no background listening, no wake word.
 
 ## Safety, the phone's own
 

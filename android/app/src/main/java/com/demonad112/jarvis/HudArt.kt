@@ -87,8 +87,8 @@ internal enum class ApprovalPlacement(val id: String, val label: String) {
 internal enum class OrbMode { Listening, Thinking, Speaking, Muted }
 
 internal fun HudState.toOrbMode(): OrbMode = when (this) {
-    HudState.Listening, HudState.Ready, HudState.MicStarting, HudState.Approval -> OrbMode.Listening
-    HudState.Thinking, HudState.Connecting, HudState.Transcribing -> OrbMode.Thinking
+    HudState.Listening, HudState.Ready, HudState.MicStarting, HudState.Approval, HudState.Interrupted -> OrbMode.Listening
+    HudState.Thinking, HudState.Writing, HudState.Acting, HudState.Connecting, HudState.Transcribing -> OrbMode.Thinking
     HudState.Speaking, HudState.PlaybackStarting -> OrbMode.Speaking
     HudState.MicOff, HudState.Setup, HudState.Error -> OrbMode.Muted
 }

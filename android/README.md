@@ -7,7 +7,7 @@ JARVIS Android is a standalone phone assistant. It uses your Gemini API key for 
 1. Download the `jarvis-android-debug` artifact from the Android APK workflow and extract `app-debug.apk`, or build the APK below.
 2. Install the APK on Android 12 or newer. If prompted, allow installs from the app you used to open the file. With Android debugging enabled, you can also use `adb install -r app-debug.apk`.
 3. Open JARVIS, tap **Connect Gemini** on the HUD, and paste a key from [Google AI Studio](https://aistudio.google.com/apikey). Leave the suggested Flash-Lite model selected and tap **Test and save** to return to the HUD.
-4. Tap **Start voice** on the HUD to send the recognized question. For editable dictation, open **Chat**, tap the microphone, review the text and tap Send. Use **Read aloud** on a reply or turn on automatic playback under **System → Settings**.
+4. Tap **Start voice** on the HUD to send the recognized question; the HUD shows it with the reply. For editable dictation, open **Chat**, tap the microphone, review the text and tap Send. Use **Read aloud** on a reply or turn on automatic playback under **System → Settings**.
 
 The app stores the key using Android Keystore and sends it to Google only in the HTTPS API header. Gemini receives recent turns from the open chat and the tool details needed to answer your request. Chat history and reminders live on your phone. API access and cost depend on your Gemini project. Check [Gemini API terms](https://ai.google.dev/gemini-api/terms) before sending sensitive information.
 
@@ -32,6 +32,15 @@ The app stores the key using Android Keystore and sends it to Google only in the
 - Open **System → Reminders → Notification access** before testing delivery. Exact timing is optional and uses Android's special **Alarms & reminders** access. Approximate delivery can be delayed by the OS.
 - On-device speech recognition and offline playback depend on the device's language packs and installed services. System speech recognition is opt-in and may use the installed provider's network service. The mic is used in the foreground. The HUD waveform uses microphone levels when the recognition service supplies them. The orb follows Android’s animation setting.
 - **Stop** cancels capture, the current model request or pending approval, and playback. An action you approved does not start any more once you tap Stop. One that had already started runs to its end, and JARVIS shows what came of it and keeps it in the chat. A reminder already scheduled can be cancelled on the Reminders screen.
+
+## Replies while they are written
+
+Typed or spoken, a request is on the screen at once, and Gemini's reply grows in one place while it is written, on the HUD and in Chat. The state says what is going on: **Thinking**, **Writing**, **Approval needed**, **Running an action** or **Interrupted**.
+
+- A finished reply is saved in the chat once and then has **Read aloud**. It is spoken by itself only with **Read replies aloud** on, or when you ask for a briefing or a network check by voice.
+- A reply that breaks off, because you tapped **Stop** or the connection was lost, stays on the screen marked as interrupted until your next request. It is not saved, not spoken, and Gemini does not see it later.
+- An action runs only when Gemini's whole message has arrived. If Gemini fails after an action, JARVIS answers with what the action gave back and does not listen again by itself.
+- A reply that reaches the length limit is saved and says at its end that it was cut off.
 
 ## Network check
 
