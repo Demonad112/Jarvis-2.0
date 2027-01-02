@@ -1,6 +1,6 @@
 # JARVIS command line
 
-JARVIS exposes one cross-platform command named `jarvis`. The desktop application and CLI share the same runtime. In an installed JARVIS, `jarvis` without arguments opens the new window and `jarvis classic` the previous one; from source both open the previous one, and the new window is [started with Cargo](development.md#the-new-window). Commands are dispatched before the GUI and AI runtime are loaded.
+JARVIS exposes one cross-platform command named `jarvis`. The desktop application and CLI share the same runtime. Without arguments, `jarvis` opens the previous window, installed or from source; `jarvis classic` does the same, and the new window is [started with Cargo](development.md#the-new-window). Commands are dispatched before the GUI and AI runtime are loaded.
 
 ## Installation and PATH
 

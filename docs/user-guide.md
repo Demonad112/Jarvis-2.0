@@ -2,7 +2,7 @@
 
 [Main page](../README.md)
 
-This guide describes the new window, which the Windows installer brings. The previous window is still there: `jarvis classic`.
+The installed program opens the previous window. This guide describes the new window, which the installer also holds and which is [started with Cargo](development.md#the-new-window) from source.
 
 - [The first start](#the-first-start)
 - [Everyday use](#everyday-use)

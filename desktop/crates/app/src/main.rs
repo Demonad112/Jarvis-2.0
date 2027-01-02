@@ -376,10 +376,44 @@ fn begin(updates: async_channel::Sender<link::Update>) -> Option<once::Only> {
     }
     // Only now: a version put in place above starts the program anew.
     let left = dev::take();
-    if let Some(folder) = dev.or(left) {
+    let folder = dev.or(left);
+    // The installed program opens the previous window. It starts only now, so
+    // that the installer's calls and a fetched version are dealt with first.
+    if let Some(core) = previous_window(
+        link::packaged_core(),
+        arguments.is_empty(),
+        folder.is_some(),
+    ) && std::process::Command::new(core)
+        .arg("classic")
+        .spawn()
+        .is_ok()
+    {
+        return None;
+    }
+    if let Some(folder) = folder {
         let _ = first.send_blocking(link::Update::Development(folder));
     }
     only.flatten()
+}
+
+/// The packaged core to open the previous window with. None where this window
+/// is wanted: from source, for `jarvis dev`, or when called with arguments.
+fn previous_window(
+    core: Option<std::path::PathBuf>,
+    plain_start: bool,
+    developing: bool,
+) -> Option<std::path::PathBuf> {
+    core.filter(|_| plain_start && !developing)
+}
+
+#[cfg(test)]
+#[core::prelude::v1::test]
+fn only_a_plain_start_of_the_package_opens_the_previous_window() {
+    let core = Some(std::path::PathBuf::from("jarvis-core.exe"));
+    assert_eq!(previous_window(core.clone(), true, false), core);
+    assert_eq!(previous_window(core.clone(), false, false), None);
+    assert_eq!(previous_window(core, true, true), None);
+    assert_eq!(previous_window(None, true, false), None);
 }
 
 fn main() {
