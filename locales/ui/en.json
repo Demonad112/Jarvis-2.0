@@ -1584,6 +1584,24 @@
     "Not done: {reason}": "Not done: {reason}",
     "That did not work: {reason}": "That did not work: {reason}",
     "I am asleep. Wake me first, then send this.": "I am asleep. Wake me first, then send this.",
-    "I am still connecting, and too many messages wait already. Send this again in a moment.": "I am still connecting, and too many messages wait already. Send this again in a moment."
+    "I am still connecting, and too many messages wait already. Send this again in a moment.": "I am still connecting, and too many messages wait already. Send this again in a moment.",
+    "Pull a folder or a file out of your project to see what it is tied to; a quick pinch on the top line goes back": "Pull a folder or a file out of your project to see what it is tied to; a quick pinch on the top line goes back",
+    "Project": "Project",
+    "No project is chosen. In Settings, choose the project folder or write it under Your projects.": "No project is chosen. In Settings, choose the project folder or write it under Your projects.",
+    "No code files were found in this project.": "No code files were found in this project.",
+    "other folders": "other folders",
+    "main folder": "main folder",
+    "Pull a folder out to open it": "Pull a folder out to open it",
+    "{n} code files": "{n} code files",
+    "{n} lines": "{n} lines",
+    "No test result found": "No test result found",
+    "No failing tests at {when}": "No failing tests at {when}",
+    "Files with failing tests: {n}, at {when}": "Files with failing tests: {n}, at {when}",
+    "It needs: {n}": "It needs: {n}",
+    "Needed by: {n}": "Needed by: {n}",
+    "No Git history found": "No Git history found",
+    "Changed: {n}, in the last commits: {m}": "Changed: {n}, in the last commits: {m}",
+    "and {n} more": "and {n} more",
+    "back to the first": "back to the first"
   }
 }
