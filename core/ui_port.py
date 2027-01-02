@@ -139,6 +139,10 @@ class UiEvents(Protocol):
     ptt_hold: Callable[..., Any] | None
     # What becomes of the sound now: a name of Mic in core/ipc/messages.py.
     microphone: Callable[[], str] | None
+    # The next appointment (core/day_sources.Event) as far as it is known here.
+    next_event: Callable[[], Any] | None
+    # Open the program or folder of the focus session, through the gateway.
+    open_shortcut: Callable[[], None] | None
     on_voice_change: Callable[..., Any] | None
     on_audio_device_change: Callable[..., Any] | None
     on_remote_clicked: Callable[..., Any] | None

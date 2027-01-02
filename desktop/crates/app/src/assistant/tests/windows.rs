@@ -72,6 +72,17 @@ pub fn all() -> Vec<String> {
         "list items",
         "list meter",
         "lesson",
+        "development choose",
+        "development empty",
+        "development start",
+        "development running",
+        "development opened",
+        "board nothing",
+        "board done",
+        "board unverified",
+        "board failed",
+        "board pending",
+        "board blocked",
     ]
     .map(String::from)
     .into();
@@ -175,6 +186,20 @@ pub fn open(name: &str, way: Way, draws: Draws) -> Filled {
         "question" | "card" | "panel" | "text" | "lesson" | "setup" => {
             happen(event(if kind == "setup" { kind } else { name }));
         }
+        "development" | "board" => {
+            let choose = rest == "choose";
+            happen(event(if choose { name } else { "development on" }));
+            let mic = jarvis_protocol::Mic::Waiting;
+            happen(Update::Event(Event::MicrophoneShown { mic }));
+            happen(event(match rest {
+                "empty" | "choose" => "focus empty",
+                "running" => "focus running",
+                _ => "focus start",
+            }));
+            if rest == "opened" {
+                happen(event("action opened"));
+            }
+        }
         "ball" if !rest.is_empty() => happen(event(rest)),
         "list" => {
             let page = match rest {
@@ -211,6 +236,13 @@ pub fn open(name: &str, way: Way, draws: Draws) -> Filled {
                 view.update(cx, |view, cx| view.fold(window, cx));
             })
             .unwrap(),
+        "board" => {
+            view.update(&mut cx, |view, cx| view.open_board(cx));
+            cx.run_until_parked();
+            if rest != "nothing" {
+                tell.try_send(event(&format!("action {rest}"))).unwrap();
+            }
+        }
         "copied" => {
             let copied = view.read_with(&cx, |view, _| view.copied.clone());
             let text = word("copied");

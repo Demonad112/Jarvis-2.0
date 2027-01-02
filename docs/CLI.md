@@ -48,6 +48,13 @@ jarvis doctor --json
 - **Leaving:** **Leave Development** in the window puts every setting back as it was, also after a crash or a restart. What you changed yourself meanwhile stays as you chose it. Until then the preset stays on, also at the next ordinary start of the compact window; opening the previous window ends it.
 - **Microphone:** the window says what becomes of the sound, and offers push to talk. While the keys are not held, or the microphone is switched off in JARVIS, nothing is sent, but Windows still shows the microphone as in use, because the input stays open.
 
+In the Development view:
+
+- **Start card:** where you stopped in this project, and the next thing that is late or due, from your open items, today's reminders and the calendar as it was read last. It needs no network and asks no model.
+- **Start focus · 25 min** starts the focus timer, **Cancel focus** ends it. It is the same timer as "start a 50 minute focus session" by voice. After a restart it goes on to the same end; a session whose end passed while JARVIS was closed or the computer slept is not counted.
+- **Shortcut:** put a program or a folder into Settings, General, "Open beside a focus session", and the card gets a button for it. It asks for approval like any other action.
+- **Demo board** opens a window with the orb, the microphone, and one real action: setting the volume, with what Windows reports afterwards. Closing it ends everything that moves.
+
 An older launcher did not say where it was called. The installed JARVIS renews it at every start; from source, the first `jarvis dev` renews it and asks you to type the command once more.
 
 ## Double-clap listener lifecycle

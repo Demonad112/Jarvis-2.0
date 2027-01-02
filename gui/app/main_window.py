@@ -8149,6 +8149,8 @@ class MainWindow(QMainWindow):
         self.is_connected = None  # callable: () -> bool
         self.why_not_now = None  # callable: (text, chat) -> str; see UiEvents
         self.microphone = None  # callable: () -> str; see UiEvents
+        self.next_event = None  # callable: () -> Event | None; see UiEvents
+        self.open_shortcut = None  # callable: () -> None; see UiEvents
         self._muted = False
         self._auth_lock_active = False
         self.on_auth_lock = None
@@ -19010,6 +19012,22 @@ class JarvisUI:
     @microphone.setter
     def microphone(self, cb):
         self._win.microphone = cb
+
+    @property
+    def next_event(self):
+        return self._win.next_event
+
+    @next_event.setter
+    def next_event(self, cb):
+        self._win.next_event = cb
+
+    @property
+    def open_shortcut(self):
+        return self._win.open_shortcut
+
+    @open_shortcut.setter
+    def open_shortcut(self, cb):
+        self._win.open_shortcut = cb
 
     @property
     def is_connected(self):

@@ -1454,6 +1454,15 @@ def save_projects(text: str) -> None:
     _patch_config(projects=str(text))
 
 
+def get_focus_shortcut() -> str:
+    """The program or folder beside the focus timer, or ""."""
+    return str(load_api_keys().get("focus_shortcut", "") or "")
+
+
+def save_focus_shortcut(text: str) -> None:
+    _patch_config(focus_shortcut=str(text).strip())
+
+
 def get_brief_enabled() -> bool:
     return load_api_keys().get("morning_brief_enabled", True)
 

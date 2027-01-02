@@ -55,6 +55,8 @@ _PREFIXES = {"ERR", "WARN", "SYS", "NET"}
 ALIVE_SECONDS = 5.0
 # How often the use of the microphone is looked at while the window shows it.
 _MIC_SECONDS = 0.1
+# How often the start card is read again while the window shows it.
+_FOCUS_SECONDS = 10.0
 
 
 class Resume(NamedTuple):
@@ -187,7 +189,9 @@ class RemoteUi(ConsoleUi):
         self._slow_changes: set[str] = set()
         self._look: m.Look | None = None
         self._development = m.DevelopmentShown(now=[])  # as it was told last
-        self._showing_mic: threading.Thread | None = None
+        self._focus = m.FocusShown(now=[])  # the same
+        self._focus_lock = threading.Lock()
+        self._showing: dict[str, threading.Thread] = {}
         self._over = threading.Event()
         self._setup: Any = None
         self._new = not ready()  # the window begins with the first start
@@ -249,19 +253,25 @@ class RemoteUi(ConsoleUi):
             self._call_up.change(keys)
 
     def core_started(self) -> None:
-        from core import cards, situation, trust
+        from core import cards, focus, situation, trust
+        from jarvis_core import focus_card
 
         trust.listen(lambda labels, _: self._gateway.emit(m.Trusted(labels=labels)))
         cards.board().listen(lambda: self._gateway.emit(self._cards()))
         situation.watch_stage(self._show_stage)
         self._started = True
+        focus.timer().listen(self._tell_focus)
+        focus.timer().take_up(focus_card.Quiet())
         if self._new:  # what the window was told is from before the setup
             with self._gateway.lock:
                 self._gateway.emit(self.snapshot())
         self._tell_development()
 
     def close(self) -> None:
+        from core import focus
+
         self._over.set()
+        focus.timer().forget(self._tell_focus)
         self._gateway.emit(m.Closing())
         self._changes.shutdown(wait=False, cancel_futures=True)
         self._watch.end()
@@ -380,6 +390,18 @@ class RemoteUi(ConsoleUi):
                 self._not_locked()
                 self._changes.submit(self._develop, "leave")
 
+            case m.StartFocus(minutes=minutes):
+                self._not_locked()
+                self._start_focus(minutes)
+            case m.CancelFocus():
+                from core import focus
+
+                self._not_locked()
+                focus.timer().stop()
+            case m.OpenShortcut():
+                self._not_locked()
+                self._call(self.open_shortcut)
+
     # ── the Development preset, see core.development ─────────────────────────
 
     def _develop(self, act: str, *given: str) -> None:
@@ -395,6 +417,42 @@ class RemoteUi(ConsoleUi):
         self._tell_looks()
         self._tell_development(always=True)
         self._show_settings()
+
+    # ── the focus session, see core.focus ────────────────────────────────────
+
+    def _focusing(self) -> m.FocusShown:
+        from core import development
+        from jarvis_core import focus_card
+
+        now = development.now()
+        if now is None or self.auth_locked:
+            return m.FocusShown(now=[])
+        event = self.next_event() if self.next_event else None
+        return m.FocusShown(now=[focus_card.card(now.project, event)])
+
+    def _tell_focus(self) -> None:
+        """From the timer, a command or the thread that looks at it now and then."""
+        with self._focus_lock:
+            told = self._focusing()
+            if told != self._focus:
+                self._focus = told
+                self._gateway.emit(told)
+
+    def _start_focus(self, minutes: int) -> None:
+        from core import development, focus
+        from jarvis_core import focus_card
+
+        now = development.now()
+        task = now.project if now else ""
+        if not focus.timer().start(minutes, task, teller=focus_card.Quiet()):
+            raise CommandError("failed", _t("A focus session is running already."))
+
+    def show_receipt(self, asked: str, status: m.ActionStatus, text: str) -> None:
+        """What came of a local command, beside its line in the chat."""
+        if not self.auth_locked:
+            self._gateway.emit(
+                m.ActionTold(asked=asked[:1000], status=status, text=text[:10_000])
+            )
 
     def _developing(self) -> m.DevelopmentShown:
         from core import development, projects
@@ -422,12 +480,16 @@ class RemoteUi(ConsoleUi):
             if told.now:  # first, so that no other state is seen for a moment
                 self._gateway.emit(self._mic())
             self._gateway.emit(told)
-        showing = self._showing_mic is not None and self._showing_mic.is_alive()
-        if told.now and not showing:
-            self._showing_mic = threading.Thread(
-                target=self._show_mic, daemon=True, name="microphone-shown"
-            )
-            self._showing_mic.start()
+        self._tell_focus()
+        for name, show in (
+            ("microphone-shown", self._show_mic),
+            ("focus-shown", self._show_focus),
+        ):
+            one = self._showing.get(name)
+            if told.now and not (one and one.is_alive()):
+                one = threading.Thread(target=show, daemon=True, name=name)
+                self._showing[name] = one
+                one.start()
 
     def _mic(self) -> m.MicrophoneShown:
         return m.MicrophoneShown(mic=self.microphone() if self.microphone else "closed")
@@ -440,6 +502,11 @@ class RemoteUi(ConsoleUi):
             if (now := self._mic()) != shown:
                 shown = now
                 self._gateway.emit(now)
+
+    def _show_focus(self) -> None:
+        """What is due and where the person stopped change elsewhere."""
+        while self._development.now and not self._over.wait(_FOCUS_SECONDS):
+            self._tell_focus()
 
     def _press_card(self, card: str, button: int) -> None:
         from core import cards
@@ -802,10 +869,11 @@ class RemoteUi(ConsoleUi):
 
     def greeting(self) -> list[m.Message]:
         cards, development = self._cards(), self._developing()
+        self._focus = focus = self._focusing()
         return [
             self._updates(),
             *([cards] if cards.count else []),
-            *([development, self._mic()] if development.now else []),
+            *([development, self._mic(), focus] if development.now else []),
         ]
 
     @staticmethod
@@ -1132,6 +1200,7 @@ class RemoteUi(ConsoleUi):
         super().show_auth_lock(verifier, mode)
         self._on_stage(lambda stage: stage.clear())
         self._gateway.emit(m.StateChanged(state="locked"))
+        self._tell_focus()  # nothing of it while locked
 
     def prompt_reconfig(self) -> None:
         self._gateway.emit(m.SetupNeeded())

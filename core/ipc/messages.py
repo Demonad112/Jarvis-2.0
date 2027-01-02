@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 18
+MINOR = 19
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -60,6 +60,11 @@ Updates = Literal["install", "tell", "off"]
 # What becomes of the sound. The input itself is open for all but "closed":
 # "muted" and "waiting" (for the keys of push to talk) only keep it here.
 Mic = Literal["closed", "muted", "asleep", "waiting", "paused", "heard"]
+# What came of a local command: the words of core/outcome.py, and two more.
+ActionStatus = Literal[
+    "pending", "blocked", "failed", "unverified", "started", "done"
+]
+FocusPhase = Literal["focus", "break"]
 Danger = Literal["low", "medium", "high", "destructive", "privileged"]
 ErrorCode = Literal[
     "bad_message", "unknown_command", "not_ready", "not_found", "locked", "failed"
@@ -306,6 +311,27 @@ class LeaveDevelopment(Message):
     """Every setting as it was before the preset."""
 
     type = "development.leave"
+
+
+class StartFocus(Message):
+    """Start the focus timer, for the project that was chosen."""
+
+    type = "focus.start"
+    minutes: Annotated[int, Field(ge=1, le=180)]
+
+
+class CancelFocus(Message):
+    """End it now, also one that was started by voice."""
+
+    type = "focus.cancel"
+
+
+class OpenShortcut(Message):
+    """The button for the program or folder in the settings. It names neither:
+    the core takes what the person has saved, through the gateway as any request.
+    What came of it follows as `action`."""
+
+    type = "focus.open"
 
 
 # ── events: core to interface ────────────────────────────────────────────────
@@ -868,6 +894,45 @@ class MicrophoneShown(Message):
     mic: Mic
 
 
+class FocusTimer(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    phase: FocusPhase
+    title: Text  # what it is for, or ""
+    told: Text  # how long it still takes, and until when
+    share: Annotated[float, Field(ge=0, le=100)]  # of it that is over
+
+
+class FocusInfo(BaseModel):
+    """The start card, from what is on this computer. Each line says so when
+    there is nothing to tell."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    stopped: Text
+    due: Text
+    timer: list[FocusTimer]  # one while it runs, or none
+    last: Text  # how the last one ended, or ""
+    minutes: int  # that a new one takes
+    shortcut: Text  # the name of the program or folder, or ""
+
+
+class FocusShown(Message):
+    """Sent while the Development preset is on, whenever something of it changes.
+    None while JARVIS is locked."""
+
+    type = "focus"
+    now: list[FocusInfo]  # one or none
+
+
+class ActionTold(Message):
+    """What came of a command that was done on this computer without the model.
+    One that waits for an approval, or has only begun, is told again at its end."""
+
+    type = "action"
+    asked: Text  # the words of the person, or the name of the shortcut
+    status: ActionStatus
+    text: Text
+
+
 class Closing(Message):
     type = "closing"
 
@@ -909,6 +974,9 @@ COMMANDS: tuple[type[Message], ...] = (
     EnterDevelopment,
     ChooseProject,
     LeaveDevelopment,
+    StartFocus,
+    CancelFocus,
+    OpenShortcut,
 )
 EVENTS: tuple[type[Message], ...] = (
     Snapshot,
@@ -946,6 +1014,8 @@ EVENTS: tuple[type[Message], ...] = (
     CardsShown,
     DevelopmentShown,
     MicrophoneShown,
+    FocusShown,
+    ActionTold,
     Closing,
     Alive,
 )

@@ -87,6 +87,24 @@ def for_folder(folder: str) -> Project | None:
     return best
 
 
+def own_folder(text: str) -> Path | None:
+    """This folder, if the person has named it themselves: as a project, or as
+    the shortcut of their focus sessions. Any other is not even looked for, since
+    only asking for a folder of another computer tells that one who asks."""
+
+    def plain(path: str) -> str:
+        path = os.path.expanduser(path.strip())
+        return os.path.normcase(os.path.normpath(path)) if os.path.isabs(path) else ""
+
+    wanted = plain(text)
+    if not wanted:
+        return None
+    for one in (*(project.folder for project in listed()), c.get_focus_shortcut()):
+        if plain(one) == wanted and (folder := Path(one.strip()).expanduser()).is_dir():
+            return folder
+    return None
+
+
 def _private(application: str) -> bool:
     plain = application.casefold()
     if any(one in plain for one in _PRIVATE):

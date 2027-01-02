@@ -6,9 +6,13 @@ import json
 import os
 import tempfile
 import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Iterator
+
+# Seconds that a reader may keep a file which is to be replaced.
+_PATIENCE = 1.0
 
 _guard = threading.Lock()
 _locks: dict[str, threading.RLock] = {}
@@ -48,6 +52,19 @@ def file_lock(path: Path) -> Iterator[None]:
                     fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
 
 
+def _replace(new: Path, path: Path) -> None:
+    """Windows refuses while anyone has the file open, if only to read it."""
+    until = time.monotonic() + _PATIENCE
+    while True:
+        try:
+            os.replace(new, path)
+            return
+        except PermissionError:
+            if time.monotonic() >= until:
+                raise
+            time.sleep(0.02)
+
+
 def atomic_write_text(path: Path, content: str) -> None:
     """Replace one file atomically after flushing a complete sibling temp."""
     path = Path(path)
@@ -67,7 +84,7 @@ def atomic_write_text(path: Path, content: str) -> None:
             stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temp_path, path)
+        _replace(temp_path, path)
     finally:
         if temp_path is not None:
             try:

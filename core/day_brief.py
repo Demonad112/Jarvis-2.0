@@ -174,6 +174,13 @@ class Day:
         self._take_in(now)
         return True
 
+    def next_event(self) -> Event | None:
+        """The next appointment in the calendar as it was read last. It asks
+        nobody, so it is also there without a network."""
+        now, known = self._now(), self._events or ()
+        coming = [e for e in known if not e.all_day and e.start >= now]
+        return min(coming, key=lambda e: e.start, default=None)
+
     def _take_in(self, now: datetime) -> bool:
         if self._reading is None or not self._reading.done():
             return False
