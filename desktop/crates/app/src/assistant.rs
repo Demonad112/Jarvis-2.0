@@ -2478,7 +2478,11 @@ mod tests {
             view.update(bench.cx, |view, cx| view.open_board(cx));
             bench.cx.run_until_parked();
             let board = bench.desk(|desk| desk.board()).unwrap();
-            board.update(bench.cx, |board, _| board.still = false);
+            // It was drawn once already, at rest where the system wants that.
+            board.update(bench.cx, |board, cx| {
+                board.still = false;
+                cx.notify();
+            });
             bench.tell(Event::StateChanged {
                 state: State::Speaking,
             });
