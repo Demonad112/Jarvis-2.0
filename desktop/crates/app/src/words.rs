@@ -1,6 +1,6 @@
 //! Every text of the window in English, Russian and Uzbek.
 
-use jarvis_protocol::State;
+use jarvis_protocol::{Mic, State};
 
 use crate::link::Reason;
 
@@ -60,6 +60,33 @@ words! {
     Speaking: "Speaking", "Говорю", "Gapiryapman";
     Locked: "Locked", "Заблокирован", "Qulflangan";
     Muted: "Microphone off", "Микрофон выключен", "Mikrofon oʻchiq";
+    Development: "Development", "Разработка", "Ishlab chiqish";
+    LeaveDevelopment: "Leave Development", "Выйти из режима", "Rejimdan chiqish";
+    NoProject: "no project", "без проекта", "loyihasiz";
+    WhichProject: "Which project are you working on?", "Над каким проектом вы работаете?", "Qaysi loyiha ustida ishlayapsiz?";
+    UnknownFolder: "This folder belongs to none of your projects:",
+        "Эта папка не относится ни к одному из ваших проектов:",
+        "Bu papka loyihalaringizning birortasiga tegishli emas:";
+    WithoutProject: "Work without a project", "Работать без проекта", "Loyihasiz ishlash";
+    NameProjects: "Name your projects in the settings", "Назвать проекты в настройках", "Loyihalarni sozlamalarda yozish";
+    TalkWithKeys: "Talk only while {} is held", "Говорить, только удерживая {}", "Faqat {} bosib turilganda gapirish";
+    TalkFreely: "Talk without holding keys", "Говорить без клавиш", "Tugmasiz gapirish";
+    HoldKeys: "Waiting for the keys", "Жду клавиш", "Tugmalarni kutyapman";
+    NoMicrophone: "No microphone", "Микрофона нет", "Mikrofon yoʻq";
+    MicHeard: "What you say is sent.", "То, что вы говорите, отправляется.", "Aytganlaringiz yuboriladi.";
+    MicWaiting: "Hold {} to speak. Until then nothing is sent, but the microphone stays open.",
+        "Чтобы говорить, удерживайте {}. До этого ничего не отправляется, но микрофон остаётся открытым.",
+        "Gapirish uchun {} tugmalarini bosib turing. Ungacha hech narsa yuborilmaydi, lekin mikrofon ochiq qoladi.";
+    MicMuted: "Nothing is sent, but the microphone stays open for the system.",
+        "Ничего не отправляется, но для системы микрофон остаётся открытым.",
+        "Hech narsa yuborilmaydi, lekin tizim uchun mikrofon ochiq qoladi.";
+    MicAsleep: "The microphone is open for the wake word. Nothing is sent.",
+        "Микрофон открыт ради слова пробуждения. Ничего не отправляется.",
+        "Mikrofon uygʻotish soʻzi uchun ochiq. Hech narsa yuborilmaydi.";
+    MicPaused: "The microphone is open. Nothing is sent right now.",
+        "Микрофон открыт. Сейчас ничего не отправляется.",
+        "Mikrofon ochiq. Hozir hech narsa yuborilmayapti.";
+    MicClosed: "No microphone is open.", "Микрофон не открыт.", "Mikrofon ochilmagan.";
     Stopped: "Not running", "Не работает", "Ishlamayapti";
     Placeholder: "Say it or type it", "Скажите или напишите", "Ayting yoki yozing";
     VersionLooking: "Looking for a newer version…", "Ищу новую версию…", "Yangi versiya qidirilmoqda…";
@@ -374,6 +401,18 @@ pub fn of_state(state: State) -> Word {
         State::Thinking => Word::Thinking,
         State::Speaking => Word::Speaking,
         State::Locked => Word::Locked,
+    }
+}
+
+/// What becomes of the sound, in a sentence; {} are the keys to hold.
+pub fn of_mic(mic: Mic) -> Word {
+    match mic {
+        Mic::Closed => Word::MicClosed,
+        Mic::Muted => Word::MicMuted,
+        Mic::Asleep => Word::MicAsleep,
+        Mic::Waiting => Word::MicWaiting,
+        Mic::Paused => Word::MicPaused,
+        Mic::Heard => Word::MicHeard,
     }
 }
 

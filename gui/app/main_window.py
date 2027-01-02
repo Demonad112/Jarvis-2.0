@@ -8148,6 +8148,7 @@ class MainWindow(QMainWindow):
         self.wake_get_state = None  # callable: () -> dict {enabled, awake, ready}
         self.is_connected = None  # callable: () -> bool
         self.why_not_now = None  # callable: (text, chat) -> str; see UiEvents
+        self.microphone = None  # callable: () -> str; see UiEvents
         self._muted = False
         self._auth_lock_active = False
         self.on_auth_lock = None
@@ -19001,6 +19002,14 @@ class JarvisUI:
     @why_not_now.setter
     def why_not_now(self, cb):
         self._win.why_not_now = cb
+
+    @property
+    def microphone(self):
+        return self._win.microphone
+
+    @microphone.setter
+    def microphone(self, cb):
+        self._win.microphone = cb
 
     @property
     def is_connected(self):

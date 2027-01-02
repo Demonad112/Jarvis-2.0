@@ -68,6 +68,10 @@ def build_parser() -> argparse.ArgumentParser:
         "install", help="Register the jarvis command in the user PATH."
     )
 
+    commands.add_parser(
+        "dev",
+        help="Open the compact window with the Development preset for this folder.",
+    )
     commands.add_parser("classic", help="Open the previous window of JARVIS.")
     voice = commands.add_parser(
         "voice",
@@ -178,6 +182,10 @@ def _attach_parent_console() -> None:
 def dispatch(argv: list[str] | None = None) -> int | None:
     """Dispatch recognized commands; None means start the normal GUI."""
     arguments = list(sys.argv[1:] if argv is None else argv)
+    # Taken out, so that nothing started from here passes it on as its own.
+    from cli.command_install import CALLED_FROM
+
+    called_from = os.environ.pop(CALLED_FROM, None)
     if not arguments:
         return None
 
@@ -228,6 +236,11 @@ def dispatch(argv: list[str] | None = None) -> int | None:
 
     if args.command == "classic":
         return None
+
+    if args.command == "dev":
+        from cli.commands.development import run_dev
+
+        return run_dev(called_from)
 
     if args.command == "voice":
         return _handle_voice_command(args)

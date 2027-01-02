@@ -17,6 +17,8 @@ from pathlib import Path
 _BEGIN = "# >>> JARVIS CLI PATH >>>"
 _END = "# <<< JARVIS CLI PATH <<<"
 _MARKER = "JARVIS CLI MANAGED"
+# Where the launcher leaves the folder it was called in; cli/app.py takes it.
+CALLED_FROM = "JARVIS_CALLED_FROM"
 
 
 @dataclass(frozen=True)
@@ -62,7 +64,8 @@ def _write_atomic(path: Path, content: str, *, executable: bool = False) -> None
         temporary.unlink(missing_ok=True)
 
 
-def _windows_launcher(command: list[str], cwd: Path) -> str:
+def _first_windows_launcher(command: list[str], cwd: Path) -> str:
+    """As it was written before it told where it was called."""
     return (
         "@echo off\r\n"
         f"rem {_MARKER}\r\n"
@@ -73,10 +76,40 @@ def _windows_launcher(command: list[str], cwd: Path) -> str:
     )
 
 
+def _windows_launcher(command: list[str], cwd: Path) -> str:
+    """The folder of the terminal goes into CALLED_FROM before the folder of the
+    program is entered. `%CD%` is filled in once, so a % in it stays a %, and the
+    quotes keep a & from ending the line. `setlocal` gives the terminal its own
+    folder back at the end and keeps the variable out of it.
+    """
+
+    def quoted(text: object) -> str:
+        return '"' + str(text).replace("%", "%%") + '"'
+
+    # cmd goes on in a script at the byte where it stopped, also when the script
+    # was replaced meanwhile, as by the very program that the first launcher
+    # started. At that byte stands the end, and "goto" jumps over it.
+    first = _first_windows_launcher(command, cwd)
+    end = "exit /b %ERRORLEVEL%\r\n"
+    start = f"@echo off\r\nrem {_MARKER}\r\ngoto run\r\n"
+    room = len(first.removesuffix(end).encode()) - len(start) - len("rem \r\n")
+    return (
+        f"{start}rem {'.' * room}\r\n{end}"
+        ":run\r\n"
+        "setlocal DisableDelayedExpansion\r\n"
+        f'set "{CALLED_FROM}=%CD%"\r\n'
+        f"cd /d {quoted(cwd)}\r\n"
+        "if errorlevel 1 exit /b 1\r\n"
+        f"{' '.join(quoted(part) for part in command)} %*\r\n"
+        f"{end}"
+    )
+
+
 def _posix_launcher(command: list[str], cwd: Path) -> str:
     return (
         "#!/bin/sh\n"
         f"# {_MARKER}\n"
+        f'export {CALLED_FROM}="$PWD"\n'
         f"cd {shlex.quote(str(cwd))} || exit 1\n"
         f"exec {' '.join(shlex.quote(part) for part in command)} \"$@\"\n"
     )
@@ -236,3 +269,23 @@ def install_cli_command(
         path for path in shell_files if _ensure_shell_block(path, block)
     )
     return InstallResult(command_path, bin_dir, bool(changed_files), changed_files)
+
+
+def renew_cli_command(app_root: Path) -> bool:
+    """Replaces a launcher that an older version wrote for this checkout and this
+    Python. True when it did; any other launcher stays as it is."""
+    local = os.environ.get("LOCALAPPDATA")
+    if not local:  # only Windows has it
+        return False
+    path = Path(local) / "Programs" / "JARVIS" / "bin" / "jarvis.cmd"
+    root = app_root.resolve()
+    command = [str(Path(sys.executable).resolve()), str(root / "main.py")]
+    try:
+        if path.read_bytes().decode("utf-8") != _first_windows_launcher(command, root):
+            return False
+        install_cli_command(
+            app_root=root, python_executable=sys.executable, frozen=False
+        )
+    except (OSError, UnicodeDecodeError):
+        return False
+    return True

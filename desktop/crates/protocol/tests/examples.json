@@ -175,6 +175,22 @@
         "consent": true,
         "confirmed": true
       }
+    },
+    {
+      "type": "development.enter",
+      "payload": {
+        "folder": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "development.project",
+      "payload": {
+        "name": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "development.leave",
+      "payload": {}
     }
   ],
   "events": [
@@ -705,6 +721,29 @@
           }
         ],
         "count": 1
+      }
+    },
+    {
+      "type": "development",
+      "payload": {
+        "now": [
+          {
+            "project": "Привет, o‘zbek",
+            "folder": "Привет, o‘zbek",
+            "asks": true,
+            "projects": [
+              "Привет, o‘zbek"
+            ],
+            "push_to_talk": true,
+            "keys": "Привет, o‘zbek"
+          }
+        ]
+      }
+    },
+    {
+      "type": "microphone",
+      "payload": {
+        "mic": "heard"
       }
     },
     {

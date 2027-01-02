@@ -226,6 +226,9 @@ def test_the_list_of_commands_is_closed():
         "copied.work",  # five fixed tasks for a model without tools
         "card.press",  # only a button of the card on the screen, by number
         "card.close",
+        "development.enter",  # a preset of the look, and a folder as context only
+        "development.project",  # one of the person's own projects, by its name
+        "development.leave",
     }
 
 

@@ -1,6 +1,8 @@
 //! What the window knows. No drawing here, so it can be tested on its own.
 
-use jarvis_protocol::{CardInfo, Command, Danger, ErrorCode, Event, Role, Severity, State};
+use jarvis_protocol::{
+    CardInfo, Command, Danger, DevelopmentInfo, ErrorCode, Event, Mic, Role, Severity, State,
+};
 
 use crate::link::{Reason, Update};
 use crate::orb::Look;
@@ -57,6 +59,10 @@ pub struct Talk {
     /// A quiet card, and how many there are with it.
     pub card: Option<CardInfo>,
     pub cards: i64,
+    /// The preset of `jarvis dev`, while it is on.
+    pub development: Option<DevelopmentInfo>,
+    /// What becomes of the sound; told only while that preset is on.
+    pub mic: Mic,
     waiting: bool,
     /// Something was approved; how it went is told in a remark.
     approved: bool,
@@ -86,6 +92,8 @@ impl Talk {
             trusted: vec![],
             card: None,
             cards: 0,
+            development: None,
+            mic: Mic::Closed,
             waiting: false,
             approved: false,
             working: false,
@@ -120,10 +128,12 @@ impl Talk {
                 self.waiting = false;
                 self.note = Word::MaybeLost.say(self.language).to_owned();
             }
-            Update::Left => {}                        // the window closes
-            Update::Version(_) | Update::Called => {} // see assistant.rs
+            Update::Left => {} // the window closes
+            // See assistant.rs.
+            Update::Version(_) | Update::Called | Update::Development(_) => {}
             Update::Stopped(reason) => {
                 self.core = Core::Stopped(reason);
+                self.mic = Mic::Closed;
                 self.question = None;
                 self.trusted.clear();
                 self.card = None;
@@ -165,6 +175,9 @@ impl Talk {
                 // Another core counts its turns from the beginning.
                 (self.turn, self.replaced) = (0, 0);
                 self.working = false;
+                // Told anew right after this, if it is on.
+                self.development = None;
+                self.mic = Mic::Closed;
                 self.language = Language::from_code(&language);
                 self.core = Core::Running(state);
                 self.muted = muted;
@@ -245,8 +258,15 @@ impl Talk {
             Event::RecordsShown { language, .. } => {
                 self.language = Language::from_code(&language);
             }
-            Event::SettingTold { .. }
-            | Event::UpdatesWanted { .. }
+            Event::DevelopmentShown { now } => self.development = now.into_iter().next(),
+            Event::MicrophoneShown { mic } => self.mic = mic,
+            // Its button stands in the view of Development.
+            Event::SettingTold { id, ok, text } => {
+                if id == "push_to_talk" && !ok && self.development.is_some() {
+                    self.body = Some(Body::Problem(text));
+                }
+            }
+            Event::UpdatesWanted { .. }
             | Event::SettingsAsked {}
             | Event::RecordsAsked { .. }
             | Event::WindowsAsked { .. }
@@ -405,6 +425,21 @@ impl Talk {
             || !self.note.is_empty()
     }
 
+    /// A core is there to take requests.
+    pub fn runs(&self) -> bool {
+        matches!(self.core, Core::Running(_))
+    }
+
+    /// He listens for nothing now although the microphone is not switched off.
+    fn unheard(&self) -> Option<Word> {
+        self.development.as_ref()?;
+        match self.mic {
+            Mic::Waiting => Some(Word::HoldKeys),
+            Mic::Closed => Some(Word::NoMicrophone),
+            _ => None,
+        }
+    }
+
     pub fn stopped(&self) -> bool {
         matches!(self.core, Core::Stopped(_))
     }
@@ -443,6 +478,7 @@ impl Talk {
             Core::Running(State::Listening | State::Thinking) if self.writes() => Word::Writing,
             Core::Running(State::Listening | State::Thinking) if self.working => Word::Working,
             Core::Running(State::Listening) if self.muted => Word::Muted,
+            Core::Running(State::Listening) => self.unheard().unwrap_or(Word::Listening),
             Core::Running(state) => words::of_state(state),
         }
     }
@@ -454,7 +490,9 @@ impl Talk {
     pub fn look(&self) -> Look {
         match self.doing() {
             Core::Starting | Core::Stopped(_) => Look::Away,
-            Core::Running(State::Listening) if self.muted => Look::Muted,
+            Core::Running(State::Listening) if self.muted || self.unheard().is_some() => {
+                Look::Muted
+            }
             Core::Running(state) => Look::Core(state),
         }
     }
@@ -562,6 +600,46 @@ mod tests {
             text: text.into(),
             done,
         }));
+    }
+
+    #[test]
+    fn the_real_use_of_the_microphone_is_told_in_development() {
+        let mut talk = running(State::Listening);
+        let mic = |talk: &mut Talk, mic| {
+            talk.learn(Update::Event(Event::MicrophoneShown { mic }));
+            (talk.status(), talk.look())
+        };
+        let listening = Look::Core(State::Listening);
+        // Told only while the preset is on, so otherwise it says nothing.
+        assert_eq!(mic(&mut talk, Mic::Waiting), (Word::Listening, listening));
+        let info = DevelopmentInfo {
+            project: String::new(),
+            folder: String::new(),
+            asks: false,
+            projects: vec![],
+            push_to_talk: true,
+            keys: "Ctrl+Space".into(),
+        };
+        let now = vec![info];
+        talk.learn(Update::Event(Event::DevelopmentShown { now }));
+        assert_eq!(mic(&mut talk, Mic::Waiting), (Word::HoldKeys, Look::Muted));
+        assert_eq!(mic(&mut talk, Mic::Heard), (Word::Listening, listening));
+        let (told, _) = mic(&mut talk, Mic::Closed);
+        assert_eq!(told, Word::NoMicrophone);
+        let refused = |id: &str| {
+            Update::Event(Event::SettingTold {
+                id: id.into(),
+                ok: false,
+                text: "These keys cannot be read.".into(),
+            })
+        };
+        talk.learn(refused("theme"));
+        assert_eq!(talk.body, None);
+        talk.learn(refused("push_to_talk"));
+        let problem = Body::Problem("These keys cannot be read.".into());
+        assert_eq!(talk.body, Some(problem));
+        talk.learn(Update::Stopped(Reason::Failed));
+        assert_eq!(talk.mic, Mic::Closed);
     }
 
     #[test]

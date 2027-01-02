@@ -35,6 +35,8 @@ pub enum Update {
     Version(News),
     /// JARVIS was started once more: this window is the one to be seen.
     Called,
+    /// The same with `jarvis dev`, in this folder; "" when it is not known.
+    Development(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
