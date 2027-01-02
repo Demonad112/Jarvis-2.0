@@ -1,6 +1,7 @@
 """The focus session: the one timer, the start card, and what a window is told."""
 
 import json
+import os
 import threading
 import time
 from datetime import datetime, timedelta
@@ -437,3 +438,30 @@ def test_the_setting_takes_a_program_or_a_folder_that_is_there(tmp_path):
     assert focus_card.card("", None).shortcut == "My site"
     assert json.loads(c.CONFIG_FILE.read_text("utf-8"))["focus_shortcut"]
     assert development.now() is None
+
+
+@pytest.mark.parametrize("refusals", [3, None])
+def test_a_save_waits_for_a_reader_of_the_settings(tmp_path, monkeypatch, refusals):
+    """The card reads the settings again and again, and Windows refuses to replace
+    a file that is open."""
+    from core import user_data
+
+    monkeypatch.setattr(user_data, "_PATIENCE", 0.2 if refusals is None else 5.0)
+    path, replace, tries = tmp_path / "a.json", os.replace, []
+    path.write_text("{}", encoding="utf-8")
+
+    def held(new, old):
+        tries.append(new)
+        if refusals is None or len(tries) <= refusals:
+            raise PermissionError(13, "Access is denied")
+        replace(new, old)
+
+    monkeypatch.setattr(user_data.os, "replace", held)
+    if refusals is None:
+        with pytest.raises(PermissionError):
+            user_data.atomic_write_text(path, "new")
+    else:
+        user_data.atomic_write_text(path, "new")
+        assert len(tries) == 4
+    assert path.read_text("utf-8") == ("{}" if refusals is None else "new")
+    assert list(tmp_path.iterdir()) == [path], "no half-written file is left"
