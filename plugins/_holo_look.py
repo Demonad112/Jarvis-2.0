@@ -198,6 +198,13 @@ def _model(d):
     d.line((0, 0), (0, 0.82))
 
 
+def _project(d):
+    d.circle(0, 0, 0.2)
+    for x, y in ((-0.62, -0.5), (0.66, -0.34), (0.1, 0.72)):
+        d.circle(x, y, 0.16)
+        d.line((x * 0.28, y * 0.28), (x * 0.76, y * 0.76))
+
+
 def _timer(d):
     d.circle(0, 0.12, 0.68)
     d.line((-0.22, -0.84), (0.22, -0.84))
@@ -262,6 +269,7 @@ ICONS = {
     "notes": _notes,
     "routines": _routines,
     "model": _model,
+    "project": _project,
     "timer": _timer,
     "image": _image,
     "video": _video,

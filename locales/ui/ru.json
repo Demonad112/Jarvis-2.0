@@ -1584,6 +1584,24 @@
     "Not done: {reason}": "Не сделано: {reason}",
     "That did not work: {reason}": "Не получилось: {reason}",
     "I am asleep. Wake me first, then send this.": "Я сплю. Сначала разбудите меня, потом отправьте это.",
-    "I am still connecting, and too many messages wait already. Send this again in a moment.": "Я ещё подключаюсь, и в очереди уже слишком много сообщений. Отправьте это чуть позже."
+    "I am still connecting, and too many messages wait already. Send this again in a moment.": "Я ещё подключаюсь, и в очереди уже слишком много сообщений. Отправьте это чуть позже.",
+    "Pull a folder or a file out of your project to see what it is tied to; a quick pinch on the top line goes back": "Вытяните папку или файл из проекта, чтобы увидеть, с чем они связаны; быстрый щипок по верхней строке вернёт назад",
+    "Project": "Проект",
+    "No project is chosen. In Settings, choose the project folder or write it under Your projects.": "Проект не выбран. Выберите папку проекта в настройках или впишите её в «Ваши проекты».",
+    "No code files were found in this project.": "В этом проекте не найдено файлов с кодом.",
+    "other folders": "другие папки",
+    "main folder": "главная папка",
+    "Pull a folder out to open it": "Вытяните папку, чтобы открыть её",
+    "{n} code files": "файлов с кодом: {n}",
+    "{n} lines": "строк: {n}",
+    "No test result found": "Результатов тестов нет",
+    "No failing tests at {when}": "Упавших тестов нет, {when}",
+    "Files with failing tests: {n}, at {when}": "Файлов с упавшими тестами: {n}, {when}",
+    "It needs: {n}": "Ему нужны: {n}",
+    "Needed by: {n}": "Нужен для: {n}",
+    "No Git history found": "История Git не найдена",
+    "Changed: {n}, in the last commits: {m}": "Изменено: {n}, в последних коммитах: {m}",
+    "and {n} more": "и ещё {n}",
+    "back to the first": "к началу списка"
   }
 }

@@ -553,8 +553,24 @@ class Panel:
     def point_at(self, pt: Optional[QPointF]) -> None:
         """The hand points at `pt` inside the panel (None: not any more)."""
 
+    def grip(self, pt: QPointF) -> str:
+        """What a pinch (or the mouse) at `pt` inside the panel takes: "orbit"
+        turns what is shown, "pull" takes the thing there, "" the panel."""
+        return ""
+
     def orbit(self, dx: float, dy: float) -> None:
         """Moved over by a hand or the mouse inside the panel (a 3D model turns)."""
+
+    def pull(self, pt: QPointF) -> None:
+        """What `grip` took is now at `pt`."""
+
+    def put_down(self) -> None:
+        """What `grip` took is let go."""
+
+    # closer(times): the mouse wheel comes nearer, where a panel has it. With
+    # `stretches`, two hands inside the panel do that and not size the panel.
+    closer: Optional[Callable[[float], None]] = None
+    stretches = False
 
     def twist(self, angle: float) -> None:
         """The holding hand turned by `angle` radians."""
@@ -1223,6 +1239,9 @@ class ModelPanel(Panel):
         self.yaw += angle * 1.6
         self.spin = 0.0
 
+    def grip(self, pt):
+        return "orbit"
+
     def orbit(self, dx: float, dy: float) -> None:
         """Turned by a hand or the mouse that moves over the picture."""
         self.yaw += dx / 130.0
@@ -1801,6 +1820,10 @@ GUIDE = (
     ("👉", 'Point at a panel and say "close this", "read this" or "make this bigger"'),
     ("🔄", "Pinch inside the 3D model and move to turn it; a quick pinch chooses a part"),
     ("◈", 'Say: "build a robot in 3D", then "make its head red"'),
+    (
+        "⬡",
+        "Pull a folder or a file out of your project to see what it is tied to; a quick pinch on the top line goes back",
+    ),
     ("◐", "Overlay: the panels float over your own screen and the mouse is yours"),
     ("⌨", "Alt+Tab switches to other programs; Esc or ✕ leaves the desk"),
 )
@@ -2583,8 +2606,7 @@ class HoloDesk(QWidget):
                 and (lesson is None or (cur["target"] or ("",))[0] == "close")
             ):
                 target, at = self._aimed(cur, mx, my, now)
-                self._grab(hd.id, mx, my, now, hd.roll(), hd.size, target)
-                self.grips[hd.id].at = at
+                self._grab(hd.id, mx, my, now, hd.roll(), hd.size, target, at)
             elif grip is not None and not hd.holding:
                 opened = getattr(hd, "let_go_at", None)
                 self._release(grip, min(now, opened) if opened else now)
@@ -2766,8 +2788,10 @@ class HoloDesk(QWidget):
             self.focus.point_at(None)
             self.focus = None
 
-    def _grab(self, hand_id, x, y, now, roll, size, target):
+    def _grab(self, hand_id, x, y, now, roll, size, target, at=None):
+        """`at`: where the hand was aimed before it closed and slipped a little."""
         grip = _Grip(hand_id, x, y, now, target)
+        grip.at = at or (x, y)
         grip.roll, grip.size0 = roll, size
         if target is None:
             # held still here, a pinch opens the ring; a fist at rest does not
@@ -2784,8 +2808,18 @@ class HoloDesk(QWidget):
                 pn = obj
                 grip.panel = pn
                 grip.mode = "scroll" if (kind == "body" and pn.can_scroll()) else "move"
-                if kind == "body" and pn.kind == "model" and not pn.held_by:
-                    grip.mode = "orbit"
+                others = [g for g in self.grips.values() if g.panel is pn]
+                if kind == "body" and not pn.held_by:
+                    grip.mode = pn.grip(pn.local(*grip.at)) or grip.mode
+                elif (
+                    kind == "body"
+                    and pn.stretches
+                    and len(others) == 1
+                    and others[0].mode in ("orbit", "pull")
+                ):  # the second hand inside: they pull the thing apart
+                    if others[0].mode == "pull":
+                        pn.put_down()
+                    grip.mode = others[0].mode = "stretch"
                 grip.offset = (pn.x - x, pn.y - y)
                 grip.scale0 = pn.scale_target
                 pn.held_by.append(hand_id)
@@ -2847,6 +2881,14 @@ class HoloDesk(QWidget):
             if grip.moved:
                 pn.orbit(x - px, y - py)
             grip.turned = (x, y)
+            return
+        if grip.mode == "pull":
+            if len(pn.held_by) > 1:  # the other hand took the title: both size it
+                pn.put_down()
+                grip.mode = "move"
+                grip.offset = (pn.x - x, pn.y - y)
+            elif grip.moved:
+                pn.pull(pn.local(x, y))
             return
         if grip.mode == "scroll":
             dy = y - grip.last_y
@@ -2917,6 +2959,14 @@ class HoloDesk(QWidget):
             return
         if grip.hand_id in pn.held_by:
             pn.held_by.remove(grip.hand_id)
+        if grip.mode == "stretch":
+            for other in self.grips.values():
+                if other.panel is pn:  # the hand that stays turns it
+                    other.mode, other.turned, other.pair = "orbit", None, None
+            return
+        if grip.mode == "pull" and not tap:
+            pn.put_down()
+            return
         if tap:
             self._tap(pn, *grip.at)
             return
@@ -3062,10 +3112,11 @@ class HoloDesk(QWidget):
             pn.tap(lp)
 
     def _two_hands(self):
-        """A panel pinched by two hands: their distance sets its size."""
+        """A panel pinched by two hands: their distance sets its size, or how
+        far what it shows is pulled apart."""
         held: dict[int, list] = {}
         for g in self.grips.values():
-            if g.panel is not None and g.mode == "move":
+            if g.panel is not None and g.mode in ("move", "stretch"):
                 held.setdefault(id(g.panel), []).append(g)
         for gs in held.values():
             if len(gs) < 2:
@@ -3081,6 +3132,10 @@ class HoloDesk(QWidget):
                 gs[0].pair = (d, pn.scale_target)
                 continue
             d0, s0 = gs[0].pair
+            if gs[0].mode == "stretch":
+                pn.closer(max(0.5, min(2.0, d / max(1.0, d0))))
+                gs[0].pair = (d, s0)
+                continue
             pn.scale_target = max(MIN_SCALE, min(MAX_SCALE, s0 * d / max(1.0, d0)))
             pn.stretched_at = time.monotonic()
 
@@ -3136,7 +3191,7 @@ class HoloDesk(QWidget):
             offset=(pn.x - x, pn.y - y) if pn else (0, 0),
             moved=False,
             scroll=scroll,
-            orbit=bool(pn and target[0] == "body" and pn.kind == "model"),
+            inside=pn.grip(pn.local(x, y)) if pn and target[0] == "body" else "",
         )
         if pn is not None:
             pn.held_by.append(-1)
@@ -3156,8 +3211,11 @@ class HoloDesk(QWidget):
             if m.get("scroll"):
                 m["panel"].scroll -= (y - py) / m["panel"].shown_scale
                 m["panel"].scroll_v = -(y - py) / dt / m["panel"].shown_scale
-            elif m.get("orbit"):
+            elif m.get("inside") == "orbit":
                 m["panel"].orbit(x - px, y - py)
+            elif m.get("inside") == "pull":
+                if m["moved"]:
+                    m["panel"].pull(m["panel"].local(x, y))
             elif e.buttons() & Qt.MouseButton.RightButton:
                 m["panel"].twist((x - px) / 160.0)
             m["vx"], m["vy"] = (x - px) / dt, (y - py) / dt
@@ -3172,7 +3230,9 @@ class HoloDesk(QWidget):
                 pn.held_by.remove(-1)
             if not m.get("moved"):
                 self._tap(pn, *m["pos"])
-            elif not m.get("scroll") and not m.get("orbit"):
+            elif m.get("inside") == "pull":
+                pn.put_down()
+            elif not m.get("scroll") and not m.get("inside"):
                 pn.vx, pn.vy = m.get("vx", 0.0), m.get("vy", 0.0)
                 if math.hypot(pn.vx, pn.vy) < 350:
                     self._snap(pn)
@@ -3193,7 +3253,7 @@ class HoloDesk(QWidget):
             e.modifiers() & Qt.KeyboardModifier.ControlModifier
         ):
             pn.scroll -= e.angleDelta().y() / 2
-        elif pn.kind == "model" and not (
+        elif pn.closer is not None and not (
             e.modifiers() & Qt.KeyboardModifier.ControlModifier
         ):
             pn.closer(1.1 if e.angleDelta().y() > 0 else 1 / 1.1)
@@ -3301,7 +3361,7 @@ class HoloDesk(QWidget):
                 g for g in self.grips.values() if g.panel is pn and g.mode == "move"
             ]
             if m["down"] and m.get("panel") is pn and not (
-                m.get("scroll") or m.get("orbit")
+                m.get("scroll") or m.get("inside")
             ):
                 pn.x = _ease(pn.x, m["pos"][0] + m["offset"][0], FOLLOW, dt)
                 pn.y = _ease(pn.y, m["pos"][1] + m["offset"][1], FOLLOW, dt)

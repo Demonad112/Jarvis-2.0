@@ -1584,6 +1584,24 @@
     "Not done: {reason}": "Bajarilmadi: {reason}",
     "That did not work: {reason}": "Ishlamadi: {reason}",
     "I am asleep. Wake me first, then send this.": "Uxlayapman. Avval meni uyg'oting, keyin buni yuboring.",
-    "I am still connecting, and too many messages wait already. Send this again in a moment.": "Hali ulanyapman va navbatda xabarlar juda ko'p. Buni birozdan keyin qayta yuboring."
+    "I am still connecting, and too many messages wait already. Send this again in a moment.": "Hali ulanyapman va navbatda xabarlar juda ko'p. Buni birozdan keyin qayta yuboring.",
+    "Pull a folder or a file out of your project to see what it is tied to; a quick pinch on the top line goes back": "Nima bilan bog‘liqligini ko‘rish uchun loyihadan jild yoki faylni tortib chiqaring; yuqori qatorni tez chimdish orqaga qaytaradi",
+    "Project": "Loyiha",
+    "No project is chosen. In Settings, choose the project folder or write it under Your projects.": "Loyiha tanlanmagan. Sozlamalarda loyiha jildini tanlang yoki uni «Loyihalaringiz» ga yozing.",
+    "No code files were found in this project.": "Bu loyihada kod fayllari topilmadi.",
+    "other folders": "boshqa jildlar",
+    "main folder": "asosiy jild",
+    "Pull a folder out to open it": "Ochish uchun jildni tortib chiqaring",
+    "{n} code files": "{n} ta kod fayli",
+    "{n} lines": "{n} qator",
+    "No test result found": "Test natijasi topilmadi",
+    "No failing tests at {when}": "Yiqilgan test yo‘q, {when}",
+    "Files with failing tests: {n}, at {when}": "Testi yiqilgan fayllar: {n}, {when}",
+    "It needs: {n}": "Unga kerak: {n}",
+    "Needed by: {n}": "U kimga kerak: {n}",
+    "No Git history found": "Git tarixi topilmadi",
+    "Changed: {n}, in the last commits: {m}": "O‘zgargan: {n}, oxirgi kommitlarda: {m}",
+    "and {n} more": "va yana {n} ta",
+    "back to the first": "ro‘yxat boshiga"
   }
 }
