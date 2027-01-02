@@ -9,7 +9,7 @@ One modular Python **core** (hears, thinks through a model, speaks, runs tools) 
 | Code | Rust, `desktop/crates/app/` (GPUI Kit) | Python Qt, `gui/app/main_window.py` |
 | Process | Its own; starts the core as a child | The same process as the core |
 | Implements `UiPort` through | `jarvis_core/remote.py::RemoteUi` over IPC | `gui/app/main_window.py::JarvisUI` |
-| Started by | The Windows installer, or `cargo run` | `jarvis` / `main.py` from source, `jarvis classic` |
+| Started by | `cargo run` | The installed program, `jarvis` / `main.py` from source, `jarvis classic` |
 | Status | Where new work goes | No new features, but it has the Graphite look (see `ui-qt-window.md`); default on macOS and Linux |
 
 `jarvis_core/console.py::ConsoleUi` is a terminal; `RemoteUi` extends it. It cannot approve anything.
