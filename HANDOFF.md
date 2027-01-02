@@ -14,6 +14,18 @@ Part 1 of the "selected changes" plan, Windows only. `jarvis dev`, the focus ses
 
 ---
 
+# Handoff: Android replies while they are written (2027-01-01)
+
+- User: "add text-first streaming and optional playback" (selected-changes plan, Android parts 1 and 4). The Android part of that plan is complete with this.
+- `Gemini.stream` uses `streamGenerateContent?alt=sse`. `readStreamedReply` returns only a reply that Gemini itself ended (`finishReason`), so `TurnLoop` never sees part of a call. Anything else is an `InterruptedReply`. The parts go back to Gemini as they came, thought signatures included. "Test and save" still uses `generateContent`.
+- `Turns.draft` is the reply to the last request, `savedAs` the number of its saved line. Chat shows the draft until the list has that line, so the reply neither blinks nor appears twice. `Turns.write` ignores a turn that was stopped or replaced.
+- Decided: an interrupted reply is not saved. It stays on the screen, marked, until the next request or another chat. After an action its outcome becomes the answer (`Answer.problem` holds the reason) and nobody listens again. At the length limit (2048 tokens) the text is saved with a note, since asking to go on works then.
+- The HUD now shows the last request and its reply, and a smaller orb above them.
+- The request is saved before the key is read, so it is no longer lost when the key cannot be read.
+- Not verified: a real phone, and a real stream from Gemini; the tests use made-up streams in the format Google documents.
+
+---
+
 # Handoff: Android turns, Stop and local replies (2027-01-01)
 
 - User: "Implement the attached Jarvis 2.0 selected-changes plan". This is its Android part 2 and 3; part 1 and 4 (text as Gemini writes it, partial results) come next.

@@ -13,9 +13,11 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -40,6 +42,7 @@ import java.util.Locale
 @Composable
 internal fun ChatScreen(
     lines: List<Line>,
+    reply: Draft?,
     draft: String,
     updateDraft: (String) -> Unit,
     ready: Boolean,
@@ -62,12 +65,18 @@ internal fun ChatScreen(
         !active && state != HudState.Connecting && draft.isNotBlank()
     val normalState = state == HudState.Ready || state == HudState.Setup || state == HudState.MicOff
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val atEnd by remember { derivedStateOf { !listState.canScrollForward } }
-    LaunchedEffect(lines.lastOrNull()?.id, inlineReview) {
-        if (lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex)
+    // Its saved line takes its place as soon as the list has it.
+    val unsaved = reply?.takeIf { r -> lines.none { it.id == r.savedAs } }
+    // Follows the text as it grows, until the person scrolls back to read.
+    var follow by remember { mutableStateOf(true) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { if (!it) follow = !listState.canScrollForward }
     }
-    LaunchedEffect(keyboardVisible) {
-        if (keyboardVisible && atEnd && lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex)
+    LaunchedEffect(lines.lastOrNull()?.id, unsaved, inlineReview, keyboardVisible) {
+        if (lines.lastOrNull()?.role == "user" && unsaved == null) follow = true
+        val last = lines.size + (if (unsaved != null) 1 else 0) + (if (inlineReview != null) 1 else 0) - 1
+        // Far past the top of the last item, so that its end is in view.
+        if (last >= 0 && (follow || inlineReview != null)) listState.scrollToItem(last, 1_000_000)
     }
 
     Column(Modifier.fillMaxSize().glass(LitEdge.Left).padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -75,7 +84,7 @@ internal fun ChatScreen(
             StatePill(state)
             Spacer(Modifier.height(8.dp))
         }
-        if (lines.isEmpty() && inlineReview == null) {
+        if (lines.isEmpty() && unsaved == null && inlineReview == null) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 10.dp),
@@ -115,7 +124,19 @@ internal fun ChatScreen(
                 contentPadding = PaddingValues(bottom = 12.dp)
             ) {
                 items(lines, key = { it.id }) { line ->
-                    MessageBubble(line, !active) { speak(line) }
+                    MessageBubble(line.text, user = line.role == "user") {
+                        TextButton(
+                            onClick = { speak(line) },
+                            enabled = !active,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp)
+                        ) {
+                            Text("Read aloud", color = Ice)
+                        }
+                    }
+                }
+                if (unsaved != null) item(key = "reply") {
+                    MessageBubble(unsaved.text, user = false) { ReplyNote(unsaved) }
                 }
                 if (inlineReview != null) {
                     item(key = "inline-approval") {
@@ -213,8 +234,7 @@ internal fun ChatScreen(
 }
 
 @Composable
-private fun MessageBubble(line: Line, canSpeak: Boolean, play: () -> Unit) {
-    val user = line.role == "user"
+private fun MessageBubble(text: String, user: Boolean, belowReply: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = if (user) Alignment.CenterEnd else Alignment.CenterStart) {
         Surface(
             modifier = Modifier.fillMaxWidth(if (user) .88f else .97f),
@@ -233,21 +253,12 @@ private fun MessageBubble(line: Line, canSpeak: Boolean, play: () -> Unit) {
                 Spacer(Modifier.height(4.dp))
                 SelectionContainer {
                     Text(
-                        line.text,
+                        text,
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (user) F2Text else Color(0xFFE5EDF4)
                     )
                 }
-                if (!user) {
-                    TextButton(
-                        onClick = play,
-                        enabled = canSpeak,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        contentPadding = PaddingValues(horizontal = 6.dp)
-                    ) {
-                        Text("Read aloud", color = Ice)
-                    }
-                }
+                if (!user) belowReply()
             }
         }
     }

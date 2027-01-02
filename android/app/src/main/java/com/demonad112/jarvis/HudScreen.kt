@@ -10,7 +10,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,6 +38,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -43,7 +46,8 @@ import androidx.compose.ui.unit.sp
 internal enum class HudState(val label: String) {
     Setup("Gemini setup"), Connecting("Checking Gemini"), Ready("Ready"), MicOff("Mic off"),
     MicStarting("Opening mic"), Listening("Listening"), Transcribing("Transcribing"),
-    Thinking("Thinking"), Approval("Approval needed"), PlaybackStarting("Preparing audio"),
+    Thinking("Thinking"), Writing("Writing"), Approval("Approval needed"), Acting("Running an action"),
+    Interrupted("Interrupted"), PlaybackStarting("Preparing audio"),
     Speaking("Speaking"), Error("Needs attention")
 }
 
@@ -207,11 +211,15 @@ internal fun HudScreen(
     primary: () -> Unit,
     stop: () -> Unit,
     localAction: (String) -> Unit,
+    asked: String?,
+    reply: Draft?,
+    speak: (Draft) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val orbMode = state.toOrbMode()
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val artHeight = (maxHeight * .56f).coerceIn(170.dp, (maxWidth * 1.18f).coerceAtLeast(170.dp))
+        // The request and its reply need room, and Stop has to stay in view below them.
+        val artHeight = (maxHeight * if (asked == null) .56f else .32f).coerceIn(170.dp, (maxWidth * 1.18f).coerceAtLeast(170.dp))
         Column(
             Modifier
                 .fillMaxWidth()
@@ -260,10 +268,15 @@ internal fun HudScreen(
                         }
                     }
             )
+            if (asked != null) {
+                Spacer(Modifier.height(8.dp))
+                LastRequest(asked, reply, canSpeak = !active, speak)
+            }
             Spacer(Modifier.weight(1f))
             Spacer(Modifier.height(10.dp))
-            if (notice.isNotBlank()) {
-                StatusNotice(notice, state == HudState.Error)
+            // What an action gave back is often the reply as well.
+            if (notice.isNotBlank() && notice != reply?.text) {
+                StatusNotice(notice, state == HudState.Error || state == HudState.Interrupted)
                 Spacer(Modifier.height(9.dp))
             }
             if (active) {
@@ -316,6 +329,8 @@ internal fun HudScreen(
             val statusNote = when {
                 state == HudState.Listening -> "Voice capture active · tap Stop to cancel"
                 state == HudState.Thinking -> "Thinking · waiting for Gemini"
+                state == HudState.Writing -> "Writing · tap Stop to interrupt"
+                state == HudState.Acting -> "Running an action"
                 state == HudState.Speaking -> "Speaking · tap Stop to interrupt"
                 !connected -> "Personal Gemini key required"
                 else -> "Voice activation ready · replies saved in Chat"
@@ -336,6 +351,57 @@ internal fun HudScreen(
             }
         }
     }
+}
+
+/** The last request and its reply, also while it is being written. Older ones are in Chat. */
+@Composable
+private fun LastRequest(asked: String, reply: Draft?, canSpeak: Boolean, speak: (Draft) -> Unit) {
+    val scroll = key(reply?.turnId) { rememberScrollState() }
+    // Follows a text that is being written. A reply that came at once is read from its start.
+    val cameAtOnce = remember(reply?.turnId) { reply?.local == true || reply?.savedAs != null }
+    LaunchedEffect(scroll, scroll.maxValue) {
+        if (!cameAtOnce) scroll.scrollTo(scroll.maxValue)
+    }
+    Column(
+        Modifier.fillMaxWidth().glass().padding(horizontal = 13.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            asked,
+            style = MaterialTheme.typography.bodySmall,
+            color = Quiet,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (reply != null) {
+            Text(
+                reply.text,
+                Modifier.fillMaxWidth().heightIn(max = 150.dp).verticalScroll(scroll),
+                style = MaterialTheme.typography.bodyMedium,
+                color = F2Text
+            )
+            ReplyNote(reply)
+            if (reply.savedAs != null) {
+                TextButton(
+                    onClick = { speak(reply) },
+                    enabled = canSpeak,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp)
+                ) { Text("Read aloud", color = Ice) }
+            }
+        }
+    }
+}
+
+/** Tells a reply that is not finished from one that is. */
+@Composable
+internal fun ReplyNote(reply: Draft) {
+    if (reply.savedAs != null) return
+    Text(
+        if (reply.interrupted) "Interrupted. This reply is incomplete and is not saved." else "Writing…",
+        style = MaterialTheme.typography.labelMedium,
+        color = if (reply.interrupted) Amber else Quiet
+    )
 }
 
 /** Requests the phone answers without Gemini. Each must be one that [InstantCommands] knows. */
@@ -363,9 +429,9 @@ private fun LocalActions(send: (String) -> Unit) {
 internal fun StatePill(state: HudState, onClick: (() -> Unit)? = null) {
     // Exact F2 voice-stack color themes
     val (accent, ink, fill) = when (state) {
-        HudState.Listening, HudState.Approval, HudState.MicStarting ->
+        HudState.Listening, HudState.Approval, HudState.MicStarting, HudState.Interrupted ->
             Triple(Amber, Color(0xFFF7DBA8), Color(0xFF2B251C))
-        HudState.Thinking, HudState.Connecting, HudState.Transcribing ->
+        HudState.Thinking, HudState.Writing, HudState.Acting, HudState.Connecting, HudState.Transcribing ->
             Triple(Color(0xFFBECEDC), Color(0xFFE3EAF0), Color(0xFF252D36))
         HudState.Speaking, HudState.PlaybackStarting ->
             Triple(Color(0xFF83CFE9), Color(0xFFC9EFF8), Color(0xFF172D39))
