@@ -1597,6 +1597,24 @@
     "A session was to end at {time}, but JARVIS was closed or the computer slept. It was not counted.": "A session was to end at {time}, but JARVIS was closed or the computer slept. It was not counted.",
     "A focus session is running already.": "A focus session is running already.",
     "Open beside a focus session": "Open beside a focus session",
-    "The name of a program, or a folder. It becomes a button in the Development view.": "The name of a program, or a folder. It becomes a button in the Development view."
+    "The name of a program, or a folder. It becomes a button in the Development view.": "The name of a program, or a folder. It becomes a button in the Development view.",
+    "Pull a folder or a file out of your project to see what it is tied to; a quick pinch on the top line goes back": "Pull a folder or a file out of your project to see what it is tied to; a quick pinch on the top line goes back",
+    "Project": "Project",
+    "No project is chosen. In Settings, choose the project folder or write it under Your projects.": "No project is chosen. In Settings, choose the project folder or write it under Your projects.",
+    "No code files were found in this project.": "No code files were found in this project.",
+    "other folders": "other folders",
+    "main folder": "main folder",
+    "Pull a folder out to open it": "Pull a folder out to open it",
+    "{n} code files": "{n} code files",
+    "{n} lines": "{n} lines",
+    "No test result found": "No test result found",
+    "No failing tests at {when}": "No failing tests at {when}",
+    "Files with failing tests: {n}, at {when}": "Files with failing tests: {n}, at {when}",
+    "It needs: {n}": "It needs: {n}",
+    "Needed by: {n}": "Needed by: {n}",
+    "No Git history found": "No Git history found",
+    "Changed: {n}, in the last commits: {m}": "Changed: {n}, in the last commits: {m}",
+    "and {n} more": "and {n} more",
+    "back to the first": "back to the first"
   }
 }

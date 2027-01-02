@@ -60,6 +60,15 @@ Say “open the holo desk”: panels float over the picture of your camera, and 
 
 Say “build a robot in 3D”, or name anything else. Turn the model with a pinch or the mouse inside it, come closer with the mouse wheel, press a part to choose it. Then say what to change: “make this red”, “give it wings”, “take that back”. “Save the model as a file” puts an `.obj` file on the desktop for 3D programs and printers. The models are made of simple shapes, so they are recognisable, not lifelike.
 
+Say “show my project on the holo desk” to hold your code in your hands. Each dot is a file, each cluster a folder; folders that use each other often hang together.
+
+- **Turn it:** pinch beside the dots and move. Two hands inside the panel, or the mouse wheel, pull it apart.
+- **Open a folder:** pull it out of the shape.
+- **See what a file is tied to:** pull it out. Blue is what it needs, green is what needs it. The names under the picture lead on to those files. Or ask: “show projects.py of my project on the holo desk”.
+- **Go back:** a quick pinch on the top line, or beside the dots.
+
+Amber files have changed: bright ones are not committed yet, darker ones are in the last ten commits. Red files had failing tests when you last ran pytest; JARVIS runs none itself and says so when there is no result. The project is the one you are working on, else the project folder in the settings; to name another, write it under **Your projects** first. Links are read from import lines in Python, JavaScript, TypeScript and Rust; other files are shown without links.
+
 ### Lessons
 
 Ask how something works, and JARVIS draws it step by step while it explains. You can stop it, go back, or ask for it simpler or in more detail. The drawings are its own and simplified. Under a picture that it found stands where it is from.

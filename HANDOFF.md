@@ -12,6 +12,21 @@ Section 2, last part, of the "selected changes" plan, which is complete with thi
 
 ---
 
+# Handoff: a code project on the Holo Desk (Windows, 2027-01-01)
+
+"Show my project on the holo desk": files as dots, folders as clusters, pulled apart by hand. Use is described in `docs/user-guide.md`.
+
+- `plugins/_code_map.py` reads (no Qt): `listed` (Git, else a walk with `code_checks.Protection`), one reader of import lines per language in `_READ`, one way to find the file in `_FIND`. A new language is an entry in both and in `LINKED`. Kotlin is shown without links on purpose: files of one package use each other without an import line, so links would be missing without a word.
+- The readers are regular expressions and not `ast`, because `ast.parse` of `gui/app/main_window.py` holds up the desk's picture. A test compares them with `ast` on `plugins/`, `core/` and `tests/`.
+- Nothing of the project is run: Git with `core.fsmonitor=false` and no outside diff; failing tests only from `.pytest_cache`. The result of another test program is not read yet.
+- `plugins/_holo_project.py` draws. State: `open` (folder), `file`, `out` (where the pulled one is), `spread`. `_targets` says where everything belongs, `_change()` starts the glide from what was drawn last.
+- New for every panel in `_holo_desk_core.py`: `grip(pt)` says what a pinch inside takes ("orbit", "pull" or the panel), then `pull` and `put_down`; `closer` is the wheel; `stretches` lets two hands inside pull apart what is shown and not size the panel. They replace the checks for `kind == "model"`.
+- Which folder: a name from "Your projects", else `projects.current()`, else `projects.folder()`. The tool takes no path. A layout keeps the name only.
+- Limits: 4000 files read, 1200 dots, 110 files of an open folder; the panel says when it shows fewer.
+- Not verified: the real Surface and camera, above all whether a hand hits single files of a big folder, and how smooth it is there.
+
+---
+
 # Handoff: `jarvis dev`, the Development preset (Windows, 2027-01-01)
 
 Section 2, first part, of the "selected changes" plan. The focus session and the demo board come next and build on it. Use is described in `docs/CLI.md`.
